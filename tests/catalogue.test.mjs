@@ -76,6 +76,13 @@ test('missing connection settings display a setup notice', async () => {
   assert.match(await html(setup), /course catalogue is awaiting setup/)
 })
 
+test('responses include frame, MIME type and referrer protections', async () => {
+  const response = await fetch(setup)
+  assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin')
+})
+
 test('catalogue requests only public fields and published status, and renders text safely', async () => {
   response = { status: 200, body: [
     { id: 'a', title: 'ServiceNow ⚙', summary: '<script>fixture()</script>' },

@@ -1,12 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
+import { authCookieOptions, supabaseConnection } from './lib/transport'
 
 export async function proxy(request) {
-  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = process.env
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return NextResponse.next()
+  const connection = supabaseConnection()
+  if (!connection) return NextResponse.next()
 
   let response = NextResponse.next({ request })
-  const client = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  const client = createServerClient(connection.url, connection.key, {
+    cookieOptions: authCookieOptions(),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(values, headers) {

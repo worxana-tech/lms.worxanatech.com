@@ -9,7 +9,7 @@ export default async function EditCourse({ params, searchParams }) {
   const { client, role } = await requireCourseStaff()
   const { status } = await searchParams
   const [record, lessons] = await Promise.all([
-    client.from('courses').select('id,title,summary,status,price_paise').eq('id', course).maybeSingle(),
+    client.from('courses').select('id,title,summary,status,price_paise,free_enrolment').eq('id', course).maybeSingle(),
     client.from('lessons').select('*').eq('course_id', course).order('position').order('id'),
   ])
   if (record.error || lessons.error) throw new Error('Course editor could not load')

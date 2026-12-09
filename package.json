@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs",
+    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
     "test:supabase": "node --env-file-if-exists=.env.test.local --test tests/supabase.smoke.mjs",
     "smoke:deployment": "node scripts/check-deployment.mjs"

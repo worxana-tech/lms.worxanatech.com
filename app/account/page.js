@@ -24,8 +24,13 @@ export default async function AccountPage({ searchParams }) {
   const message = typeof query.status === 'string' && Object.hasOwn(messages, query.status)
     ? messages[query.status] : undefined
   const form = forms[mode]
-  return <main id="main" className="shell narrow">
-    <section className="panel" aria-labelledby="account-title">
+  return <main id="main" className="shell auth-layout">
+    <aside className="auth-art" aria-label="Worxana Learning Centre">
+      <p className="eyebrow">Worxana Learning Centre</p>
+      <p className="auth-headline">Keep learning.<br />Move forward.</p>
+      <Link href="/#catalogue">Explore training →</Link>
+    </aside>
+    <section className="panel auth-panel" aria-labelledby="account-title">
       <h1 id="account-title">{form.title}</h1>
       {message && <p role="status" className="notice">{message}</p>}
       <form action={submitAccount.bind(null, mode)}>

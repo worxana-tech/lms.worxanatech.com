@@ -25,7 +25,7 @@ before(async () => {
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
-  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql']) {
+  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql', '202612090005_staff_audit.sql']) {
     const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
     await db.exec(await readFile(migration, 'utf8'))
   }
@@ -227,4 +227,44 @@ test('staff can record attendance once for an enrolled learner and only that lea
   })
   await as(stranger, async () => assert.deepEqual((await db.query('select lesson_id from public.course_attendance')).rows, []))
   await as(learner, async () => assert.deepEqual((await db.query('select lesson_id from public.course_attendance')).rows, [{ lesson_id: lesson }]))
+})
+
+test('only Super Admin can change a verified account role and the audit history is protected', async () => {
+  const change = (email, role) => db.query('select public.set_account_role($1,$2)', [email, role])
+  await as(admin, async () => {
+    await assert.rejects(change('stranger@example.com', 'admin'), { code: '42501' })
+    assert.deepEqual((await db.query('select id from public.staff_audit_log')).rows, [])
+  })
+  await as(owner, async () => {
+    await assert.rejects(change('pending@example.com', 'admin'), { code: 'P0002' })
+    await assert.rejects(change('owner@example.com', 'learner'), { code: '22023' })
+    await change('stranger@example.com', 'admin')
+    await change('stranger@example.com', 'learner')
+    const { rows } = await db.query("select actor_id, changes from public.staff_audit_log where resource='profiles' and subject_id=$1", [stranger])
+    assert.equal(rows.length, 2)
+    assert.ok(rows.every(row => row.actor_id === owner && row.changes.fields.join() === 'role'))
+    await assert.rejects(db.query('delete from public.staff_audit_log'), { code: '42501' })
+  })
+  await as(stranger, async () => {
+    assert.deepEqual((await db.query('select id from public.staff_audit_log')).rows, [])
+  })
+  await db.query("update public.lessons set body='Private teaching text' where id=$1", [lesson])
+  const logged = await db.query("select changes from public.staff_audit_log where resource='lessons' and subject_id=$1", [lesson])
+  assert.ok(logged.rows.some(row => row.changes.fields.includes('body')))
+  assert.ok(!JSON.stringify(logged.rows).includes('Private teaching text'))
+})
+
+test('a verified learner can join a published free course once while priced or draft courses remain locked', async () => {
+  const freeCourse = id(30)
+  const hiddenCourse = id(31)
+  await db.query("insert into public.courses (id,title,status,free_enrolment) values ($1,'Free course','published',true),($2,'Free draft','draft',true)", [freeCourse, hiddenCourse])
+  const join = course => db.query('select public.join_free_course($1)', [course])
+  await as(stranger, async () => {
+    await assert.rejects(join(otherCourse), { code: '22023' })
+    await assert.rejects(join(hiddenCourse), { code: '22023' })
+    await join(freeCourse)
+    await join(freeCourse)
+    assert.deepEqual((await db.query('select course_id from public.course_enrolments')).rows, [{ course_id: freeCourse }])
+  })
+  await as(unconfirmed, () => assert.rejects(join(freeCourse), { code: '42501' }))
 })

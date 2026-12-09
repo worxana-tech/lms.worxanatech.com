@@ -24,6 +24,8 @@ export function CourseForm({ course }) {
     <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
     <label>Price in INR<input name="price" type="number" min="1" max="1000000" step="0.01"
       defaultValue={course?.price_paise == null ? '' : course.price_paise / 100} /></label>
+    <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course?.free_enrolment} /> Allow free enrolment</label>
+    <p className="hint">Leave the price blank when free enrolment is enabled.</p>
     <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
       <option value="draft">Draft</option>
       <option value="published">Published</option>

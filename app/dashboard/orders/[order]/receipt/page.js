@@ -1,0 +1,28 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
+import { formatInr } from '../../../../../lib/money'
+import { PrintCertificate as PrintDocument } from '../../../certificates/[certificate]/print'
+
+export default async function OrderReceipt({ params }) {
+  const { order } = await params
+  if (!isRecordId(order)) notFound()
+  const { client } = await requireLearnerSession()
+  const { data, error } = await client.from('course_orders')
+    .select('id,amount_paise,refunded_paise,paid_at,courses(title)').eq('id', order).maybeSingle()
+  if (error || !data?.paid_at) notFound()
+  return <main id="main" className="shell workspace-page">
+    <p className="no-print"><Link href={`/dashboard/orders/${order}`}>← Back to order</Link></p>
+    <article className="panel">
+      <p className="eyebrow">Worxana Technologies</p>
+      <h1>Payment acknowledgement</h1>
+      <p>{data.courses?.title || 'Course order'}</p>
+      <p>Order <code>{data.id}</code></p>
+      <p>Verified on <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>
+      <p>Amount received <strong>{formatInr(data.amount_paise)}</strong></p>
+      {data.refunded_paise > 0 && <p>Refund recorded <strong>{formatInr(data.refunded_paise)}</strong></p>}
+      <p className="hint">Bank payment acknowledgement. Contact Worxana for a tax invoice.</p>
+    </article>
+    <div className="account-links no-print"><PrintDocument /></div>
+  </main>
+}

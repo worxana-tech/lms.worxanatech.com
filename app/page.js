@@ -2,16 +2,16 @@ import { createClient } from '@supabase/supabase-js'
 import Link from 'next/link'
 import { CatalogueBrowser } from './catalogue-browser'
 import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-courses'
+import { supabaseConnection } from '../lib/transport'
 
 export const dynamic = 'force-dynamic'
 
 async function getCatalogue() {
-  const url = process.env.SUPABASE_URL
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY
-  if (!url || !key) return { message: 'The course catalogue is awaiting setup.' }
+  const connection = supabaseConnection()
+  if (!connection) return { message: 'The course catalogue is awaiting setup.' }
 
   try {
-    const db = createClient(url, key, { auth: { persistSession: false } })
+    const db = createClient(connection.url, connection.key, { auth: { persistSession: false } })
     const { data, error } = await db.from('courses')
       .select('id,title,summary')
       .eq('status', 'published')
@@ -36,7 +36,7 @@ export default async function Catalogue({ searchParams }) {
       <div className="shell hero-inner">
         <div className="hero-copy">
           <p className="eyebrow">Worxana Learning Centre</p>
-          <h1 id="hero-title">Build skills for<br className="desktop-break" /> what’s next.</h1>
+          <h1 id="hero-title">Build skills for<br className="desktop-break" /> <span>what’s next.</span></h1>
           <p>Learn ServiceNow through practical courses, hands-on exercises, and paths for the role you want to grow into.</p>
           <div className="hero-actions">
             <a className="button hero-primary" href="#catalogue">Explore courses <span aria-hidden="true">→</span></a>

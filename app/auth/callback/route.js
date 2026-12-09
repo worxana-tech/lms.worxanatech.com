@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server'
 import { sessionClient } from '../../../lib/supabase'
+import { trustedOrigin } from '../../../lib/transport'
 
 export async function GET(request) {
   const url = new URL(request.url)
-  const origin = process.env.APP_URL || url.origin
+  const origin = trustedOrigin(process.env.APP_URL) ?? (!process.env.VERCEL_ENV && trustedOrigin(url.origin))
+  if (!origin) return new Response('Account links are unavailable.', { status: 503 })
   const code = url.searchParams.get('code')
   const recovery = url.searchParams.get('flow') === 'recovery'
   const client = code && await sessionClient({ writable: true })

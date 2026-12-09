@@ -1,0 +1,65 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { requireCourseStaff } from '../../../lib/course-access'
+import { updateAccountRole } from './actions'
+
+const messages = {
+  saved: 'Account role saved.',
+  missing: 'No verified account matched that email address.',
+  invalid: 'Check the email address and access level.',
+  error: 'The role could not be changed. A second Super Admin must change your own role.',
+}
+
+const resources = {
+  profiles: 'Account role',
+  courses: 'Course',
+  lessons: 'Lesson',
+  course_quizzes: 'Quiz',
+  quiz_questions: 'Quiz question',
+}
+const operations = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Removed' }
+
+export default async function AccessDesk({ searchParams }) {
+  const { client, role } = await requireCourseStaff()
+  if (role !== 'super_admin') notFound()
+  const { status } = await searchParams
+  const notice = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : null
+  const { data, error } = await client.from('staff_audit_log')
+    .select('id,actor_id,subject_id,resource,operation,recorded_at,changes').order('recorded_at', { ascending: false }).limit(30)
+  return <main id="main" className="shell workspace-page">
+    <p><Link href="/dashboard">← Back to dashboard</Link></p>
+    <h1>Account access and audit log</h1>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <div className="workspace-columns">
+      <section className="panel">
+        <h2>Change an account role</h2>
+        <p className="hint">Use the email address of a verified Worxana account.</p>
+        <form action={updateAccountRole}>
+          <label>Account email<input name="email" type="email" required maxLength={254} /></label>
+          <label>Access level<select name="role" required defaultValue="">
+            <option value="" disabled>Select a role</option>
+            <option value="learner">Learner</option>
+            <option value="admin">Admin</option>
+            <option value="super_admin">Super Admin</option>
+          </select></label>
+          <button className="button">Save access level</button>
+        </form>
+      </section>
+      <section className="panel">
+        <h2>Recent activity</h2>
+        {error ? <p className="notice">Audit records could not be loaded.</p> : data.length > 0
+          ? <ol className="audit-list">{data.map(event => <li key={event.id}>
+            <strong>{operations[event.operation]} · {resources[event.resource] ?? event.resource}</strong>
+            <p className="hint"><time dateTime={event.recorded_at}>{event.recorded_at.slice(0, 16).replace('T', ' ')} UTC</time></p>
+            <details><summary>Change details</summary>
+              <p>Record <code>{event.subject_id}</code></p>
+              <p>Actor {event.actor_id ? <code>{event.actor_id}</code> : 'Database operator'}</p>
+              <p>{event.changes.fields?.join(', ')}</p>
+              {event.changes.before != null && <p>Previous state <strong>{String(event.changes.before)}</strong></p>}
+              {event.changes.after != null && <p>New state <strong>{String(event.changes.after)}</strong></p>}
+            </details>
+          </li>)}</ol> : <p className="notice">Staff changes will appear here.</p>}
+      </section>
+    </div>
+  </main>
+}

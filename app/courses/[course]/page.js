@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
-import { openLesson } from './actions'
+import { joinCourse, openLesson } from './actions'
 import { startOrder } from '../../dashboard/orders/actions'
 import { formatInr } from '../../../lib/money'
 
@@ -12,7 +12,7 @@ export default async function CoursePage({ params, searchParams }) {
   const client = await sessionClient()
   if (!client) notFound()
 
-  const { data: record, error } = await client.from('courses').select('id,title,summary,price_paise')
+  const { data: record, error } = await client.from('courses').select('id,title,summary,price_paise,free_enrolment')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
@@ -52,6 +52,8 @@ export default async function CoursePage({ params, searchParams }) {
         {order === 'unavailable' && <p role="status">This order could not be opened. Contact your training coordinator if you need help.</p>}
         {record.price_paise ? <form action={startOrder.bind(null, course)}>
           <button className="button">Start order · {formatInr(record.price_paise)}</button>
+        </form> : record.free_enrolment ? <form action={joinCourse.bind(null, course)}>
+          <button className="button">Enrol for free</button>
         </form> : <p>Contact your Worxana training coordinator to get enrolled.</p>}
       </div>
       : lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>

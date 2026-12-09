@@ -56,6 +56,10 @@ For the manual payment pilot, apply `202612090003_payments.sql`, set a course pr
 
 Apply `202612090004_assessments.sql` for assessments and certificates. In the course editor, open **Manage assessment**, set the pass mark and attempt limit, add questions, and publish the quiz. Mark multiple correct choices to show checkboxes. A two-choice question can cover true or false. Unpublish a quiz before changing its questions. Learners can claim a printable, verifiable certificate after passing and completing all published lessons. Staff can record attendance against lessons with a Meet link.
 
+Apply `202612090005_staff_audit.sql` for **Account access and audit log**, free self-enrolment and the updated dashboards. Worxana still needs to bootstrap the first verified Super Admin. Afterwards, Super Admins can manage other verified accounts by email. Changes to account roles, courses, lessons, quizzes and questions are audited. A confirmed manual payment also opens a printable acknowledgement from the order page.
+
+The application requires HTTPS for hosted Supabase connections and sets HttpOnly session cookies with Secure flags in hosted environments. Vercel Production sends HSTS. Supabase encrypts its managed data at rest. Application servers read authorised records to grade quizzes, reconcile payments and deliver lessons. These server-side workflows use TLS and access controls, so they do not provide client-only end-to-end encryption.
+
 ## Inputs for the hosted pilot
 
 - A Worxana-owned Vercel team and Supabase project. Begin locally for ₹0 additional software cost. Vercel Pro starts at $20/month with one deploying seat. Supabase Free is the proposed pilot tier. Allow for merchant charges, email, storage overages and applicable tax.

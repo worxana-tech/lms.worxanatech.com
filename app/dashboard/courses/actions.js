@@ -18,11 +18,13 @@ export async function saveCourse(course, form) {
   const status = read(form, 'status')
   const price = read(form, 'price')
   const price_paise = parseInr(price)
+  const free_enrolment = form.get('free') === 'on'
   if (!title || title.length > 150 || summary.length > 2000 ||
+      (free_enrolment && price) ||
       (price && (price_paise === null || price_paise < 100 || price_paise > 100000000)) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid')
 
-  const values = { title, summary, status, price_paise }
+  const values = { title, summary, status, price_paise, free_enrolment }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)

@@ -3,6 +3,13 @@
 import { notFound, redirect } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../lib/course-access'
 
+export async function joinCourse(course) {
+  if (!isRecordId(course)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const { error } = await client.rpc('join_free_course', { course })
+  redirect(`/courses/${course}${error ? '?order=unavailable' : ''}`)
+}
+
 export async function openLesson(course, lesson, complete) {
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
   const { client } = await requireLearnerSession(true)

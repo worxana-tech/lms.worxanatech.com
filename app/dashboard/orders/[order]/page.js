@@ -31,6 +31,7 @@ export default async function OrderPage({ params, searchParams }) {
       <p>Total {formatInr(data.amount_paise)}</p>
       {data.refunded_paise > 0 && <p>Refunded {formatInr(data.refunded_paise)}</p>}
       {data.paid_at && <p>Payment confirmed <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>}
+      {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
       {data.status === 'approved' && <Link href={`/courses/${data.course_id}`}>Open course</Link>}
       {!finance && data.status === 'pending' && <p className="notice">{showVpa
         ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong> using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>

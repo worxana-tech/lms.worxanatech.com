@@ -2,14 +2,15 @@
 
 import { redirect } from 'next/navigation'
 import { sessionClient } from '../../lib/supabase'
+import { trustedOrigin } from '../../lib/transport'
 
 function notice(mode, status) {
   redirect(`/account?mode=${mode}&status=${status}`)
 }
 
 function callbackUrl(flow) {
-  if (!process.env.APP_URL) return null
-  return new URL(`/auth/callback?flow=${flow}`, process.env.APP_URL).href
+  const origin = trustedOrigin(process.env.APP_URL)
+  return origin ? new URL(`/auth/callback?flow=${flow}`, origin).href : null
 }
 
 export async function submitAccount(mode, form) {
