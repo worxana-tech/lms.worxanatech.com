@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
-import { submitQuiz } from './actions'
+import { startTimedQuiz, submitQuiz } from './actions'
+import { QuizTimer } from './timer'
 
 export default async function CourseQuiz({ params, searchParams }) {
   const { course } = await params
@@ -17,14 +18,21 @@ export default async function CourseQuiz({ params, searchParams }) {
   if (!assessment.data) notFound()
   const quiz = assessment.data
   const { status } = await searchParams
+  const canStart = quiz.attempts_used < quiz.attempt_limit
   return <main id="main" className="shell">
     <p><Link href={`/courses/${course}`}>Back to course</Link></p>
     <h1>{quiz.title}</h1>
-    <p>Pass mark {quiz.pass_percent}% · {attempts.data.length} of {quiz.attempt_limit} attempts used</p>
+    <p>Pass mark {quiz.pass_percent}% · {quiz.attempts_used} of {quiz.attempt_limit} attempts used</p>
     {status === 'scored' && <p className="notice" role="status">Quiz scored. Your latest result is below.</p>}
     {status === 'error' && <p className="notice" role="status">Your attempt could not be submitted. Refresh to check available attempts.</p>}
-    {quiz.questions.length > 0 && attempts.data.length < quiz.attempt_limit &&
-      <form className="panel" action={submitQuiz.bind(null, course, randomUUID())}>
+    {status === 'expired' && <p className="notice" role="status">Time ran out before the answers reached Worxana.</p>}
+    {quiz.time_limit_minutes && !quiz.sitting_id && canStart && <form className="panel" action={startTimedQuiz.bind(null, course)}>
+      <p>You have {quiz.time_limit_minutes} minutes. The timer starts when the questions open, and refreshing keeps the same deadline.</p>
+      <button className="button">Start timed quiz</button>
+    </form>}
+    {quiz.questions.length > 0 && (quiz.sitting_id || (!quiz.time_limit_minutes && canStart)) &&
+      <form className="panel" action={submitQuiz.bind(null, course, quiz.sitting_id ?? randomUUID())}>
+        {quiz.expires_at && <QuizTimer deadline={quiz.expires_at} />}
         {quiz.questions.map((question, index) => <fieldset key={question.id}>
           <legend>{index + 1}. {question.prompt}</legend>
           {question.choices.map((choice, choiceIndex) => <label className="inline-check" key={choiceIndex}>
@@ -34,7 +42,8 @@ export default async function CourseQuiz({ params, searchParams }) {
         </fieldset>)}
         <button className="button">Submit answers</button>
       </form>}
-    {quiz.questions.length === 0 && <p className="notice">Questions will appear when Worxana adds them.</p>}
+    {!quiz.sitting_id && !canStart && <p className="notice">No attempts remain.</p>}
+    {!quiz.time_limit_minutes && quiz.questions.length === 0 && <p className="notice">Questions will appear when Worxana adds them.</p>}
     {attempts.data.length > 0 && <section className="editor-panel">
       <h2>Attempt history</h2>
       <ul>{attempts.data.map(attempt => <li key={attempt.id}>

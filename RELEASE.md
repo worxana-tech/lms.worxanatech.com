@@ -7,7 +7,7 @@ The pilot hostname is `lms.worxanatech.com`. Use it for Vercel, Supabase redirec
 ## Deployment
 
 1. Import the GitHub repository in Worxana's Vercel workspace and deploy the `main` branch. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_URL` with the matching environment values. If Worxana provides an approved business UPI address, set `UPI_PAYEE_VPA`.
-2. For a fresh Supabase database, apply migrations `001` through `012` in order. Deploy the matching application after upgrading the database.
+2. For a fresh Supabase database, apply migrations `001` through `015` in order. Deploy the matching application after upgrading the database.
 3. In Supabase Auth, set the approved site URL and allow its exact `/auth/callback` redirect. Enable custom SMTP with the verified business From address, provider host, port, user and credential. Send confirmation and recovery tests to a controlled email address outside the Supabase organization. The default sender only delivers to organization members and has a project-wide limit.
 4. Verify Nagesh's account email and approval before assigning the Super Admin role in the project's Auth and profiles records. Test with separate learner and staff accounts.
 5. In Vercel, add `lms.worxanatech.com` and give Worxana's DNS vendor the exact record shown. Verify HTTPS and run the deployment check after the record propagates.
@@ -21,7 +21,8 @@ The pilot hostname is `lms.worxanatech.com`. Use it for Vercel, Supabase redirec
 - A full refund revokes payment-backed enrolment and the associated certificate. A partial refund preserves access. Independently granted access remains valid. Staff can restore access for a still-approved paid order without creating a new one. Enter the actual bank statement date when recording money received or refunded. Older events use their original recorded dates if no statement date was collected.
 - Collect written acceptance for the manual bank/UPI pilot and for deferring learner assignment submissions and manual grading.
 - Test in-app notifications for new accounts, enrolment, payment outcomes and quiz results. Registration and recovery email delivery depends on custom SMTP. Automated payment email, tax invoices and the verified gateway remain outstanding. Staff can share course notices through the existing WhatsApp groups.
-- Restrict paid Drive recordings to the approved learner accounts. Test with an enrolled account and an unrelated Google account before opening enrolment.
+- Set paid recordings to Restricted in Google Drive, share them with eligible learner accounts, then confirm sharing in the lesson editor. Changing the recording link clears confirmation. Check playback with an enrolled account and denial with an unrelated Google account before opening enrolment.
+- Check the end-of-access date, present and absent markings, lesson history, ordered learning paths, and timed quiz expiry with the pilot course. Configure a checkout tax rate only after Worxana verifies the applicable rate. The payment acknowledgement remains separate from a tax invoice.
 
 ## Backup and handover
 

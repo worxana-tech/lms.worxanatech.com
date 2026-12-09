@@ -30,6 +30,8 @@ const resources = {
   lesson_handout: 'Lesson PDF',
   course_attendance: 'Attendance',
   course_certificate: 'Certificate',
+  course_tax: 'Checkout tax rate (%)',
+  learning_paths: 'Learning path',
 }
 const operations = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Removed' }
 

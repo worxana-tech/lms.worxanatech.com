@@ -16,7 +16,16 @@ export async function submitQuiz(course, submission, form) {
   }
   const { data, error } = await client.rpc('submit_course_quiz', { course, submission, answers })
   if (error?.code === '42501') notFound()
-  redirect(`/courses/${course}/quiz${error || !data ? '?status=error' : '?status=scored'}`)
+  const status = error?.message === 'The timed attempt has expired or was not started' ? 'expired' : error || !data ? 'error' : 'scored'
+  redirect(`/courses/${course}/quiz?status=${status}`)
+}
+
+export async function startTimedQuiz(course) {
+  if (!isRecordId(course)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const { error } = await client.rpc('start_timed_quiz', { course })
+  if (error?.code === '42501') notFound()
+  redirect(`/courses/${course}/quiz${error ? '?status=error' : ''}`)
 }
 
 export async function claimCertificate(course) {

@@ -10,7 +10,7 @@ export default async function OrderPage({ params, searchParams }) {
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
   const entry = await client.from('course_orders')
-    .select('id,learner_id,course_id,status,amount_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,courses(title)')
+    .select('id,learner_id,course_id,status,amount_paise,tax_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,courses(title)')
     .eq('id', order).maybeSingle()
   if (entry.error) throw new Error('Order could not load')
   if (!entry.data) notFound()
@@ -37,6 +37,7 @@ export default async function OrderPage({ params, searchParams }) {
       <p>Order reference <code>{order}</code></p>
       <p>Placed <time dateTime={data.placed_at}>{dateTimeInIndia(data.placed_at)} IST</time></p>
       <p>Total {formatInr(data.amount_paise)}</p>
+      {data.tax_paise > 0 && <p>Course price {formatInr(data.amount_paise - data.tax_paise)} · Tax {formatInr(data.tax_paise)}</p>}
       {data.refunded_paise > 0 && <p>Refunded {formatInr(data.refunded_paise)}</p>}
       {data.paid_at && <p>Payment confirmed <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>}
       {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}

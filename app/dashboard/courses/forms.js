@@ -11,6 +11,8 @@ export const messages = {
   'learner-missing': 'No verified learner account matched that email.',
   'attendance-error': 'Check that the learner is enrolled and the published Meet session has started.',
   'attendance-saved': 'Attendance recorded.',
+  'lesson-lifecycle-error': 'Lessons with a publication, handout or learning history can be archived.',
+  'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -67,7 +69,11 @@ export function LessonForm({ course, lesson, position }) {
     <label>Module<input name="module" maxLength={150} defaultValue={lesson?.module_title} /></label>
     <label>Order<input name="position" type="number" min={1} max={9999} required defaultValue={lesson?.position ?? position} /></label>
     <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>
+    <p className="hint">Use Markdown for headings, lists, links, images and code blocks.</p>
     <label>Google Drive video<input name="drive" type="url" defaultValue={lesson?.drive_url ?? ''} /></label>
+    <label className="inline-check"><input name="driveRestricted" type="checkbox" />
+      Drive access is set to Restricted and shared with eligible learners</label>
+    <p className="hint">{lesson?.drive_restricted ? 'The current link is confirmed. Confirm again after replacing it.' : 'Required to show a recording on a paid course.'}</p>
     <label>Google Meet session<input name="meet" type="url" defaultValue={lesson?.meet_url ?? ''} /></label>
     <label>Session date and time (IST)<input name="session" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_starts_at)} /></label>
     <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>

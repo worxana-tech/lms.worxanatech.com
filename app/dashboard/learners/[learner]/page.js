@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
-import { dateTimeInIndia } from '../../../../lib/dates'
+import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { manageLearner } from '../actions'
 
 const messages = {
@@ -34,18 +34,18 @@ export default async function LearnerDetail({ params, searchParams }) {
   const person = people[0]
   if (!person) notFound()
   const [enrolments, progress, attempts, certificates, attendance, courses, restorable] = await Promise.all([
-    client.from('course_enrolments').select('granted_at,revoked_at,courses(id,title,status)').eq('learner_id', learner).order('granted_at', { ascending: false }),
+    client.from('course_enrolments').select('granted_at,revoked_at,expires_at,courses(id,title,status)').eq('learner_id', learner).order('granted_at', { ascending: false }),
     client.from('lesson_progress').select('lesson_id,completed_at,viewed_at,lessons(title,courses(title))').eq('learner_id', learner).order('viewed_at', { ascending: false }).limit(30),
     client.from('quiz_attempts').select('id,course_id,correct_count,question_count,passed,submitted_at').eq('learner_id', learner).order('submitted_at', { ascending: false }).limit(30),
     client.from('course_certificates').select('id,course_title,issued_at,revoked_at').eq('learner_id', learner).order('issued_at', { ascending: false }).limit(30),
-    client.from('course_attendance').select('lesson_id,marked_at,lessons(title,courses(title))').eq('learner_id', learner).order('marked_at', { ascending: false }).limit(30),
+    client.from('course_attendance').select('lesson_id,marked_at,present,lessons(title,courses(title))').eq('learner_id', learner).order('marked_at', { ascending: false }).limit(30),
     client.from('courses').select('id,title,price_paise').eq('status', 'published').order('title'),
     client.rpc('staff_restorable_courses', { learner }),
   ])
   const { result } = await searchParams
   const notice = typeof result === 'string' && Object.hasOwn(messages, result) ? messages[result] : ''
   const eligibleCourses = (courses.data ?? []).filter(course => role === 'super_admin' || course.price_paise == null)
-  const activeCourses = (enrolments.data ?? []).filter(row => !row.revoked_at && row.courses?.status === 'published').map(row => row.courses)
+  const activeCourses = (enrolments.data ?? []).filter(row => !row.revoked_at && (!row.expires_at || Date.parse(row.expires_at) > Date.now()) && row.courses?.status === 'published').map(row => row.courses)
   const restorableCourses = new Set(restorable.data?.map(row => row.course_id))
   const titles = new Map((enrolments.data ?? []).filter(row => row.courses).map(row => [row.courses.id, row.courses.title]))
   return <main id="main" className="shell workspace-page">
@@ -59,6 +59,15 @@ export default async function LearnerDetail({ params, searchParams }) {
         {enrolments.data?.map(row => <li key={row.courses.id}>
           <strong>{row.courses.title}</strong>
           <p className="hint">{row.revoked_at ? `Revoked ${dateTimeInIndia(row.revoked_at)}` : `Granted ${dateTimeInIndia(row.granted_at)}`}</p>
+          {!row.revoked_at && <details><summary>{row.expires_at ? `Access ends ${dateTimeInIndia(row.expires_at)} IST` : 'Set access expiry'}</summary>
+            <form action={manageLearner.bind(null, learner, 'expiry')}>
+              <input type="hidden" name="course" value={row.courses.id} />
+              <label>Last day of access (IST)<input type="date" name="expiry" defaultValue={indiaLocalInput(row.expires_at).slice(0, 10)} /></label>
+              <p className="hint">Leave the date empty for access without an expiry date.</p>
+              <label>Reason<textarea name="reason" maxLength={500} required rows={2} /></label>
+              <button className="button">Save access expiry</button>
+            </form>
+          </details>}
           {!row.revoked_at && <details><summary>Revoke course access</summary>
             <form action={manageLearner.bind(null, learner, 'revoke')}>
               <input type="hidden" name="course" value={row.courses.id} />
@@ -91,7 +100,7 @@ export default async function LearnerDetail({ params, searchParams }) {
         {attempts.data?.map(row => <li key={row.id}>{titles.get(row.course_id) ?? 'Course quiz'} · {row.correct_count}/{row.question_count} · {row.passed ? 'Passed' : 'Did not pass'}</li>)}
       </RecordList>
       <RecordList title="Recent attendance" error={attendance.error} rows={attendance.data}>
-        {attendance.data?.map(row => <li key={row.lesson_id}>{row.lessons?.courses?.title} · {row.lessons?.title} · {dateTimeInIndia(row.marked_at)}</li>)}
+        {attendance.data?.map(row => <li key={row.lesson_id}>{row.lessons?.courses?.title} · {row.lessons?.title} · {row.present ? 'Present' : 'Absent'} · {dateTimeInIndia(row.marked_at)}</li>)}
       </RecordList>
       <section className="panel">
         <h2>Certificates</h2>

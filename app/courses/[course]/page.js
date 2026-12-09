@@ -14,7 +14,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!client) notFound()
 
   const { data: record, error } = await client.from('courses')
-    .select('id,title,summary,price_paise,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
+    .select('id,title,summary,price_paise,tax_basis_points,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
@@ -22,7 +22,7 @@ export default async function CoursePage({ params, searchParams }) {
   const [{ data: { user } }, outline] = await Promise.all([
     client.auth.getUser(), client.rpc('public_course_outline', { course }),
   ])
-  let enrolment, lessons, progress, quizAvailable, loadError, profile, existingOrder
+  let enrolment, lessons, progress, quizAvailable, loadError, profile, existingOrder, expired
   if (user) {
     const [access, identity] = await Promise.all([
       client.rpc('has_course_access', { course }),
@@ -31,6 +31,11 @@ export default async function CoursePage({ params, searchParams }) {
     enrolment = access.data
     loadError = access.error || identity.error
     profile = identity.data
+    if (!enrolment && profile?.role === 'learner') {
+      const { data } = await client.from('course_enrolments').select('expires_at').eq('learner_id', user.id).eq('course_id', course)
+        .is('revoked_at', null).maybeSingle()
+      expired = data?.expires_at && Date.parse(data.expires_at) <= Date.now()
+    }
     if (!enrolment && profile?.role === 'learner' && record.price_paise) {
       const result = await client.from('course_orders').select('id,status').eq('learner_id', user.id).eq('course_id', course)
         .in('status', ['pending', 'paid', 'approved']).maybeSingle()
@@ -58,6 +63,8 @@ export default async function CoursePage({ params, searchParams }) {
     return completedAt && (!lesson.session_starts_at || Date.parse(completedAt) >= Date.parse(lesson.session_starts_at))
   }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
+  const tax = Math.round((record.price_paise ?? 0) * (record.tax_basis_points ?? 0) / 10000)
+  const total = (record.price_paise ?? 0) + tax
   return <main id="main" className="shell">
     <p><Link href="/">Course catalogue</Link></p>
     <h1>{record.title}</h1>
@@ -73,6 +80,9 @@ export default async function CoursePage({ params, searchParams }) {
     {record.description && <p className="course-copy">{record.description}</p>}
     {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
     {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
+    {!enrolment && record.price_paise && <p>Course price {formatInr(record.price_paise)}
+      {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
+    </p>}
     {!enrolment && outline.data?.length > 0 && <section className="panel editor-panel">
       <h2>Course outline</h2>
       <ol>{outline.data.map((lesson, index) => <li key={index}>
@@ -86,10 +96,11 @@ export default async function CoursePage({ params, searchParams }) {
       : profile?.role !== 'learner' && !enrolment ? <p><Link href={`/dashboard/courses/${course}`}>Manage this course</Link></p>
       : !enrolment ? <div className="notice">
         {order === 'unavailable' && <p role="status">This order could not be opened. Contact your training coordinator if you need help.</p>}
-        {existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
+        {expired ? <p>Your course access has expired. Contact Worxana to renew it.</p>
+          : existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
           : existingOrder ? <p><Link href={`/dashboard/orders/${existingOrder.id}`}>View your existing order</Link></p>
           : record.price_paise ? <form action={startOrder.bind(null, course)}>
-          <button className="button">Start order · {formatInr(record.price_paise)}</button>
+          <button className="button">Start order · {formatInr(total)}</button>
         </form> : record.free_enrolment ? <form action={joinCourse.bind(null, course)}>
           <button className="button">Enrol for free</button>
         </form> : <p>Contact your Worxana training coordinator to get enrolled.</p>}

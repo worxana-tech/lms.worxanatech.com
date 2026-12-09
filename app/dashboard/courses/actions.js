@@ -101,7 +101,41 @@ export async function saveLesson(course, lesson, form) {
     : client.from('lessons').insert({ course_id: course, ...record })
   const { data, error } = await query.select('id').single()
   if (error || !data) staffPage(course, 'error')
+  if (links.drive_url && form.get('driveRestricted') === 'on') {
+    const confirmation = await client.rpc('confirm_restricted_drive', { course, lesson: data.id, recording: links.drive_url })
+    if (confirmation.error) staffPage(course, 'drive-confirmation-error')
+  }
   staffPage(course, 'saved')
+}
+
+export async function changeLesson(course, lesson, action, form) {
+  if (!isRecordId(course) || !isRecordId(lesson) || !['archive', 'restore', 'delete'].includes(action)) staffPage(null, 'invalid')
+  if (action === 'delete' && form.get('confirm') !== 'on') staffPage(course, 'invalid')
+  const { client } = await requireCourseStaff(true)
+  const { error } = await client.rpc('change_lesson_lifecycle', { course, lesson, action })
+  staffPage(course, error ? 'lesson-lifecycle-error' : 'saved')
+}
+
+export async function saveCourseTax(course, form) {
+  if (!isRecordId(course)) staffPage(null, 'invalid')
+  const { client, role } = await requireCourseStaff(true)
+  if (role !== 'super_admin') staffPage(course, 'invalid')
+  const rate = read(form, 'taxRate')
+  const basis_points = parseInr(rate)
+  if (basis_points === null || basis_points > 10000) staffPage(course, 'invalid')
+  const { error } = await client.rpc('set_course_tax', { course, basis_points })
+  staffPage(course, error ? 'error' : 'saved')
+}
+
+export async function saveAttendance(course, lesson, learner, form) {
+  if (![course, lesson, learner].every(isRecordId)) staffPage(null, 'invalid')
+  const { client } = await requireCourseStaff(true)
+  const state = read(form, 'attendance')
+  const reason = read(form, 'reason')
+  const path = `/dashboard/courses/${course}/attendance/${lesson}`
+  if (!['present', 'absent'].includes(state) || reason.length > 500) redirect(`${path}?status=invalid`)
+  const { error } = await client.rpc('set_meet_attendance', { course, lesson, learner, attended: state === 'present', reason: reason || null })
+  redirect(`${path}?status=${error ? 'invalid' : 'saved'}`)
 }
 
 export async function uploadHandout(course, lesson, form) {

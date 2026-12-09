@@ -15,6 +15,7 @@ export default function Layout({ children }) {
         <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true">W</span><span>Worxana<span className="brand-product">Learning Centre</span></span></Link>
         <nav aria-label="Main navigation">
           <Link href="/#catalogue">Courses</Link>
+          {!demoModeEnabled() && <Link href="/learning-paths">Learning paths</Link>}
           <Link href={demoModeEnabled() ? '/demo/roles' : '/dashboard'} className="nav-account">My account</Link>
         </nav>
       </div>

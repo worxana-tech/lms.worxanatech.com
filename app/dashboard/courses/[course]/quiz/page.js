@@ -28,6 +28,8 @@ export default async function QuizEditor({ params, searchParams }) {
         <label>Title<input name="title" defaultValue={settings?.title ?? 'Course assessment'} required maxLength={150} /></label>
         <label>Pass mark (%)<input name="pass" type="number" min="1" max="100" defaultValue={settings?.pass_percent ?? 70} required /></label>
         <label>Attempts allowed<input name="limit" type="number" min="1" max="20" defaultValue={settings?.attempt_limit ?? 3} required /></label>
+        <label>Time limit in minutes<input name="duration" type="number" min={1} max={240} defaultValue={settings?.time_limit_minutes ?? ''} /></label>
+        <p className="hint">Leave the time limit blank for an untimed quiz.</p>
         <label className="inline-check"><input name="published" type="checkbox" defaultChecked={settings?.published} /> Publish quiz</label>
         <button className="button">Save quiz</button>
       </form>

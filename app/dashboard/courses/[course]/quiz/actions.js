@@ -12,10 +12,13 @@ export async function saveQuiz(course, form) {
   const title = text(form, 'title')
   const pass = Number(text(form, 'pass'))
   const limit = Number(text(form, 'limit'))
+  const duration = text(form, 'duration')
+  const time_limit_minutes = duration ? Number(duration) : null
   if (!title || title.length > 150 || !Number.isInteger(pass) || pass < 1 || pass > 100 ||
-    !Number.isInteger(limit) || limit < 1 || limit > 20) redirect(`${path}?status=invalid`)
+    !Number.isInteger(limit) || limit < 1 || limit > 20 ||
+    (duration && (!Number.isInteger(time_limit_minutes) || time_limit_minutes < 1 || time_limit_minutes > 240))) redirect(`${path}?status=invalid`)
   const { error } = await client.from('course_quizzes').upsert({
-    course_id: course, title, pass_percent: pass, attempt_limit: limit, published: form.get('published') === 'on',
+    course_id: course, title, pass_percent: pass, attempt_limit: limit, time_limit_minutes, published: form.get('published') === 'on',
   })
   redirect(`${path}?status=${error?.code === '22023' ? 'empty' : error ? 'error' : 'saved'}`)
 }

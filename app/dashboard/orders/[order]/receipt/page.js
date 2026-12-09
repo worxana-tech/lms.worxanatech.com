@@ -9,7 +9,7 @@ export default async function OrderReceipt({ params }) {
   if (!isRecordId(order)) notFound()
   const { client } = await requireLearnerSession()
   const { data, error } = await client.from('course_orders')
-    .select('id,amount_paise,refunded_paise,paid_at,courses(title)').eq('id', order).maybeSingle()
+    .select('id,amount_paise,tax_paise,refunded_paise,paid_at,courses(title)').eq('id', order).maybeSingle()
   if (error || !data?.paid_at) notFound()
   return <main id="main" className="shell workspace-page">
     <p className="no-print"><Link href={`/dashboard/orders/${order}`}>← Back to order</Link></p>
@@ -20,6 +20,7 @@ export default async function OrderReceipt({ params }) {
       <p>Order <code>{data.id}</code></p>
       <p>Verified on <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>
       <p>Amount received <strong>{formatInr(data.amount_paise)}</strong></p>
+      {data.tax_paise > 0 && <p>Course price {formatInr(data.amount_paise - data.tax_paise)} · Tax {formatInr(data.tax_paise)}</p>}
       {data.refunded_paise > 0 && <p>Refund recorded <strong>{formatInr(data.refunded_paise)}</strong></p>}
       <p className="hint">Bank payment acknowledgement. Contact Worxana for a tax invoice.</p>
     </article>
