@@ -3,11 +3,12 @@
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
-import { isProductionDeployment, trustedOrigin } from '../../lib/transport'
+import { trustedOrigin } from '../../lib/transport'
+import { accountCaptcha } from '../../lib/account-captcha'
 import { requireLearnerSession } from '../../lib/course-access'
 
 function notice(mode, status) {
-  const refresh = process.env.TURNSTILE_SITE_KEY && mode !== 'reset' ? `&check=${randomUUID()}` : ''
+  const refresh = accountCaptcha().siteKey && mode !== 'reset' ? `&check=${randomUUID()}` : ''
   redirect(`/account?mode=${mode}&status=${status}${refresh}`)
 }
 
@@ -20,14 +21,15 @@ export async function submitAccount(mode, form) {
   if (!['login', 'signup', 'forgot', 'reset'].includes(mode)) redirect('/account')
   const email = String(form.get('email') ?? '').trim()
   const password = String(form.get('password') ?? '')
-  const token = form.get('cf-turnstile-response')
+  const captcha = accountCaptcha()
+  const token = captcha.siteKey ? form.get('cf-turnstile-response') : undefined
   const captchaToken = typeof token === 'string' && token.length <= 2048 ? token : undefined
   if (mode !== 'reset' && (!email || email.length > 254 || !email.includes('@'))) notice(mode, 'invalid')
   if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) notice(mode, 'invalid')
   if (['signup', 'reset'].includes(mode) && password.length < 8) notice(mode, 'invalid')
   if (mode !== 'reset') {
-    if (isProductionDeployment() && !process.env.TURNSTILE_SITE_KEY) notice(mode, 'unavailable')
-    if (process.env.TURNSTILE_SITE_KEY && !captchaToken) notice(mode, 'captcha-required')
+    if (!captcha.available) notice(mode, 'unavailable')
+    if (captcha.siteKey && !captchaToken) notice(mode, 'captcha-required')
   }
 
   const client = await sessionClient({ writable: true })
@@ -36,7 +38,7 @@ export async function submitAccount(mode, form) {
   if (mode === 'login') {
     const { error } = await client.auth.signInWithPassword({ email, password, options: { captchaToken } })
     if (error?.status === 429) notice(mode, 'rate-limited')
-    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
+    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
     if (error) notice(mode, 'login-error')
     redirect('/dashboard')
   }
@@ -47,7 +49,8 @@ export async function submitAccount(mode, form) {
     if (!emailRedirectTo) notice(mode, 'unavailable')
     const { data, error } = await client.auth.signUp({ email, password,
       options: { emailRedirectTo, captchaToken, data: { full_name: fullName } } })
-    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
+    if (error?.status === 429) notice(mode, 'rate-limited')
+    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
     if (error) notice(mode, 'request-error')
     if (data.session) redirect('/dashboard')
     notice(mode, 'sent')
@@ -56,7 +59,8 @@ export async function submitAccount(mode, form) {
     const redirectTo = callbackUrl('recovery')
     if (!redirectTo) notice(mode, 'unavailable')
     const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo, captchaToken })
-    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
+    if (error?.status === 429) notice(mode, 'rate-limited')
+    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
     if (error) notice(mode, 'request-error')
     notice(mode, 'recovery-sent')
   }

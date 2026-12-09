@@ -461,6 +461,42 @@ test('the retired app password locks cannot be called by the browser or backend'
   }
 })
 
+test('expired checkout reopens once, preserves the original amount, and logs the new due date', async () => {
+  const offer = id(175), order = id(176)
+  await db.query("insert into public.courses (id,title,status,price_paise) values ($1,'Reopen checkout','published',99000)", [offer])
+  await db.query("insert into public.course_orders (id,course_id,learner_id,amount_paise,placed_at,payment_due_at) values ($1,$2,$3,23000,now()-interval '96 hours',now()-interval '24 hours')", [order, offer, stranger])
+  const start = () => db.query('select public.start_course_order($1) as id', [offer])
+  await as(stranger, async () => {
+    assert.equal((await start()).rows[0].id, order)
+    assert.equal((await start()).rows[0].id, order)
+    assert.deepEqual((await db.query("select status,amount_paise,payment_due_at > now()+interval '71 hours' as reopened from public.course_orders where id=$1", [order])).rows,
+      [{ status: 'pending', amount_paise: 23000, reopened: true }])
+  })
+  await as(owner, async () => {
+    const { rows } = await db.query("select changes from public.staff_audit_log where subject_id=$1 and changes->>'state'='Payment window reopened'", [order])
+    assert.equal(rows.length, 1)
+    assert.ok(Date.parse(rows[0].changes.previous_payment_due_at) < Date.parse(rows[0].changes.payment_due_at))
+  })
+  await as(stranger, () => db.query("select public.close_pending_order($1,'cancelled','Do not reopen')", [order]))
+  await db.query("update public.course_orders set payment_due_at=now()-interval '1 minute' where id=$1", [order])
+  await as(stranger, async () => {
+    assert.equal((await start()).rows[0].id, order)
+    assert.equal((await db.query('select payment_due_at<now() as expired from public.course_orders where id=$1', [order])).rows[0].expired, true)
+  })
+})
+
+test('course access defaults apply when a learner first enrols', async () => {
+  let offer
+  await as(admin, async () => {
+    const { rows } = await db.query("insert into public.courses (title,status,free_enrolment,default_access_days) values ('Thirty days','published',true,30) returning id")
+    offer = rows[0].id
+  })
+  await as(stranger, () => db.query('select public.join_free_course($1)', [offer]))
+  await as(admin, () => db.query('update public.courses set default_access_days=60 where id=$1', [offer]))
+  const { rows } = await db.query("select expires_at=granted_at+interval '30 days' as original_expiry from public.course_enrolments where course_id=$1 and learner_id=$2", [offer, stranger])
+  assert.deepEqual(rows, [{ original_expiry: true }])
+})
+
 test('paid access can be restored by an Admin, and a full refund revokes lessons, quizzes and the certificate', async () => {
   const offer = id(61), unit = id(62), question = id(63)
   await db.query("insert into public.courses(id,title,status,price_paise,certificate_quiz) values($1,'Paid pilot','published',500000,'none')", [offer])

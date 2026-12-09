@@ -26,6 +26,8 @@ export async function saveCourse(course, form) {
   const level = read(form, 'level')
   const duration = read(form, 'duration')
   const duration_minutes = duration ? Number(duration) : null
+  const accessDays = read(form, 'accessDays')
+  const default_access_days = accessDays ? Number(accessDays) : null
   const prerequisites = read(form, 'prerequisites')
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
@@ -37,6 +39,7 @@ export async function saveCourse(course, form) {
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
       (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
+      (accessDays && (!Number.isInteger(default_access_days) || default_access_days < 1 || default_access_days > 3650)) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
       !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
@@ -51,7 +54,7 @@ export async function saveCourse(course, form) {
     } catch { staffPage(course, 'invalid') }
   }
   const values = { title, summary, status, price_paise, free_enrolment, description, category, level,
-    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
+    duration_minutes, default_access_days, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)

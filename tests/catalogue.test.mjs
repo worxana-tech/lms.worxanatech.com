@@ -52,7 +52,9 @@ const api = createServer(async (incoming, outgoing) => {
     let body = ''
     for await (const chunk of incoming) body += chunk
     const data = JSON.parse(body)
-    if (data.gotrue_meta_security?.captcha_token !== 'fixture-verified') {
+    const token = data.gotrue_meta_security?.captcha_token
+    const captchaAccepted = data.email === 'no-captcha-fixture@example.invalid' ? !token : token === 'fixture-verified'
+    if (!captchaAccepted) {
       outgoing.writeHead(400, { 'Content-Type': 'application/json' })
       outgoing.end(JSON.stringify({ error_code: 'captcha_failed', msg: 'Invalid security check' }))
       return
@@ -121,7 +123,7 @@ before(async () => {
   await once(api, 'listening')
   const apiUrl = `http://127.0.0.1:${api.address().port}`
   configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
-    TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0' })
+    AUTH_CAPTCHA: 'turnstile', TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0' })
   setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
 })
 
@@ -205,8 +207,8 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.doesNotMatch(forgot, /name="password"/)
 })
 
-test('invalid challenges and wrong passwords do not lock an account or a shared network', async () => {
-  const page = await html(`${configured}/account`)
+async function accountForm(origin) {
+  const page = await html(`${origin}/account`)
   const form = page.match(/<form[^>]*>[\s\S]*?<\/form>/)?.[0]
   assert.ok(form)
   const decode = value => value.replace(/&(?:amp|quot|#x27|lt|gt);/g, match => ({
@@ -218,6 +220,11 @@ test('invalid challenges and wrong passwords do not lock an account or a shared 
     if (name) body.set(name, decode(match[0].match(/\bvalue="([^"]*)"/)?.[1] ?? ''))
   }
   assert.ok([...body.keys()].length > 0)
+  return body
+}
+
+test('invalid challenges and wrong passwords do not lock an account or a shared network', async () => {
+  const body = await accountForm(configured)
   body.set('email', 'login-fixture@example.invalid')
   body.set('password', 'fixture-wrong-password')
   const signIn = async (expected) => {
@@ -237,6 +244,23 @@ test('invalid challenges and wrong passwords do not lock an account or a shared 
   body.set('password', 'fixture-correct-password')
   for (let attempt = 0; attempt < 35; attempt++) await signIn(/\/dashboard$/)
   assert.equal(passwordRequests, 43)
+})
+
+test('explicit no-CAPTCHA mode signs in without forwarding a challenge token', async () => {
+  const origin = await startApp({
+    SUPABASE_URL: `http://127.0.0.1:${api.address().port}`,
+    SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    AUTH_CAPTCHA: 'off',
+    TURNSTILE_SITE_KEY: 'old-key-must-be-ignored',
+  })
+  assert.doesNotMatch(await html(`${origin}/account`), /challenges.cloudflare.com/)
+  const body = await accountForm(origin)
+  body.set('email', 'no-captcha-fixture@example.invalid')
+  body.set('password', 'fixture-correct-password')
+  body.set('cf-turnstile-response', 'stale-token-must-be-ignored')
+  const result = await fetch(`${origin}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: origin } })
+  assert.equal(result.status, 303)
+  assert.equal(result.headers.get('location'), '/dashboard')
 })
 
 test('a visitor without a session is redirected away from the dashboard', async () => {
@@ -295,6 +319,7 @@ test('staff can see the learner directory and only Super Admin can view finance 
   assert.match(csv, /"Fixture course","[^"]+","Pilot Learner","learner@example\.invalid"/)
   assert.match(csv, /amount_inr,occurred_on,recorded_at,recorded_by_name,recorded_by/)
   assert.match(csv, /"5000\.00",.*"Bank Reviewer"/)
+  assert.match(csv, /"2026-12-09T09:00:00\.000\+05:30"/)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {

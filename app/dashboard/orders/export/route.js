@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireCourseStaff } from '../../../../lib/course-access'
 import { csvCell, financeFilters } from '../../../../lib/finance'
+import { indiaTimestamp } from '../../../../lib/dates'
 
 export async function GET(request) {
   const { client, role } = await requireCourseStaff()
@@ -20,7 +21,8 @@ export async function GET(request) {
     if (staff.error) return new Response('The bank ledger recorder names could not be exported.', { status: 503 })
     const names = new Map(staff.data.map(person => [person.id, person.full_name || person.email]))
     entries.push(...data.map(event => {
-      const row = { ...event, amount_inr: (event.amount_paise / 100).toFixed(2), recorded_by_name: names.get(event.recorded_by) }
+      const row = { ...event, amount_inr: (event.amount_paise / 100).toFixed(2), recorded_at: indiaTimestamp(event.recorded_at),
+        recorded_by_name: names.get(event.recorded_by) }
       return columns.map(column => csvCell(row[column])).join(',')
     }))
     if (data.length < size) break

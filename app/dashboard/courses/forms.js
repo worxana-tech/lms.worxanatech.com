@@ -42,6 +42,9 @@ export function CourseForm({ course }) {
       defaultValue={course?.price_paise == null ? '' : course.price_paise / 100} /></label>
     <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course?.free_enrolment} /> Allow free enrolment</label>
     <p className="hint">Leave the price blank when free enrolment is enabled.</p>
+    <label>Default access period in days<input name="accessDays" type="number" min={1} max={3650}
+      defaultValue={course?.default_access_days ?? ''} /></label>
+    <p className="hint">Applies to new enrolments. Leave blank for access without an expiry date.</p>
     <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
       <option value="draft">Draft</option>
       <option value="published">Published</option>

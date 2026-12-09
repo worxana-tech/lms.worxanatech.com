@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { submitAccount } from './actions'
 import { demoModeEnabled } from '../../lib/demo-courses'
 import { AccountTurnstile } from './turnstile'
+import { accountCaptcha } from '../../lib/account-captcha'
 
 const forms = {
   login: { title: 'Sign in', button: 'Sign in' },
@@ -13,7 +14,7 @@ const messages = {
   invalid: 'Check the email address and password and try again.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
   inactive: 'This account is deactivated. Contact Worxana if you need help.',
-  'rate-limited': 'Sign-in is busy. Wait briefly, then complete a new security check and try again.',
+  'rate-limited': 'Too many account requests. Wait a minute and try again.',
   'captcha-required': 'Complete the security check and try again.',
   'login-error': 'Sign-in failed. Check your email and password, and confirm your email if you just registered.',
   'request-error': 'We couldn’t complete the request. Check the details or try again in a few minutes.',
@@ -28,7 +29,7 @@ export default async function AccountPage({ searchParams }) {
   const message = typeof query.status === 'string' && Object.hasOwn(messages, query.status)
     ? messages[query.status] : undefined
   const form = forms[mode]
-  const siteKey = process.env.TURNSTILE_SITE_KEY
+  const { siteKey } = accountCaptcha()
   return <main id="main" className="shell auth-layout">
     <aside className="auth-art" aria-label="Worxana Learning Centre">
       <p className="eyebrow">Worxana Learning Centre</p>

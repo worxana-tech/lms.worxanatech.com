@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
 import { formatInr, orderDisplayStatus, orderStatus } from '../../../../lib/money'
-import { changeOrder, closeOrder } from '../actions'
+import { changeOrder, closeOrder, startOrder } from '../actions'
 import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 
 export default async function OrderPage({ params, searchParams }) {
@@ -55,6 +55,8 @@ export default async function OrderPage({ params, searchParams }) {
         ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong> using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
         : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>}
       {!finance && pending && !paymentOpen && <p>If you already paid, share the bank reference with Worxana so they can verify your payment.</p>}
+      {!finance && pending && !paymentOpen && !data.cancellation_requested_at && data.learner_id === user.id &&
+        <form action={startOrder.bind(null, data.course_id)}><button className="button">Reopen payment window</button></form>}
       {data.cancellation_requested_at && <p>Cancellation requested · {data.cancellation_request_reason}</p>}
       {pending && (finance || (data.learner_id === user.id && !data.cancellation_requested_at)) && <details>
         <summary>{finance ? 'Close unpaid order' : 'Request cancellation'}</summary>
