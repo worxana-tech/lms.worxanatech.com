@@ -25,7 +25,7 @@ before(async () => {
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
-  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql']) {
+  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql']) {
     const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
     await db.exec(await readFile(migration, 'utf8'))
   }
@@ -125,5 +125,52 @@ test('archiving blocks lesson and handout access while retaining history', async
     assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
     await assert.rejects(record(), { code: '42501' })
     assert.equal((await db.query('select lesson_id from public.lesson_progress')).rows.length, 1)
+  })
+})
+
+test('orders keep their original price and payment, approval and refunds are audited separately', async () => {
+  await db.query("update public.courses set price_paise=50000,status='published' where id=$1", [otherCourse])
+  const begin = () => db.query('select public.start_course_order($1) as id', [otherCourse])
+  const bank = (order, kind, amount, reference) =>
+    db.query('select public.record_bank_event($1,$2,$3,$4)', [order, kind, amount, reference])
+  const approve = order => db.query('select public.approve_paid_course($1)', [order])
+  let firstOrder, secondOrder
+  await as(learner, async () => {
+    firstOrder = (await begin()).rows[0].id
+    assert.equal((await begin()).rows[0].id, firstOrder)
+    await assert.rejects(bank(firstOrder, 'payment', 50000, 'ABC123'), { code: '42501' })
+  })
+  await as(stranger, async () => {
+    secondOrder = (await begin()).rows[0].id
+    assert.notEqual(firstOrder, secondOrder)
+    assert.deepEqual((await db.query('select id from public.course_orders')).rows, [{ id: secondOrder }])
+  })
+  await db.query('update public.courses set price_paise=70000 where id=$1', [otherCourse])
+  await as(admin, async () => {
+    assert.deepEqual((await db.query('select id from public.course_orders')).rows, [])
+    await assert.rejects(approve(firstOrder), { code: '42501' })
+  })
+  await as(owner, async () => {
+    await assert.rejects(approve(firstOrder), { code: '22023' })
+    await assert.rejects(bank(firstOrder, 'payment', 70000, 'ABC123'), { code: '22023' })
+    await bank(firstOrder, 'payment', 50000, ' abc123 ')
+    await bank(firstOrder, 'payment', 50000, 'ABC123')
+    await assert.rejects(bank(secondOrder, 'payment', 50000, 'ABC123'), { code: '23505' })
+  })
+  await as(learner, async () => {
+    assert.deepEqual((await db.query('select status,amount_paise from public.course_orders')).rows, [
+      { status: 'paid', amount_paise: 50000 },
+    ])
+    assert.deepEqual((await db.query('select course_id from public.course_enrolments where course_id=$1', [otherCourse])).rows, [])
+  })
+  await as(owner, async () => {
+    await approve(firstOrder)
+    await approve(firstOrder)
+    await bank(firstOrder, 'refund', 10000, 'REF123')
+    await assert.rejects(bank(firstOrder, 'refund', 45000, 'REF124'), { code: '22023' })
+    await bank(firstOrder, 'refund', 40000, 'REF125')
+    const order = await db.query('select status,refunded_paise from public.course_orders where id=$1', [firstOrder])
+    assert.deepEqual(order.rows, [{ status: 'refunded', refunded_paise: 50000 }])
+    assert.equal((await db.query('select id from public.bank_payment_events where order_id=$1', [firstOrder])).rows.length, 3)
   })
 })

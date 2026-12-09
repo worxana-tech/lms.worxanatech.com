@@ -24,6 +24,8 @@ export default async function Dashboard() {
         : <p className="hint">Signed in as {user.email}</p>}
       <div className="account-links">
         <Link href="/">Browse courses</Link>
+        {profile?.role === 'learner' && <Link href="/dashboard/orders">My orders</Link>}
+        {profile?.role === 'super_admin' && <Link href="/dashboard/orders">Payments and approvals</Link>}
         {['admin', 'super_admin'].includes(profile?.role) && <Link href="/dashboard/courses">Manage courses</Link>}
         <form action={signOut}><button type="submit" className="button">Sign out</button></form>
       </div>

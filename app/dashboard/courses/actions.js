@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { handoutPath, isRecordId, requireCourseStaff } from '../../../lib/course-access'
+import { parseInr } from '../../../lib/money'
 
 function staffPage(course, status) {
   redirect(`/dashboard/courses${course ? `/${course}` : ''}?status=${status}`)
@@ -15,12 +16,16 @@ export async function saveCourse(course, form) {
   const title = read(form, 'title')
   const summary = read(form, 'summary')
   const status = read(form, 'status')
+  const price = read(form, 'price')
+  const price_paise = parseInr(price)
   if (!title || title.length > 150 || summary.length > 2000 ||
+      (price && (price_paise === null || price_paise < 100 || price_paise > 100000000)) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid')
 
+  const values = { title, summary, status, price_paise }
   const query = course
-    ? client.from('courses').update({ title, summary, status }).eq('id', course)
-    : client.from('courses').insert({ title, summary, status })
+    ? client.from('courses').update(values).eq('id', course)
+    : client.from('courses').insert(values)
   const { data, error } = await query.select('id').single()
   if (error || !data) staffPage(course, 'error')
   staffPage(data.id, 'saved')

@@ -48,7 +48,9 @@ The Auth trigger creates learner profiles. Row-level security protects profile r
 
 Apply `supabase/migrations/202612090002_courses.sql` after the foundation migration. A staff account can open **My account → Manage courses**, create a course, order and publish lessons, add Drive and Meet links, and upload one private PDF per lesson. The upload limit is 4 MB. Drive controls sharing for the linked recordings.
 
-A Super Admin can grant a verified learner account access to a published course by email and record the reason. The learner sees the course in their dashboard, can open its published lessons, and can resume their last opened lesson. The LMS preserves completion history when a course is archived. Payment confirmation and reconciliation come in the following phase.
+A Super Admin can grant a verified learner account access to a published course by email and record the reason. The learner sees the course in their dashboard, can open its published lessons, and can resume their last opened lesson. The LMS preserves completion history when a course is archived.
+
+For the manual payment pilot, apply `202612090003_payments.sql`, set a course price and optionally set `UPI_PAYEE_VPA` to Worxana's verified business UPI address. A learner creates an order and provides its reference to Worxana. Super Admin verifies the bank transaction, records its reference and amount, then approves access as a separate action. The finance view can export the bank ledger and record refunds already sent. Confirm the merchant and refund-access policy before enabling automated checkout or automatic changes to enrolment after a refund.
 
 ## Inputs for the hosted pilot
 
