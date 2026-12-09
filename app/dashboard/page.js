@@ -39,6 +39,7 @@ export default async function Dashboard() {
         : <p className="workspace-identity">{name || user.email}</p>}
       <div className="account-links">
         <Link href="/">Browse courses</Link>
+        <Link href="/dashboard/profile">Edit profile</Link>
         {role === 'learner' && <Link href="/dashboard/orders">My orders</Link>}
         {role === 'super_admin' && <>
           <Link href="/dashboard/orders">Payments and approvals</Link>

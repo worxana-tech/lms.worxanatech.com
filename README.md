@@ -8,7 +8,7 @@ Build for about 20 students and five initial courses, growing to ten by March an
 |---|---|
 | Next.js on Vercel | Serves the website and runs trusted server-side actions. Use an organisation-owned commercial plan for deployment. |
 | Supabase Auth and Postgres | Handles sign-in and stores accounts, lessons, enrolments, quiz choices, progress, orders and approval history. |
-| Private Supabase Storage | Holds PDF handouts and certificates. Before returning a short-lived download link, check the learner’s enrolment. |
+| Private Supabase Storage | Holds PDF handouts. Before returning a short-lived download link, check the learner’s enrolment. Certificate records live in Postgres and render as printable pages. |
 | Google Drive and Meet | Drive hosts recorded lessons. Meet links appear on scheduled sessions. Restricted recordings also need permission in Drive. |
 | UPI merchant checkout | Evaluate the open-source UPIPay library against Worxana’s merchant credentials and fee terms. Use an official open-source provider SDK if that is what the issued credentials support. |
 | Email and WhatsApp | Proposed pilot default is individual registration and payment emails, with staff posting new-course and new-lesson notices in existing groups. Confirm the sender and announcement channels with Worxana. |
@@ -45,6 +45,8 @@ SUPABASE_TEST_ADMIN_KEY=<development secret key>
 ```
 
 The Auth trigger creates learner profiles. Row-level security protects profile reads, and the database controls who can change records. The profile foreign key preserves learner records by requiring explicit profile handling before an Auth user can be hard-deleted.
+
+Signed-in users can update their name under **My account → Edit profile**. Newly issued certificates use the current name and previously issued certificates keep their original record.
 
 ## Course publishing
 

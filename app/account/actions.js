@@ -60,3 +60,17 @@ export async function signOut() {
   if (client) await client.auth.signOut({ scope: 'local' })
   redirect('/account')
 }
+
+export async function updateProfile(form) {
+  const client = await sessionClient({ writable: true })
+  if (!client) redirect('/account?status=unavailable')
+  const { data: { user } } = await client.auth.getUser()
+  if (!user) redirect('/account')
+
+  const name = form.get('fullName')
+  const fullName = typeof name === 'string' ? name.trim() : ''
+  if (!fullName || fullName.length > 120) redirect('/dashboard/profile?status=invalid')
+
+  const { error } = await client.auth.updateUser({ data: { full_name: fullName } })
+  redirect(`/dashboard/profile?status=${error ? 'error' : 'saved'}`)
+}

@@ -165,7 +165,7 @@ test('a public course page shows its summary and asks the visitor to sign in', a
 
 test('a guest cannot open a lesson or request a PDF download', async () => {
   const path = '/courses/00000000-0000-4000-8000-000000000006/lessons/00000000-0000-4000-8000-000000000008'
-  for (const location of [path, `${path}/handout`, '/dashboard/courses']) {
+  for (const location of [path, `${path}/handout`, '/dashboard/courses', '/dashboard/profile']) {
     const page = await fetch(`${configured}${location}`, { redirect: 'manual' })
     assert.equal(page.status, 307)
     assert.equal(new URL(page.headers.get('location'), configured).pathname, '/account')
