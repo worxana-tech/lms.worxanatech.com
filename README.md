@@ -32,6 +32,8 @@ Set `APP_URL` to the app’s approved origin for each environment. In Supabase A
 
 ## Phase 1 verification
 
+For a local design preview, set `WORXANA_DEMO_MODE=1` before starting Next.js. The preview provides six example courses, role filters, lesson content and a knowledge check. The demo uses sample data and its routes are disabled on Vercel Production.
+
 - `npm test` applies the migration to a local PostgreSQL test engine. It checks profile backfill, default roles, private records, anonymous visibility, publishing changes, database constraints and blocked client writes.
 - `npm run build` followed by `npm run test:catalogue` starts the production app against a local fixture API. It covers missing configuration, published results, an empty catalogue, HTML escaping, upstream errors and a timeout.
 - `npm run test:supabase` verifies the registration trigger, role restrictions and anonymous catalogue against a **hosted Supabase development project**. It creates and removes a temporary Auth user and test courses. Apply the migration to that project first. Save the project reference and the development keys in `.env.test.local`, which Git ignores. Keep the test secret separate from the application environment. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)

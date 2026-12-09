@@ -16,6 +16,8 @@ const api = createServer((incoming, outgoing) => {
 const apps = []
 let configured
 let setup
+let demo
+let production
 
 async function startApp(env) {
   const child = spawn(process.execPath, [
@@ -49,8 +51,8 @@ before(async () => {
   api.listen(0, '127.0.0.1')
   await once(api, 'listening')
   const apiUrl = `http://127.0.0.1:${api.address().port}`
-  configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey })
-  setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey })
+  configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
+  setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
 })
 
 after(async () => {
@@ -161,4 +163,20 @@ test('a guest cannot open a lesson or request a PDF download', async () => {
     assert.equal(page.status, 307)
     assert.equal(new URL(page.headers.get('location'), configured).pathname, '/account')
   }
+})
+
+test('demo routes and sample courses are available only in a demo environment', async () => {
+  const settings = { WORXANA_DEMO_MODE: '1', SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '' }
+  demo = await startApp({ ...settings, VERCEL_ENV: '' })
+  production = await startApp({ ...settings, VERCEL_ENV: 'production' })
+  const landing = await html(demo)
+  assert.match(landing, /Explore learning paths/)
+  assert.match(landing, /6<!-- --> <!-- -->courses/)
+  const course = await html(`${demo}/demo/platform-essentials`)
+  assert.match(course, /Course outline/)
+  assert.match(course, /Try a knowledge check/)
+  const publicLanding = await html(production)
+  assert.doesNotMatch(publicLanding, /ServiceNow Platform Essentials/)
+  const response = await fetch(`${production}/demo/platform-essentials`)
+  assert.equal(response.status, 404)
 })
