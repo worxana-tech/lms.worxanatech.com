@@ -30,6 +30,7 @@ The pilot uses the Worxana GitHub repository, Netlify Free and Supabase Cloud. U
 | --- | --- | --- |
 | 2026-12-09 | `026` | Confirmed the live handout Storage policy uses the authenticated server gate. |
 | 2026-12-09 | `027`, `028` | Applied in the SQL Editor and verified the coupon RPC and Drive sharing table. |
+| 2026-12-09 | `029` | Applied in the SQL Editor and verified the received amount, revised refund limit and lesson guard. |
 
 ## Backup and handover
 
