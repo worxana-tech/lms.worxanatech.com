@@ -8,7 +8,8 @@
     "start": "next start",
     "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
-    "test:supabase": "node --env-file-if-exists=.env.test.local --test tests/supabase.smoke.mjs"
+    "test:supabase": "node --env-file-if-exists=.env.test.local --test tests/supabase.smoke.mjs",
+    "smoke:deployment": "node scripts/check-deployment.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
