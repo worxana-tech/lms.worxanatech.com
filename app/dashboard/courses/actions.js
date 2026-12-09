@@ -99,3 +99,12 @@ export async function grantAccess(course, form) {
   if (error) staffPage(course, 'grant-error')
   staffPage(course, 'granted')
 }
+
+export async function recordAttendance(course, lesson, form) {
+  if (!isRecordId(course) || !isRecordId(lesson)) staffPage(null, 'invalid')
+  const { client } = await requireCourseStaff(true)
+  const email = read(form, 'email')
+  if (!email || email.length > 254) staffPage(course, 'invalid')
+  const { error } = await client.rpc('mark_meet_attendance', { course, lesson, learner_email: email })
+  staffPage(course, error ? 'attendance-error' : 'attendance-saved')
+}

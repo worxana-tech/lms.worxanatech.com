@@ -52,6 +52,8 @@ A Super Admin can grant a verified learner account access to a published course 
 
 For the manual payment pilot, apply `202612090003_payments.sql`, set a course price and optionally set `UPI_PAYEE_VPA` to Worxana's verified business UPI address. A learner creates an order and provides its reference to Worxana. Super Admin verifies the bank transaction, records its reference and amount, then approves access as a separate action. The finance view can export the bank ledger and record refunds already sent. Confirm the merchant and refund-access policy before enabling automated checkout or automatic changes to enrolment after a refund.
 
+Apply `202612090004_assessments.sql` for assessments and certificates. In the course editor, open **Manage assessment**, set the pass mark and attempt limit, add questions, and publish the quiz. Mark multiple correct choices to show checkboxes. A two-choice question can cover true or false. Unpublish a quiz before changing its questions. Learners can claim a printable, verifiable certificate after passing and completing all published lessons. Staff can record attendance against lessons with a Meet link.
+
 ## Inputs for the hosted pilot
 
 - A Worxana-owned Vercel team and Supabase project. Begin locally for ₹0 additional software cost. Vercel Pro starts at $20/month with one deploying seat. Supabase Free is the proposed pilot tier. Allow for merchant charges, email, storage overages and applicable tax.

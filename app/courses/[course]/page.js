@@ -18,7 +18,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!record) notFound()
 
   const { data: { user } } = await client.auth.getUser()
-  let enrolment, lessons, progress, loadError
+  let enrolment, lessons, progress, quizAvailable, loadError
   if (user) {
     const result = await client.from('course_enrolments').select('course_id')
       .eq('learner_id', user.id).eq('course_id', course).maybeSingle()
@@ -26,14 +26,16 @@ export default async function CoursePage({ params, searchParams }) {
     loadError = result.error
   }
   if (enrolment) {
-    const [learning, activity] = await Promise.all([
+    const [learning, activity, quiz] = await Promise.all([
       client.from('lessons').select('id,title,module_title,position').eq('course_id', course)
         .order('position').order('id'),
       client.from('lesson_progress').select('lesson_id,completed_at,viewed_at').eq('course_id', course)
         .order('viewed_at', { ascending: false }).order('lesson_id'),
+      client.rpc('can_take_quiz', { course }),
     ])
     lessons = learning.data
     progress = activity.data
+    quizAvailable = quiz.data
     loadError = learning.error || activity.error
   }
   const recent = progress?.find(entry => lessons?.some(lesson => lesson.id === entry.lesson_id))
@@ -43,6 +45,7 @@ export default async function CoursePage({ params, searchParams }) {
     <p><Link href="/">Course catalogue</Link></p>
     <h1>{record.title}</h1>
     {record.summary && <p className="course-copy">{record.summary}</p>}
+    {quizAvailable && <p><Link href={`/courses/${course}/quiz`}>Course assessment</Link></p>}
     {loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
       : !user ? <p className="notice"><Link href="/account">Sign in</Link> to open your lessons.</p>
       : !enrolment ? <div className="notice">

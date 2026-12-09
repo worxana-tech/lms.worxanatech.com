@@ -10,10 +10,11 @@ export default async function Dashboard() {
   if (!client) redirect('/account?status=unavailable')
   const { data: { user } } = await client.auth.getUser()
   if (!user) redirect('/account')
-  const [{ data: profile, error }, enrolments] = await Promise.all([
+  const [{ data: profile, error }, enrolments, certificates] = await Promise.all([
     client.from('profiles').select('role').eq('id', user.id).single(),
     client.from('course_enrolments').select('courses(id,title)').eq('learner_id', user.id)
       .order('course_id'),
+    client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at'),
   ])
   const title = titles[profile?.role]
 
@@ -38,6 +39,12 @@ export default async function Dashboard() {
             <li key={courses.id}><Link href={`/courses/${courses.id}`}>{courses.title}</Link></li>
           )}</ul>
           : <p className="notice">Courses will appear here when Worxana grants you access.</p>}
+    </section>}
+    {certificates.data?.length > 0 && <section className="editor-panel">
+      <h2>My certificates</h2>
+      <ul>{certificates.data.map(certificate => <li key={certificate.id}>
+        <Link href={`/dashboard/certificates/${certificate.id}`}>{certificate.course_title}</Link>
+      </li>)}</ul>
     </section>}
   </main>
 }

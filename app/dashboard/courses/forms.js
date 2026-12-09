@@ -1,4 +1,4 @@
-import { grantAccess, saveCourse, saveLesson, uploadHandout } from './actions'
+import { grantAccess, recordAttendance, saveCourse, saveLesson, uploadHandout } from './actions'
 
 export const messages = {
   saved: 'Changes saved.',
@@ -8,6 +8,8 @@ export const messages = {
   'invalid-pdf': 'Choose a PDF up to 4 MB.',
   'grant-error': 'Access could not be granted. The course must be published and your account must have approval permission.',
   'learner-missing': 'No verified learner account matched that email.',
+  'attendance-error': 'Check that the learner is enrolled and the lesson has a Google Meet link.',
+  'attendance-saved': 'Attendance recorded.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -59,5 +61,12 @@ export function GrantForm({ course }) {
     <label>Learner email<input name="email" type="email" required maxLength={254} /></label>
     <label>Reason<textarea name="reason" required maxLength={500} rows={2} /></label>
     <button className="button">Grant access</button>
+  </form>
+}
+
+export function AttendanceForm({ course, lesson }) {
+  return <form action={recordAttendance.bind(null, course, lesson)} className="subsection">
+    <label>Attending learner’s email<input name="email" type="email" required maxLength={254} /></label>
+    <button className="button">Record attendance</button>
   </form>
 }

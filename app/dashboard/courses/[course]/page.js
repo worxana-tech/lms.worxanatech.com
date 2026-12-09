@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
-import { CourseForm, GrantForm, HandoutForm, LessonForm, StudioNotice } from '../forms'
+import { AttendanceForm, CourseForm, GrantForm, HandoutForm, LessonForm, StudioNotice } from '../forms'
 
 export default async function EditCourse({ params, searchParams }) {
   const { course } = await params
@@ -18,6 +18,7 @@ export default async function EditCourse({ params, searchParams }) {
   return <main id="main" className="shell">
     <p><Link href="/dashboard/courses">All courses</Link></p>
     <h1>{record.data.title}</h1>
+    <p><Link href={`/dashboard/courses/${course}/quiz`}>Manage assessment</Link></p>
     <StudioNotice status={status} />
     <div className="editor-grid">
       <section className="panel editor-panel"><h2>Course details</h2><CourseForm course={record.data} /></section>
@@ -30,6 +31,7 @@ export default async function EditCourse({ params, searchParams }) {
           <summary>{lesson.position}. {lesson.title} ({lesson.published ? 'Published' : 'Draft'})</summary>
           <LessonForm course={course} lesson={lesson} />
           <HandoutForm course={course} lesson={lesson} />
+          {lesson.meet_url && <AttendanceForm course={course} lesson={lesson.id} />}
         </details>)}
         <details open={lessons.data.length === 0}>
           <summary>Add a lesson</summary>

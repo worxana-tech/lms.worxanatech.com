@@ -1,0 +1,29 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
+import { PrintCertificate } from './print'
+
+export default async function Certificate({ params }) {
+  const { certificate } = await params
+  if (!isRecordId(certificate)) notFound()
+  const { client } = await requireLearnerSession()
+  const { data, error } = await client.from('course_certificates').select('id,course_id,learner_name,course_title,issued_at')
+    .eq('id', certificate).maybeSingle()
+  if (error || !data) notFound()
+  return <main id="main" className="shell">
+    <p className="no-print"><Link href={`/courses/${data.course_id}`}>Back to course</Link></p>
+    <article className="panel certificate">
+      <p className="subject">Worxana Technologies</p>
+      <h1>Certificate of completion</h1>
+      <p>Awarded to</p>
+      <h2>{data.learner_name}</h2>
+      <p>for completing {data.course_title}</p>
+      <p>Issued <time dateTime={data.issued_at}>{data.issued_at.slice(0, 10)}</time></p>
+      <p>Certificate ID <code>{data.id}</code></p>
+    </article>
+    <div className="account-links no-print">
+      <PrintCertificate />
+      <Link href={`/certificates/${data.id}`}>Verify this certificate</Link>
+    </div>
+  </main>
+}

@@ -7,11 +7,12 @@ export default async function LessonPage({ params, searchParams }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
   const { client, user } = await requireLearnerSession()
-  const [entry, enrolment, progress] = await Promise.all([
+  const [entry, enrolment, progress, attendance] = await Promise.all([
     client.from('lessons').select('title,module_title,body,drive_url,meet_url,has_handout')
       .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
     client.from('course_enrolments').select('course_id').eq('course_id', course).eq('learner_id', user.id).maybeSingle(),
     client.from('lesson_progress').select('completed_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
+    client.from('course_attendance').select('marked_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
   ])
   if (entry.error || enrolment.error || progress.error) throw new Error('Lesson could not load')
   if (!entry.data || !enrolment.data) notFound()
@@ -29,6 +30,7 @@ export default async function LessonPage({ params, searchParams }) {
         {record.has_handout && <a href={`/courses/${course}/lessons/${lesson}/handout`}>Download the PDF</a>}
       </div>
       {query.progress === 'error' && <p className="notice" role="status">Progress could not be saved. Please try again.</p>}
+      {attendance.data && <p>Google Meet attendance recorded</p>}
       {progress.data?.completed_at ? <p role="status">Lesson completed</p>
         : <form className="lesson-action" action={openLesson.bind(null, course, lesson, true)}>
           <button className="button">Mark complete</button>

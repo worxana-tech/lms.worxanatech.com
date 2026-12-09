@@ -28,6 +28,9 @@ export default async function AccountPage({ searchParams }) {
       <h1 id="account-title">{form.title}</h1>
       {message && <p role="status" className="notice">{message}</p>}
       <form action={submitAccount.bind(null, mode)}>
+        {mode === 'signup' && <label>Full name
+          <input name="fullName" autoComplete="name" required maxLength={120} />
+        </label>}
         {mode !== 'reset' && <label>Email address
           <input type="email" name="email" autoComplete="email" required maxLength={254} />
         </label>}

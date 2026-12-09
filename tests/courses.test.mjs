@@ -16,7 +16,7 @@ before(async () => {
     create role anon;
     create role authenticated;
     create role service_role bypassrls;
-    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, storage to authenticated, anon;
@@ -25,7 +25,7 @@ before(async () => {
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
-  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql']) {
+  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql']) {
     const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
     await db.exec(await readFile(migration, 'utf8'))
   }
@@ -173,4 +173,58 @@ test('orders keep their original price and payment, approval and refunds are aud
     assert.deepEqual(order.rows, [{ status: 'refunded', refunded_paise: 50000 }])
     assert.equal((await db.query('select id from public.bank_payment_events where order_id=$1', [firstOrder])).rows.length, 3)
   })
+})
+
+test('quizzes hide the answers, score selections and require completion before issuing a certificate', async () => {
+  const single = id(20)
+  const multiple = id(21)
+  const attempt = id(22)
+  await db.query("update public.courses set status='published' where id=$1", [course])
+  await db.query("insert into public.course_quizzes (course_id,title,pass_percent,attempt_limit,published) values ($1,'Quiz',100,2,true)", [course])
+  await db.query("insert into public.quiz_questions (id,course_id,prompt,choices,correct_choices,position) values ($1,$3,'Single',array['One','Two'],array[1],1),($2,$3,'Multiple',array['One','Two','Three'],array[1,3],2)", [single, multiple, course])
+  const getQuiz = () => db.query('select public.read_course_quiz($1) as quiz', [course])
+  const submit = (submission, answers) => db.query('select public.submit_course_quiz($1,$2,$3) as id',
+    [course, submission, JSON.stringify(answers)])
+  const claim = () => db.query('select public.issue_course_certificate($1) as id', [course])
+  let certificateId
+  await as(stranger, async () => {
+    assert.equal((await getQuiz()).rows[0].quiz, null)
+    await assert.rejects(submit(attempt, {}), { code: '42501' })
+  })
+  await as(learner, async () => {
+    const quiz = (await getQuiz()).rows[0].quiz
+    assert.deepEqual(quiz.questions.map(item => item.multiple), [false, true])
+    assert.ok(quiz.questions.every(item => !Object.hasOwn(item, 'correct_choices')))
+    assert.deepEqual((await db.query('select correct_choices from public.quiz_questions')).rows, [])
+    await assert.rejects(claim(), { code: '22023' })
+    await submit(id(23), { [single]: [1], [multiple]: [1, 2, 3] })
+    await submit(attempt, { [single]: ['1'], [multiple]: ['3', '1', '1'] })
+    await submit(attempt, {})
+    await assert.rejects(submit(id(24), {}), { code: '22023' })
+    assert.deepEqual((await db.query('select correct_count,passed from public.quiz_attempts order by correct_count')).rows,
+      [{ correct_count: 1, passed: false }, { correct_count: 2, passed: true }])
+    certificateId = (await claim()).rows[0].id
+    assert.equal((await claim()).rows[0].id, certificateId)
+  })
+  await as(stranger, async () => {
+    assert.deepEqual((await db.query('select id from public.quiz_attempts')).rows, [])
+    assert.deepEqual((await db.query('select id from public.course_certificates')).rows, [])
+  })
+  await as(null, async () => {
+    const { rows } = await db.query('select * from public.verify_course_certificate($1)', [certificateId])
+    assert.deepEqual(Object.keys(rows[0]), ['course_title', 'issued_at'])
+  })
+})
+
+test('staff can record attendance once for an enrolled learner and only that learner can read it', async () => {
+  const mark = (email = 'learner@example.com') => db.query('select public.mark_meet_attendance($1,$2,$3)', [course, lesson, email])
+  await db.query("update public.lessons set meet_url='https://meet.google.com/example' where id=$1", [lesson])
+  await as(learner, () => assert.rejects(mark(), { code: '42501' }))
+  await as(admin, async () => {
+    await assert.rejects(mark('stranger@example.com'), { code: '22023' })
+    await mark()
+    await mark()
+  })
+  await as(stranger, async () => assert.deepEqual((await db.query('select lesson_id from public.course_attendance')).rows, []))
+  await as(learner, async () => assert.deepEqual((await db.query('select lesson_id from public.course_attendance')).rows, [{ lesson_id: lesson }]))
 })

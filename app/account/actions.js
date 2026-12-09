@@ -29,9 +29,12 @@ export async function submitAccount(mode, form) {
     redirect('/dashboard')
   }
   if (mode === 'signup') {
+    const fullName = String(form.get('fullName') ?? '').trim()
+    if (!fullName || fullName.length > 120) notice(mode, 'invalid')
     const emailRedirectTo = callbackUrl('verify')
     if (!emailRedirectTo) notice(mode, 'unavailable')
-    const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo } })
+    const { data, error } = await client.auth.signUp({ email, password,
+      options: { emailRedirectTo, data: { full_name: fullName } } })
     if (error) notice(mode, 'request-error')
     if (data.session) redirect('/dashboard')
     notice(mode, 'sent')
