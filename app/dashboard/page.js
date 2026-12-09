@@ -42,6 +42,7 @@ export default async function Dashboard() {
           <Link href="/dashboard/orders">Payments and approvals</Link>
           <Link href="/dashboard/commerce">Coupons and payment window</Link>
           <Link href="/dashboard/access">Account access and audit log</Link>
+          <Link href="/dashboard/drive-sharing">Drive sharing to remove</Link>
         </>}
         {staff && <><Link href="/dashboard/courses">Manage courses</Link><Link href="/dashboard/paths">Manage learning paths</Link><Link href="/dashboard/learners">Manage learners</Link></>}
         <form action={signOut}><button type="submit" className="button">Sign out</button></form>

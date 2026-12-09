@@ -2,8 +2,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
 import { formatInr, orderDisplayStatus, orderStatus } from '../../../../lib/money'
-import { changeOrder, changeSpecialAccess, closeOrder, startLessonOrder, startOrder } from '../actions'
+import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
 import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
+import { OrderCouponForm } from './coupon-form'
 
 export default async function OrderPage({ params, searchParams }) {
   const { order } = await params
@@ -32,7 +33,7 @@ export default async function OrderPage({ params, searchParams }) {
   const showVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
   const pending = data.status === 'pending'
   const paymentOpen = pending && !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
-  const reopen = data.lesson_id ? startLessonOrder.bind(null, data.course_id, data.lesson_id) : startOrder.bind(null, data.course_id)
+  const reopen = reopenOrder.bind(null, order, data.course_id, data.lesson_id)
   const accessLink = data.lesson_id ? `/courses/${data.course_id}/lessons/${data.lesson_id}` : `/courses/${data.course_id}`
   return <main id="main" className="shell">
     <p><Link href="/dashboard/orders">All orders</Link></p>
@@ -59,12 +60,15 @@ export default async function OrderPage({ params, searchParams }) {
       {!finance && data.status === 'approved' && !courseAccess && <p>Access has ended. <Link href={`/courses/${data.course_id}`}>Check your options on the course page</Link>.</p>}
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
+      {status === 'coupon-applied' && <p className="notice" role="status">Coupon applied.</p>}
+      {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the total on this new order before paying.</p>}
       {status === 'requested' && <p className="notice" role="status">Worxana will check for payment before closing this order.</p>}
       {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
       {status === 'course-inactive' && <p className="notice" role="status">The learner needs active course access before the lesson can be unlocked.</p>}
       {status === 'special-access-error' && <p className="notice" role="status">The date must fit within the learner’s course access period.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
       {!finance && paymentOpen && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
+      {role === 'learner' && data.learner_id === user.id && paymentOpen && <OrderCouponForm order={order} />}
       {!finance && paymentOpen && <p className="notice">{showVpa
         ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
         : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>}
@@ -112,7 +116,7 @@ export default async function OrderPage({ params, searchParams }) {
           <p className="hint">Recorded {dateTimeInIndia(event.recorded_at)} IST</p>
           {event.reason && <p>{event.reason}</p>}</li>)}</ul>}
       {history.data?.length > 0 && <details><summary>Order status history</summary><ol>{history.data.map(event =>
-        <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {orderStatus[event.changes.after] ?? event.changes.after ?? event.changes.state}</li>)}</ol></details>}
+        <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {event.changes.state || orderStatus[event.changes.after] || 'Order updated'}</li>)}</ol></details>}
     </section>}
   </main>
 }

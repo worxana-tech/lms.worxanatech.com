@@ -99,6 +99,7 @@ export async function saveLesson(course, lesson, form) {
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })
   const { data, error } = await query.select('id').single()
+  if (error?.message === 'Create a new special lesson instead') staffPage(course, 'special-used')
   if (error || !data) staffPage(course, error?.message === 'Archive a special lesson that already has an order' ? 'special-sold' : 'error')
   if (links.drive_url && form.get('driveRestricted') === 'on') {
     const confirmation = await client.rpc('confirm_restricted_drive', { course, lesson: data.id, recording: links.drive_url })

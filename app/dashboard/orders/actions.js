@@ -13,16 +13,19 @@ const checkoutErrors = {
   'This coupon has expired': 'coupon-expired',
   'This coupon does not apply to this purchase': 'coupon-scope',
   'This coupon has reached its usage limit': 'coupon-limit',
+  'Coupons can only be changed on open, unpaid orders': 'coupon-closed',
+  'This order needs a fresh quote before a coupon can be applied': 'coupon-requote',
 }
 
-async function checkout(course, lesson, form) {
+async function checkout(course, lesson, form, previousOrder) {
   if (!isRecordId(course) || (lesson && !isRecordId(lesson))) notFound()
   const { client } = await requireLearnerSession(true)
   const code = String(form?.get('coupon') ?? '').trim()
   if (code.length > 32) redirect(`/courses/${course}?order=coupon-invalid`)
   const { data: id, error } = await client.rpc('start_checkout', { course, lesson, code: code || null })
-  const status = checkoutErrors[error?.message] ?? 'unavailable'
-  redirect(error || !id ? `/courses/${course}?order=${status}` : `/dashboard/orders/${id}`)
+  const status = Object.hasOwn(checkoutErrors, error?.message) ? checkoutErrors[error.message] : 'unavailable'
+  if (error || !id) redirect(`/courses/${course}?order=${status}`)
+  redirect(`/dashboard/orders/${id}${previousOrder && previousOrder !== id ? '?status=re-priced' : ''}`)
 }
 
 export async function startOrder(course, form) {
@@ -31,6 +34,21 @@ export async function startOrder(course, form) {
 
 export async function startLessonOrder(course, lesson, form) {
   await checkout(course, lesson, form)
+}
+
+export async function reopenOrder(order, course, lesson) {
+  if (!isRecordId(order)) notFound()
+  await checkout(course, lesson, null, order)
+}
+
+export async function applyOrderCoupon(order, _previousState, form) {
+  if (!isRecordId(order)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const coupon = String(form.get('coupon') ?? '').trim()
+  if (!coupon || coupon.length > 32) return 'coupon-invalid'
+  const { data: id, error } = await client.rpc('apply_order_coupon', { order_reference: order, code: coupon })
+  if (error || !id) return Object.hasOwn(checkoutErrors, error?.message) ? checkoutErrors[error.message] : 'unavailable'
+  redirect(`/dashboard/orders/${id}?status=coupon-applied`)
 }
 
 export async function changeOrder(order, action, form) {

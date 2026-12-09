@@ -32,6 +32,7 @@ const resources = {
   course_certificate: 'Certificate',
   course_tax: 'Checkout tax rate (%)',
   learning_paths: 'Learning path',
+  drive_sharing_removals: 'Drive sharing removal',
 }
 const operations = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Removed' }
 

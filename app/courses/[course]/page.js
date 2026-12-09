@@ -4,19 +4,10 @@ import { isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
 import { joinCourse, openLesson } from './actions'
 import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
-import { coursePrice, formatInr } from '../../../lib/money'
+import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
 import { claimCertificate } from './quiz/actions'
 import { dateTimeInIndia } from '../../../lib/dates'
-
-const orderMessages = {
-  unavailable: 'This order could not be opened. Contact Worxana if you need help.',
-  'coupon-invalid': 'Enter a valid coupon code.',
-  'coupon-personal': 'This coupon is for another learner.',
-  'coupon-early': 'This coupon cannot be used yet.',
-  'coupon-expired': 'This coupon has expired.',
-  'coupon-scope': 'This coupon does not apply to this purchase.',
-  'coupon-limit': 'This coupon has reached its usage limit.',
-}
+import { checkoutMessages } from '../../../lib/checkout-messages'
 
 function CheckoutForm({ action, label }) {
   return <form action={action} className="checkout-form">
@@ -81,9 +72,10 @@ export default async function CoursePage({ params, searchParams }) {
     return completedAt && (!lesson.session_starts_at || Date.parse(completedAt) >= Date.parse(lesson.session_starts_at))
   }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
-  const orderNotice = typeof order === 'string' && Object.hasOwn(orderMessages, order) ? orderMessages[order] : ''
+  const orderNotice = typeof order === 'string' && Object.hasOwn(checkoutMessages, order) ? checkoutMessages[order] : ''
   const price = coursePrice(record, expired)
-  const tax = Math.round((price ?? 0) * (record.tax_basis_points ?? 0) / 10000)
+  const taxRate = record.tax_basis_points ?? 0
+  const tax = checkoutTax(price ?? 0, taxRate)
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
   return <main id="main" className="shell">
@@ -138,7 +130,8 @@ export default async function CoursePage({ params, searchParams }) {
             `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
           {!lesson.locked && completed.has(lesson.id) && <p className="hint">Completed</p>}
           {lesson.locked ? lesson.special_price_paise ?
-            <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)} label={`Unlock lesson · ${formatInr(lesson.special_price_paise)}`} />
+            <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
+              label={`Unlock lesson · ${formatInr(lesson.special_price_paise + checkoutTax(lesson.special_price_paise, taxRate))}`} />
             : <p>Worxana has not opened this lesson for purchase yet.</p>
             : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
             <button type="submit" className="button">Open lesson</button>

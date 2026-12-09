@@ -478,7 +478,7 @@ test('the retired app password locks cannot be called by the browser or backend'
 
 test('expired checkout reopens once, preserves the original amount, and logs the new due date', async () => {
   const offer = id(175), order = id(176)
-  await db.query("insert into public.courses (id,title,status,price_paise) values ($1,'Reopen checkout','published',99000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise) values ($1,'Reopen checkout','published',23000)", [offer])
   await db.query("insert into public.course_orders (id,course_id,learner_id,amount_paise,placed_at,payment_due_at) values ($1,$2,$3,23000,now()-interval '96 hours',now()-interval '24 hours')", [order, offer, stranger])
   const start = () => db.query('select public.start_course_order($1) as id', [offer])
   await as(stranger, async () => {
@@ -498,6 +498,61 @@ test('expired checkout reopens once, preserves the original amount, and logs the
     assert.equal((await start()).rows[0].id, order)
     assert.equal((await db.query('select payment_due_at<now() as expired from public.course_orders where id=$1', [order])).rows[0].expired, true)
   })
+})
+
+test('a lapsed unpaid order with stale terms is cancelled and replaced with an audited current quote', async () => {
+  const offer = id(471), changedTax = id(472)
+  await db.query("insert into public.courses(id,title,status,price_paise) values ($1,'Repriced course','published',50000),($2,'New tax','published',100)", [offer, changedTax])
+  await as(owner, () => db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','REPRICE-471','discount_kind','percent',
+    'discount_value',5000,'scope','all','valid_from',now()-interval '1 day','valid_to',now()+interval '1 day',
+    'total_limit',1,'learner_limit',1),'Test coupon')`))
+  let old, taxOrder
+  await as(stranger, async () => { old = await checkout(offer, null, 'REPRICE-471'); taxOrder = await checkout(changedTax) })
+  await as(owner, async () => {
+    await setCommerce(offer, 60000, false, 365)
+    await db.query('select public.set_course_tax($1,1000),public.set_course_tax($2,1)', [offer, changedTax])
+  })
+  await db.query("update public.checkout_coupons set enabled=false where code='REPRICE-471'")
+  await db.query("update public.course_orders set payment_due_at=now()-interval '1 second' where id in ($1,$2)", [old, taxOrder])
+  await as(stranger, async () => {
+    const [reopened, repeat] = await Promise.all([checkout(offer), checkout(offer)])
+    assert.equal(reopened, repeat)
+    assert.notEqual(reopened, old)
+    const { rows: [record] } = await db.query('select amount_paise,discount_paise,coupon_code from public.course_orders where id=$1', [reopened])
+    assert.deepEqual(record, { amount_paise: 66000, discount_paise: 0, coupon_code: null })
+    assert.notEqual(await checkout(changedTax), taxOrder)
+  })
+  assert.deepEqual((await db.query('select status,close_reason from public.course_orders where id=$1', [old])).rows,
+    [{ status: 'cancelled', close_reason: 'Payment window lapsed, order re-priced' }])
+  assert.equal((await db.query("select count(*)::int n from public.staff_audit_log where changes->>'replaces_order'=$1 or (subject_id=$1::uuid and changes->>'state'='Payment window lapsed, order re-priced')", [old])).rows[0].n, 2)
+})
+
+test('a learner can apply a coupon to their own current unpaid quote only once', async () => {
+  const offer = id(475)
+  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Coupon after checkout','published',50000)", [offer])
+  await as(owner, async () => {
+    await db.query('select public.set_course_tax($1,1000)', [offer])
+    await db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','AFTER-475','discount_kind','fixed',
+      'discount_value',10000,'scope','all','valid_from',now()-interval '1 day','valid_to',now()+interval '1 day',
+      'total_limit',1,'learner_limit',1),'Test coupon')`)
+  })
+  let order
+  await as(learner, async () => { order = await checkout(offer) })
+  const apply = () => db.query("select public.apply_order_coupon($1,'after-475') as id", [order])
+  await as(stranger, () => assert.rejects(apply(), { code: '42501' }))
+  await as(owner, async () => {
+    await setCommerce(offer, 60000, false, 365)
+    await db.query('select public.set_course_tax($1,1500)', [offer])
+  })
+  await as(learner, async () => {
+    assert.equal((await apply()).rows[0].id, order)
+    assert.equal(await checkout(offer, null, 'after-475'), order)
+  })
+  assert.deepEqual((await db.query('select amount_paise,subtotal_paise,tax_paise,discount_paise from public.course_orders where id=$1', [order])).rows,
+    [{ amount_paise: 44000, subtotal_paise: 50000, tax_paise: 4000, discount_paise: 10000 }])
+  assert.equal((await db.query("select count(*)::int n from public.staff_audit_log where subject_id=$1 and changes->>'state'='Coupon applied to unpaid order'", [order])).rows[0].n, 1)
+  await as(owner, () => bankEvent(order, 'payment', 44000, 'APPLY-475'))
+  await as(learner, () => assert.rejects(apply(), /open, unpaid orders/))
 })
 
 test('course access defaults apply when a learner first enrols', async () => {
@@ -610,7 +665,53 @@ test('a special lesson stays private until separately approved and access is cap
     assert.equal((await db.query('select public.has_course_access($1) as access', [offer])).rows[0].access, true)
     assert.equal((await db.query('select id from public.course_certificates where course_id=$1', [offer])).rows.length, 1)
   })
+  await as(owner, async () => {
+    const { rows } = await db.query('select learner_email,end_reason from public.drive_sharing_to_remove() where lesson_id=$1', [special])
+    assert.deepEqual(rows, [{ learner_email: 'learner@example.com', end_reason: 'Refunded' }])
+  })
   await db.query("select set_config('request.storage_operation','',false)")
+})
+
+test('Drive cleanup respects shared-file access and records only one Super Admin acknowledgement', async () => {
+  const first = id(481), second = id(482), firstLesson = id(483), secondLesson = id(484)
+  const firstUrl = 'https://drive.google.com/file/d/shared-round5/view', secondUrl = 'https://drive.google.com/open?usp=sharing&id=shared-round5'
+  await db.query("insert into public.courses(id,title,status) values($1,'Drive cleanup first','published'),($2,'Drive cleanup second','published')", [first, second])
+  await db.query("insert into public.lessons(id,course_id,title,published,drive_url) values($1,$3,'Recording one',true,$5),($2,$4,'Recording two',true,$6)",
+    [firstLesson, secondLesson, first, second, firstUrl, secondUrl])
+  await as(admin, async () => {
+    await db.query('select public.confirm_restricted_drive($1,$2,$3)', [first, firstLesson, firstUrl])
+    await db.query('select public.confirm_restricted_drive($1,$2,$3)', [second, secondLesson, secondUrl])
+  })
+  await as(owner, () => grant(first))
+  await as(learner, () => record(first, firstLesson, true))
+  await as(admin, () => assert.rejects(db.query('update public.lessons set is_special=true where id=$1', [firstLesson]), /Create a new special lesson instead/))
+
+  const list = () => db.query('select learner_id,lesson_id,recording_key,ended_at::text,end_reason from public.drive_sharing_to_remove() where course_id in ($1,$2)', [first, second])
+  await as(owner, async () => {
+    await db.query("select public.set_enrolment_expiry($1,$2,now()-interval '1 day','Batch ended')", [first, learner])
+    assert.deepEqual((await list()).rows.map(row => row.end_reason), ['Expired'])
+    await grant(second)
+    assert.deepEqual((await list()).rows, [])
+    await db.query("select public.revoke_course_access($1,$2,'Sharing ended')", [second, learner])
+  })
+  for (const role of [learner, admin]) await as(role, async () => assert.deepEqual((await list()).rows, []))
+  let pending
+  await as(owner, async () => {
+    const { rows } = await list()
+    assert.equal(rows.length, 1)
+    ;[pending] = rows
+    assert.equal(pending.lesson_id, secondLesson)
+    assert.equal(pending.end_reason, 'Removed')
+  })
+  const mark = () => db.query('select public.mark_drive_sharing_removed($1,$2,$3)', [learner, pending.recording_key, pending.ended_at])
+  await as(admin, () => assert.rejects(mark(), { code: '42501' }))
+  await as(owner, async () => {
+    await mark()
+    await mark()
+    assert.deepEqual((await list()).rows, [])
+    assert.deepEqual((await db.query("select actor_id,changes->>'reason' reason from public.staff_audit_log where subject_id=$1 and resource='drive_sharing_removals'", [secondLesson])).rows,
+      [{ actor_id: owner, reason: 'Removed' }])
+  })
 })
 
 test('scoped coupons enforce validity, reward identity and caps and release a closed unpaid reservation', async () => {

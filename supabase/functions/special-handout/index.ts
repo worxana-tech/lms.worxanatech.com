@@ -29,9 +29,12 @@ Deno.serve(async request => {
   const identity = await learner.auth.getUser(jwt)
   if (!identity.data.user || identity.error) return new Response(null, { status: 401, headers: privateHeaders })
 
-  const file = await learner.from('lessons').select('handout_version').eq('course_id', course).eq('id', lesson)
-    .eq('published', true).eq('is_special', true).eq('has_handout', true).maybeSingle()
-  if (!file.data || file.error) return new Response(null, { status: 404, headers: privateHeaders })
+  const [file, entitlement] = await Promise.all([
+    learner.from('lessons').select('handout_version').eq('course_id', course).eq('id', lesson)
+      .eq('published', true).eq('is_special', true).eq('has_handout', true).maybeSingle(),
+    learner.rpc('has_lesson_access', { course, lesson }),
+  ])
+  if (!file.data || file.error || !entitlement.data || entitlement.error) return new Response(null, { status: 404, headers: privateHeaders })
 
   const storage = createClient(url, secret, { auth: authOptions }).storage.from('course-handouts')
   const path = `${course}/${lesson}/${file.data.handout_version ?? 'handout'}.pdf`
