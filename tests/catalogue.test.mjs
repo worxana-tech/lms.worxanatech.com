@@ -113,3 +113,32 @@ test('a stalled API request times out and displays the error message', async () 
   response = { hang: true }
   assert.match(await html(), /catalogue is temporarily unavailable/)
 })
+
+test('account forms distinguish sign-in, registration, and recovery', async () => {
+  const login = await html(`${configured}/account?mode=constructor`)
+  assert.match(login, /<h1[^>]*>Sign in<\/h1>/)
+  assert.match(login, /autoComplete="current-password"/i)
+  const signup = await html(`${configured}/account?mode=signup`)
+  assert.match(signup, /Create your account/)
+  assert.match(signup, /autoComplete="new-password"/i)
+  const forgot = await html(`${configured}/account?mode=forgot`)
+  assert.match(forgot, /Send a reset link/)
+  assert.doesNotMatch(forgot, /name="password"/)
+})
+
+test('a visitor without a session is redirected away from the dashboard', async () => {
+  const page = await fetch(`${configured}/dashboard`, { redirect: 'manual' })
+  assert.equal(page.status, 307)
+  assert.equal(new URL(page.headers.get('location'), configured).pathname, '/account')
+})
+
+test('an incomplete recovery callback returns to the local recovery page', async () => {
+  const target = new URL('/auth/callback?flow=recovery&next=https://example.com', configured)
+  const page = await fetch(target, { redirect: 'manual' })
+  assert.equal(page.status, 307)
+  const location = new URL(page.headers.get('location'), configured)
+  assert.equal(location.pathname, '/account')
+  assert.equal(location.searchParams.get('mode'), 'forgot')
+  assert.equal(location.searchParams.get('status'), 'link-error')
+  assert.notEqual(location.hostname, 'example.com')
+})

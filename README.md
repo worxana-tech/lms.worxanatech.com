@@ -28,6 +28,8 @@ The LMS uses Vercel for hosting and hosted Supabase for Auth, Postgres and Stora
 
 For a fresh Supabase development project, apply `supabase/migrations/202612090001_foundation.sql` using its SQL Editor. Copy `.env.example` to `.env.local`, fill in that project's URL and publishable key, and restart the app. Add a published course through the development database to see it in the catalogue. Keep payment credentials and service-role keys out of browser code and source control.
 
+Set `APP_URL` to the app’s approved origin for each environment. In Supabase Authentication → URL Configuration, set the official site URL and allow the exact `/auth/callback` URL for local development and the approved deployments. Email confirmation and password recovery send users to that callback. Verify email delivery and redirects before giving learners access.
+
 ## Phase 1 verification
 
 - `npm test` applies the migration to a local PostgreSQL test engine. It checks profile backfill, default roles, private records, anonymous visibility, publishing changes, database constraints and blocked client writes.

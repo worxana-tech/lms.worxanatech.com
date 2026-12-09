@@ -1,0 +1,58 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { sessionClient } from '../../lib/supabase'
+
+function notice(mode, status) {
+  redirect(`/account?mode=${mode}&status=${status}`)
+}
+
+function callbackUrl(flow) {
+  if (!process.env.APP_URL) return null
+  return new URL(`/auth/callback?flow=${flow}`, process.env.APP_URL).href
+}
+
+export async function submitAccount(mode, form) {
+  if (!['login', 'signup', 'forgot', 'reset'].includes(mode)) redirect('/account')
+  const email = String(form.get('email') ?? '').trim()
+  const password = String(form.get('password') ?? '')
+  if (mode !== 'reset' && (!email || email.length > 254 || !email.includes('@'))) notice(mode, 'invalid')
+  if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) notice(mode, 'invalid')
+  if (['signup', 'reset'].includes(mode) && password.length < 8) notice(mode, 'invalid')
+
+  const client = await sessionClient({ writable: true })
+  if (!client) notice(mode, 'unavailable')
+
+  if (mode === 'login') {
+    const { error } = await client.auth.signInWithPassword({ email, password })
+    if (error) notice(mode, 'login-error')
+    redirect('/dashboard')
+  }
+  if (mode === 'signup') {
+    const emailRedirectTo = callbackUrl('verify')
+    if (!emailRedirectTo) notice(mode, 'unavailable')
+    const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo } })
+    if (error) notice(mode, 'request-error')
+    if (data.session) redirect('/dashboard')
+    notice(mode, 'sent')
+  }
+  if (mode === 'forgot') {
+    const redirectTo = callbackUrl('recovery')
+    if (!redirectTo) notice(mode, 'unavailable')
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo })
+    if (error) notice(mode, 'request-error')
+    notice(mode, 'recovery-sent')
+  }
+
+  const { data: { user } } = await client.auth.getUser()
+  if (!user) notice('forgot', 'link-error')
+  const { error } = await client.auth.updateUser({ password })
+  if (error) notice(mode, 'request-error')
+  redirect('/dashboard')
+}
+
+export async function signOut() {
+  const client = await sessionClient({ writable: true })
+  if (client) await client.auth.signOut({ scope: 'local' })
+  redirect('/account')
+}

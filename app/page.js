@@ -26,8 +26,7 @@ async function getCatalogue() {
 export default async function Catalogue() {
   const { courses, message } = await getCatalogue()
   return <>
-    <header><div className="shell brand">Worxana Technologies</div></header>
-    <main className="shell">
+    <main id="main" className="shell">
       <p className="subject">ServiceNow training</p>
       <h1>Course catalogue</h1>
       {courses?.length ? <ul>{courses.map(course =>
