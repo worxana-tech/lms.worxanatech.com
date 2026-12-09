@@ -32,7 +32,7 @@ Set `APP_URL` to the app’s approved origin for each environment. In Supabase A
 
 ## Phase 1 verification
 
-For a local design preview, set `WORXANA_DEMO_MODE=1` before starting Next.js. The preview provides six example courses, role filters, lesson content and a knowledge check. The demo uses sample data and its routes are disabled on Vercel Production.
+For a local design preview, set `WORXANA_DEMO_MODE=1` before starting Next.js. The preview provides six example courses, role filters, lesson content and a knowledge check. Open `/demo/roles` to switch among the Learner, Admin and Super Admin sample dashboards. Preview actions use browser state. Demo routes are disabled on Vercel Production.
 
 - `npm test` applies the migration to a local PostgreSQL test engine. It checks profile backfill, default roles, private records, anonymous visibility, publishing changes, database constraints and blocked client writes.
 - `npm run build` followed by `npm run test:catalogue` starts the production app against a local fixture API. It covers missing configuration, published results, an empty catalogue, HTML escaping, upstream errors and a timeout.

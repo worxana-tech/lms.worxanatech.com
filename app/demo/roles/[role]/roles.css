@@ -1,0 +1,53 @@
+.role-demo { padding-block: 1.4rem 4rem; background: #f4f7f1; }
+.role-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .9rem; margin-bottom: 1.4rem; }
+.role-toolbar > a { font-weight: 650; }
+.role-switch { gap: .22rem; background: white; padding: .25rem; border: 1px solid var(--border); border-radius: .7rem; }
+.role-switch a { display: block; padding: .5rem .7rem; line-height: 1.25; border-radius: .45rem; font-size: .9rem; }
+.role-switch a[aria-current="page"] { background: var(--accent); color: white; }
+.role-layout { display: grid; grid-template-columns: minmax(13.5rem, .7fr) minmax(0, 2.35fr); gap: 1.3rem; align-items: start; }
+.role-sidebar, .role-panel, .role-metrics > div { background: white; border: 1px solid var(--border); border-radius: .9rem; }
+.role-sidebar { padding: 1.15rem; }
+.role-identity { display: flex; align-items: center; gap: .65rem; }
+.role-avatar { background: #e3eedb; color: #214b3f; width: 2.4rem; aspect-ratio: 1; border-radius: .6rem; flex: none; display: grid; place-items: center; font-weight: 750; }
+.role-identity strong { display: block; }
+.role-identity span:not(.role-avatar) { font-size: .78rem; overflow-wrap: anywhere; color: var(--muted); }
+.demo-label { font-size: .8rem; color: var(--muted); margin-block: 1rem; }
+.role-sidebar nav { display: grid; gap: .25rem; border-top: 1px solid var(--border); padding-top: .7rem; }
+.role-sidebar nav a { padding: .55rem .55rem; border-radius: .4rem; }
+.role-sidebar nav a:hover { background: #ecf3eb; }
+.role-content h1 { font-size: clamp(2rem, 5vw, 3.4rem); margin-bottom: .5rem; }
+.role-description { color: var(--muted); margin: 0 0 1.35rem; line-height: 1.5; }
+.role-metrics { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: .75rem; margin: 0 0 1.1rem; }
+.role-metrics > div { padding: 1rem; }
+.role-metrics dt { color: var(--muted); font-size: .85rem; }
+.role-metrics dd { font-size: clamp(1.2rem, 2.5vw, 1.85rem); font-weight: 750; margin: .3rem 0 0; color: #17382e; }
+.role-panel { padding: 1.15rem; margin-bottom: 1rem; scroll-margin-top: 1rem; }
+.role-panel h2 { margin-bottom: .85rem; }
+.role-progress, .role-event { border-top: 1px solid var(--border); padding-block: .75rem; }
+.role-progress { display: grid; grid-template-columns: 1.4fr .65fr auto; gap: .65rem; align-items: center; }
+.role-progress h3, .role-progress p, .role-event p { margin: 0; }
+.role-progress p, .demo-secondary { color: var(--muted); font-size: .85rem; }
+.role-progress progress { width: 100%; accent-color: var(--accent); }
+.role-event { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.demo-secondary { display: block; margin-top: .22rem; }
+.demo-table-wrap { overflow-x: auto; }
+.demo-table { width: 100%; border-collapse: collapse; min-width: 29rem; text-align: left; }
+.demo-table th, .demo-table td { padding: .65rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.demo-table thead th { color: var(--muted); font-size: .8rem; }
+.demo-table tbody th { font-weight: 650; }
+.demo-state { display: inline-block; border-radius: 2rem; padding: .22rem .5rem; font-size: .77rem; font-weight: 700; background: #f3e9d6; color: #5e482a; white-space: nowrap; }
+.demo-state[data-state="Published"], .demo-state[data-state="Access approved"] { background: #e3f0e3; color: #245040; }
+.demo-state[data-state="Payment verified"] { background: #deedf3; color: #284f64; }
+.demo-action { border: 0; border-radius: .4rem; background: #edf3eb; color: #1c4e3c; font: inherit; font-size: .82rem; font-weight: 700; padding: .34rem .5rem; cursor: pointer; display: block; }
+.demo-state + .demo-action { margin-top: .4rem; }
+.demo-action:hover { background: #d9edd7; }
+@media (max-width: 760px) {
+  .role-layout { grid-template-columns: minmax(0, 1fr); }
+  .role-sidebar nav { display: flex; flex-wrap: wrap; gap: .35rem; }
+}
+@media (max-width: 480px) {
+  .role-metrics { gap: .4rem; }
+  .role-metrics > div { padding: .55rem; }
+  .role-progress { grid-template-columns: 1fr; }
+  .role-progress a { justify-self: start; }
+}

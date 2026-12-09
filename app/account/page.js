@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { submitAccount } from './actions'
+import { demoModeEnabled } from '../../lib/demo-courses'
 
 const forms = {
   login: { title: 'Sign in', button: 'Sign in' },
@@ -47,6 +48,7 @@ export default async function AccountPage({ searchParams }) {
         {mode === 'login' && <>
           <Link href="/account?mode=signup">Create an account</Link>
           <Link href="/account?mode=forgot">Forgot your password?</Link>
+          {demoModeEnabled() && <Link href="/demo/roles">Try the demo accounts</Link>}
         </>}
       </div>
     </section>

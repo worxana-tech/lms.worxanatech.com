@@ -1,5 +1,6 @@
 import './styles.css'
 import Link from 'next/link'
+import { demoModeEnabled } from '../lib/demo-courses'
 
 export const metadata = {
   title: 'Worxana Technologies | ServiceNow training',
@@ -14,7 +15,7 @@ export default function Layout({ children }) {
         <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true">W</span><span>Worxana<span className="brand-product">Learning Centre</span></span></Link>
         <nav aria-label="Main navigation">
           <Link href="/#catalogue">Courses</Link>
-          <Link href="/dashboard" className="nav-account">My account</Link>
+          <Link href={demoModeEnabled() ? '/demo/roles' : '/dashboard'} className="nav-account">My account</Link>
         </nav>
       </div>
     </header>
