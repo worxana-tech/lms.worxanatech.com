@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
-import { trustedOrigin } from '../../lib/transport'
+import { isProductionDeployment, trustedOrigin } from '../../lib/transport'
 import { requireLearnerSession } from '../../lib/course-access'
 
 function notice(mode, status) {
@@ -26,7 +26,7 @@ export async function submitAccount(mode, form) {
   if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) notice(mode, 'invalid')
   if (['signup', 'reset'].includes(mode) && password.length < 8) notice(mode, 'invalid')
   if (mode !== 'reset') {
-    if (process.env.VERCEL_ENV === 'production' && !process.env.TURNSTILE_SITE_KEY) notice(mode, 'unavailable')
+    if (isProductionDeployment() && !process.env.TURNSTILE_SITE_KEY) notice(mode, 'unavailable')
     if (process.env.TURNSTILE_SITE_KEY && !captchaToken) notice(mode, 'captcha-required')
   }
 

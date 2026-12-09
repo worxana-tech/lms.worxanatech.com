@@ -87,7 +87,6 @@ const apps = []
 let configured
 let setup
 let demo
-let production
 
 async function startApp(env) {
   const child = spawn(process.execPath, [
@@ -301,7 +300,10 @@ test('staff can see the learner directory and only Super Admin can view finance 
 test('demo routes and sample courses are available only in a demo environment', async () => {
   const settings = { WORXANA_DEMO_MODE: '1', SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '' }
   demo = await startApp({ ...settings, VERCEL_ENV: '' })
-  production = await startApp({ ...settings, VERCEL_ENV: 'production' })
+  const production = await Promise.all([
+    startApp({ ...settings, VERCEL_ENV: 'production' }),
+    startApp({ ...settings, VERCEL_ENV: '', WORXANA_HOSTED: '1' }),
+  ])
   const landing = await html(demo)
   assert.match(landing, /Explore learning paths/)
   assert.match(landing, /6<!-- --> <!-- -->courses/)
@@ -319,10 +321,14 @@ test('demo routes and sample courses are available only in a demo environment', 
   assert.match(controller, /Payments and approvals/)
   assert.match(controller, /Bank ledger/)
   assert.match(controller, /Approve demo access/)
-  const publicLanding = await html(production)
-  assert.doesNotMatch(publicLanding, /ServiceNow Platform Essentials/)
-  for (const path of ['/demo/platform-essentials', '/demo/roles', '/demo/roles/super-admin']) {
-    const response = await fetch(new URL(path, production), { redirect: 'manual' })
-    assert.equal(response.status, 404)
+  for (const origin of production) {
+    const publicLanding = await html(origin)
+    assert.doesNotMatch(publicLanding, /ServiceNow Platform Essentials/)
+    for (const path of ['/demo/platform-essentials', '/demo/roles', '/demo/roles/super-admin']) {
+      const response = await fetch(new URL(path, origin), { redirect: 'manual' })
+      assert.equal(response.status, 404)
+    }
+    const callback = await fetch(new URL('/auth/callback', origin), { redirect: 'manual' })
+    assert.equal(callback.status, 503, 'Hosted auth must use a configured HTTPS origin')
   }
 })

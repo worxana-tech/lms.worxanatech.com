@@ -1,3 +1,5 @@
+import { isProductionDeployment } from './lib/transport.js'
+
 export default {
   experimental: { serverActions: { bodySizeLimit: '5mb' } },
   async headers() {
@@ -7,7 +9,7 @@ export default {
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
     ]
-    if (process.env.VERCEL_ENV === 'production') {
+    if (isProductionDeployment()) {
       keys.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' })
     }
     return [{ source: '/:path*', headers: keys }]

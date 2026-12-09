@@ -1,17 +1,17 @@
 # Worxana pilot release
 
-The pilot uses the Worxana GitHub repository, a commercial Vercel workspace and Supabase Cloud. The first intake is approximately 20 learners.
+The pilot uses the Worxana GitHub repository, Netlify Free and Supabase Cloud. The first intake is approximately 20 learners.
 
-The pilot hostname is `lms.worxanatech.com`. Use it for Vercel, Supabase redirects and the DNS request.
+The pilot hostname is `lms.worxanatech.com`. Use it for Netlify, Supabase redirects and the DNS request.
 
 ## Deployment
 
-1. Import the GitHub repository in Worxana's Vercel workspace and deploy the `main` branch. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_URL` with the matching environment values. If Worxana provides an approved business UPI address, set `UPI_PAYEE_VPA`.
+1. Import the GitHub repository in Worxana's Netlify team and deploy the `main` branch. Set `WORXANA_HOSTED=1`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_URL` in the Netlify project. Use the Netlify URL while checking the initial deployment and switch `APP_URL` to the pilot hostname once HTTPS is available there. If Worxana provides an approved business UPI address, set `UPI_PAYEE_VPA`.
 2. For a fresh Supabase database, apply migrations `001` through `017` in order. Deploy the matching application after upgrading the database.
 3. In Supabase Auth, set the approved site URL and allow its exact `/auth/callback` redirect. Enable custom SMTP with the verified business From address, provider host, port, user and credential. Send confirmation and recovery tests to a controlled email address outside the Supabase organization. The default sender only delivers to organization members and has a project-wide limit.
 4. Verify Nagesh's account email and approval before assigning the Super Admin role in the project's Auth and profiles records. Test with separate learner and staff accounts.
-5. In Vercel, add `lms.worxanatech.com` and give Worxana's DNS vendor the exact record shown. Verify HTTPS and run the deployment check after the record propagates.
-6. Configure Cloudflare Turnstile for the approved LMS hostnames. Set `TURNSTILE_SITE_KEY` on Vercel and enable Supabase Authentication → Attack Protection → CAPTCHA using the matching private Turnstile key. On December 9, 2026, the live CAPTCHA toggle was off and no LMS project existed in Worxana's Vercel workspace. Recheck Challenge enforcement on staging with a single invalid token and a valid sign-in. Confirm at least 40 learners can sign in through one shared network at the expected launch pace. Check Supabase Auth provider limits and protect `POST /account` with a Vercel WAF rule sized for that shared-network test. Remove the retired `SUPABASE_AUTH_THROTTLE_KEY` if it was set.
+5. In Netlify, add `lms.worxanatech.com` and give Worxana's DNS vendor the exact CNAME target shown. Verify HTTPS and run the deployment check after the record propagates.
+6. Configure Cloudflare Turnstile for the approved LMS hostnames. Set `TURNSTILE_SITE_KEY` on Netlify and enable Supabase Authentication → Attack Protection → CAPTCHA using the matching private Turnstile key. On December 9, 2026, the live CAPTCHA toggle was off. Check that staging rejects an invalid token and accepts a valid sign-in. Confirm at least 40 learners can sign in through one shared network at the expected launch pace and check the Supabase Auth provider limits. Remove the retired `SUPABASE_AUTH_THROTTLE_KEY` if it was set.
 
 ## Checks before opening enrolment
 
@@ -29,6 +29,6 @@ The pilot hostname is `lms.worxanatech.com`. Use it for Vercel, Supabase redirec
 
 - Assign a Worxana owner and an approved private off-site destination. Schedule daily encrypted database exports and separate copies of the private Storage objects. Keep a dated inventory and log each export.
 - Restore a database export and its matching files to an isolated Supabase project. Verify a profile, enrolment, quiz result and private handout before accepting the backup. Agree the retention period and recovery contact with Worxana.
-- Hand over access to GitHub, Vercel, Supabase, the email sender and the merchant account. Keep credentials in the relevant team's credential store.
+- Hand over access to GitHub, Netlify, Supabase, the email sender and the merchant account. Keep credentials in the relevant team's credential store.
 
-[Supabase backup guidance](https://supabase.com/docs/guides/platform/backups) · [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Supabase CAPTCHA](https://supabase.com/docs/guides/auth/auth-captcha) · [Vercel domains](https://vercel.com/docs/domains) · [Vercel rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+[Supabase backup guidance](https://supabase.com/docs/guides/platform/backups) · [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Supabase CAPTCHA](https://supabase.com/docs/guides/auth/auth-captcha) · [Netlify DNS](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/) · [Netlify rate limiting](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/)
