@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.env*
+!.env.example
+output/
+/WorxanaTechnologies_ServiceNow_LMS_PRD.pdf
+/supabase/.branches/
+/supabase/.temp/

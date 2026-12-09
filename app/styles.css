@@ -1,0 +1,12 @@
+:root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #183a34; background: #fafaf5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { width: min(100% - 3rem, 62rem); margin-inline: auto; }
+header { background: #183a34; color: white; }
+.brand { padding-block: 1.4rem; font-size: 1.1rem; font-weight: 650; }
+main { padding-block: clamp(3rem, 8vw, 7rem); }
+.subject { color: #356357; font-weight: 650; }
+h1 { font: 500 clamp(3rem, 8vw, 5.4rem)/1.08 Georgia, serif; margin: .5rem 0 2.5rem; }
+.notice, li { padding: 1.5rem 0; border-top: 1px solid #abc1b6; line-height: 1.55; }
+ul { list-style: none; padding: 0; }
+h2 { margin: 0; font-size: 1.35rem; }
