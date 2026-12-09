@@ -11,8 +11,10 @@ export async function GET(_request, { params }) {
     .eq('published', true).eq('has_handout', true).maybeSingle()
   if (!entry) return new Response(null, { status: 404 })
   if (entry.is_special) {
-    const { data, error } = await client.storage.from('course-handouts').download(handoutPath(course, lesson, entry.handout_version))
-    if (error || !data) return new Response(null, { status: 404 })
+    const { data, error } = await client.functions.invoke('special-handout', {
+      body: { course, lesson }, headers: { Accept: 'application/pdf' },
+    })
+    if (error || !(data instanceof Blob)) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
     return new Response(data, { headers: {
       'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="handout.pdf"', 'Cache-Control': 'private, no-store',
     } })
