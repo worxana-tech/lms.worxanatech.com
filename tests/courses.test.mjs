@@ -30,6 +30,8 @@ before(async () => {
     create table storage.objects (bucket_id text references storage.buckets(id), name text);
     create function storage.allow_only_operation(operation text) returns boolean language sql stable
       as $$ select coalesce(current_setting('request.storage_operation',true)=operation,false) $$;
+    create function storage.allow_any_operation(operations text[]) returns boolean language sql stable
+      as $$ select coalesce(current_setting('request.storage_operation',true)=any(operations),false) $$;
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
@@ -594,6 +596,8 @@ test('a special lesson stays private until separately approved and access is cap
     assert.equal((await readRecording()).rows[0].url, recording)
     await db.query("select set_config('request.storage_operation','object.sign',false)")
     assert.deepEqual((await handout()).rows, [])
+    await db.query("select set_config('request.storage_operation','object.get_authenticated_info',false)")
+    assert.deepEqual((await handout()).rows, [{ name: asset }])
     await db.query("select set_config('request.storage_operation','object.get_authenticated',false)")
     assert.deepEqual((await handout()).rows, [{ name: asset }])
     await record(offer, special, false)
