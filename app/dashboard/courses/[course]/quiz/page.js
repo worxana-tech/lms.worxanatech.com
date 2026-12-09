@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
 import { saveQuestion, saveQuiz } from './actions'
+import { WordQuizImport } from './word-import'
 
 export default async function QuizEditor({ params, searchParams }) {
   const { course } = await params
@@ -34,6 +35,7 @@ export default async function QuizEditor({ params, searchParams }) {
         <button className="button">Save quiz</button>
       </form>
     </section>
+    {settings && <WordQuizImport course={course} published={settings.published} />}
     {settings && <section className="panel editor-panel">
       <h2>Questions</h2>
       {questions.data.map(question => <details key={question.id}>

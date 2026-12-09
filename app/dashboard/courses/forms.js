@@ -1,4 +1,4 @@
-import { grantAccess, recordAttendance, saveCourse, saveLesson, uploadHandout } from './actions'
+import { grantAccess, recordAttendance, saveCourse, saveCourseCommerce, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
 import { indiaLocalInput } from '../../../lib/dates'
 
 export const messages = {
@@ -13,6 +13,7 @@ export const messages = {
   'attendance-saved': 'Attendance recorded.',
   'lesson-lifecycle-error': 'Lessons with a publication, handout or learning history can be archived.',
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
+  'special-sold': 'Archive this special lesson if it has already been ordered.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -38,13 +39,6 @@ export function CourseForm({ course }) {
     <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
     <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
     <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
-    <label>Price in INR<input name="price" type="number" min="1" max="1000000" step="0.01"
-      defaultValue={course?.price_paise == null ? '' : course.price_paise / 100} /></label>
-    <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course?.free_enrolment} /> Allow free enrolment</label>
-    <p className="hint">Leave the price blank when free enrolment is enabled.</p>
-    <label>Default access period in days<input name="accessDays" type="number" min={1} max={3650}
-      defaultValue={course?.default_access_days ?? ''} /></label>
-    <p className="hint">Applies to new enrolments. Leave blank for access without an expiry date.</p>
     <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
       <option value="draft">Draft</option>
       <option value="published">Published</option>
@@ -66,9 +60,41 @@ export function CourseForm({ course }) {
   </form>
 }
 
+export function CourseCommerceForm({ course }) {
+  return <form action={saveCourseCommerce.bind(null, course.id)}>
+    <label>Course price in INR<input name="price" type="number" min={1} max={1000000} step="0.01"
+      defaultValue={course.price_paise == null ? '' : course.price_paise / 100} /></label>
+    <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course.free_enrolment} /> Allow free enrolment</label>
+    <p className="hint">Leave the price empty for a free or staff-enrolled course.</p>
+    <label>Access period for new enrolments in days<input name="accessDays" type="number" min={1} max={3650}
+      required defaultValue={course.default_access_days ?? 365} /></label>
+    <label>Returning-learner price<select name="returningKind" defaultValue={course.returning_price_kind ?? ''}>
+      <option value="">Use the normal price</option><option value="fixed">Fixed price in INR</option>
+      <option value="percent">Percentage off the normal price</option>
+    </select></label>
+    <label>Returning price or percentage<input name="returningValue" type="number" min={0} step="0.01" max={1000000}
+      defaultValue={course.returning_price_value == null ? '' : course.returning_price_value / 100} /></label>
+    <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
+    <button className="button">Save course pricing and access period</button>
+  </form>
+}
+
+export function SpecialLessonCommerceForm({ course, lesson }) {
+  return <form className="subsection" action={saveLessonCommerce.bind(null, course, lesson.id)}>
+    <h3>Special lesson pricing and access</h3>
+    <label>Price in INR<input name="price" type="number" min={1} max={1000000} step="0.01" required
+      defaultValue={lesson.special_price_paise == null ? '' : lesson.special_price_paise / 100} /></label>
+    <label>Access period in days<input type="number" name="accessDays" min={1} max={3650} required
+      defaultValue={lesson.special_access_days} /></label>
+    <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
+    <button className="button">Save special lesson pricing</button>
+  </form>
+}
+
 export function LessonForm({ course, lesson, position }) {
   return <form action={saveLesson.bind(null, course, lesson?.id ?? null)}>
     <label>Lesson title<input name="title" required maxLength={150} defaultValue={lesson?.title} /></label>
+    <label className="inline-check"><input name="special" type="checkbox" defaultChecked={lesson?.is_special ?? false} /> Special paid lesson</label>
     <label>Module<input name="module" maxLength={150} defaultValue={lesson?.module_title} /></label>
     <label>Order<input name="position" type="number" min={1} max={9999} required defaultValue={lesson?.position ?? position} /></label>
     <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>

@@ -21,6 +21,13 @@ export default function Layout({ children }) {
       </div>
     </header>
     {children}
-    <footer className="site-footer"><div className="shell"><span>Worxana Technologies</span><Link href="/#catalogue">Course catalogue</Link></div></footer>
+    <footer className="site-footer"><div className="shell"><span>Worxana Technologies</span>
+      <nav aria-label="Policies and contact">
+        <Link href="/terms">Terms</Link>
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/refunds">Refunds and cancellations</Link>
+        <Link href="/contact">Contact</Link>
+      </nav>
+    </div></footer>
   </body></html>
 }

@@ -1,17 +1,16 @@
 'use server'
 
 import { notFound, redirect } from 'next/navigation'
-import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
+import { isRecordId, requireSuperAdmin } from '../../../lib/course-access'
 import { isIsoDate } from '../../../lib/dates'
 
 export async function manageLearner(learner, action, form) {
   if (!isRecordId(learner) || !['grant', 'revoke', 'restore', 'issue', 'expiry', 'activate', 'deactivate'].includes(action)) notFound()
-  const { client, role } = await requireCourseStaff(true)
+  const { client } = await requireSuperAdmin(true)
   const path = `/dashboard/learners/${learner}`
   const reason = String(form.get('reason') ?? '').trim()
   let response
   if (action === 'activate' || action === 'deactivate') {
-    if (role !== 'super_admin') notFound()
     if (!reason || reason.length > 500) redirect(`${path}?result=invalid`)
     response = await client.rpc('set_account_active', { target: learner, active: action === 'activate', reason })
   } else {

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
-import { handoutPath, isRecordId, requireCourseStaff } from '../../../lib/course-access'
+import { handoutPath, isRecordId, requireCourseStaff, requireSuperAdmin } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
 import { isIsoDate } from '../../../lib/dates'
 
@@ -18,16 +18,11 @@ export async function saveCourse(course, form) {
   const title = read(form, 'title')
   const summary = read(form, 'summary')
   const status = read(form, 'status')
-  const price = read(form, 'price')
-  const price_paise = parseInr(price)
-  const free_enrolment = form.get('free') === 'on'
   const description = read(form, 'description')
   const category = read(form, 'category')
   const level = read(form, 'level')
   const duration = read(form, 'duration')
   const duration_minutes = duration ? Number(duration) : null
-  const accessDays = read(form, 'accessDays')
-  const default_access_days = accessDays ? Number(accessDays) : null
   const prerequisites = read(form, 'prerequisites')
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
@@ -39,12 +34,9 @@ export async function saveCourse(course, form) {
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
       (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
-      (accessDays && (!Number.isInteger(default_access_days) || default_access_days < 1 || default_access_days > 3650)) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
       !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
-      (free_enrolment && price) ||
-      (price && (price_paise === null || price_paise < 100 || price_paise > 100000000)) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid')
 
   if (thumbnail_url) {
@@ -53,8 +45,8 @@ export async function saveCourse(course, form) {
       if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
     } catch { staffPage(course, 'invalid') }
   }
-  const values = { title, summary, status, price_paise, free_enrolment, description, category, level,
-    duration_minutes, default_access_days, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
+  const values = { title, summary, status, description, category, level,
+    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
@@ -100,14 +92,14 @@ export async function saveLesson(course, lesson, form) {
       (sessionEnd && (!session || !validTime(sessionEnd) || sessionEnd <= session))) {
     staffPage(course, 'invalid')
   }
-  const record = { title, module_title, body, position, published: form.get('published') === 'on', ...links,
+  const record = { title, module_title, body, position, published: form.get('published') === 'on', is_special: form.get('special') === 'on', ...links,
     session_starts_at: session ? `${session}:00+05:30` : null,
     session_ends_at: sessionEnd ? `${sessionEnd}:00+05:30` : null }
   const query = lesson
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })
   const { data, error } = await query.select('id').single()
-  if (error || !data) staffPage(course, 'error')
+  if (error || !data) staffPage(course, error?.message === 'Archive a special lesson that already has an order' ? 'special-sold' : 'error')
   if (links.drive_url && form.get('driveRestricted') === 'on') {
     const confirmation = await client.rpc('confirm_restricted_drive', { course, lesson: data.id, recording: links.drive_url })
     if (confirmation.error) staffPage(course, 'drive-confirmation-error')
@@ -131,6 +123,38 @@ export async function saveCourseTax(course, form) {
   const basis_points = parseInr(rate)
   if (basis_points === null || basis_points > 10000) staffPage(course, 'invalid')
   const { error } = await client.rpc('set_course_tax', { course, basis_points })
+  staffPage(course, error ? 'error' : 'saved')
+}
+
+export async function saveCourseCommerce(course, form) {
+  if (!isRecordId(course)) staffPage(null, 'invalid')
+  const { client } = await requireSuperAdmin(true)
+  const input = read(form, 'price')
+  const price = input ? parseInr(input) : null
+  const allow_free = form.get('free') === 'on'
+  const access_days = Number(read(form, 'accessDays'))
+  const returning_kind = read(form, 'returningKind') || null
+  const returning_value = returning_kind ? parseInr(read(form, 'returningValue')) : null
+  const reason = read(form, 'reason')
+  if ((input && (price === null || price < 100 || price > 100000000)) || (allow_free && price !== null) ||
+    !Number.isInteger(access_days) || access_days < 1 || access_days > 3650 ||
+    ![null, 'fixed', 'percent'].includes(returning_kind) || (returning_kind && (price === null || returning_value === null ||
+      (returning_kind === 'fixed' && returning_value > price) ||
+      (returning_kind === 'percent' && (returning_value < 1 || returning_value > 10000)))) ||
+    !reason || reason.length > 500) staffPage(course, 'invalid')
+  const { error } = await client.rpc('set_course_commerce', { course, price, allow_free, access_days, returning_kind, returning_value, reason })
+  staffPage(course, error ? 'error' : 'saved')
+}
+
+export async function saveLessonCommerce(course, lesson, form) {
+  if (![course, lesson].every(isRecordId)) staffPage(null, 'invalid')
+  const { client } = await requireSuperAdmin(true)
+  const price = parseInr(read(form, 'price'))
+  const access_days = Number(read(form, 'accessDays'))
+  const reason = read(form, 'reason')
+  if (!price || price < 100 || price > 100000000 || !Number.isInteger(access_days) || access_days < 1 || access_days > 3650 ||
+    !reason || reason.length > 500) staffPage(course, 'invalid')
+  const { error } = await client.rpc('set_special_lesson_commerce', { course, lesson, price, access_days, reason })
   staffPage(course, error ? 'error' : 'saved')
 }
 
@@ -167,7 +191,7 @@ export async function uploadHandout(course, lesson, form) {
 
 export async function grantAccess(course, form) {
   if (!isRecordId(course)) staffPage(null, 'invalid')
-  const { client } = await requireCourseStaff(true)
+  const { client } = await requireSuperAdmin(true)
   const email = read(form, 'email')
   const reason = read(form, 'reason')
   if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid')

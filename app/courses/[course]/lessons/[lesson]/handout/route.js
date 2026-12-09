@@ -7,9 +7,16 @@ export async function GET(_request, { params }) {
   const { client } = await requireLearnerSession()
   const { data: access } = await client.rpc('has_course_access', { course })
   if (!access) return new Response(null, { status: 404 })
-  const { data: entry } = await client.from('lessons').select('handout_version').eq('course_id', course).eq('id', lesson)
+  const { data: entry } = await client.from('lessons').select('handout_version,is_special').eq('course_id', course).eq('id', lesson)
     .eq('published', true).eq('has_handout', true).maybeSingle()
   if (!entry) return new Response(null, { status: 404 })
+  if (entry.is_special) {
+    const { data, error } = await client.storage.from('course-handouts').download(handoutPath(course, lesson, entry.handout_version))
+    if (error || !data) return new Response(null, { status: 404 })
+    return new Response(data, { headers: {
+      'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="handout.pdf"', 'Cache-Control': 'private, no-store',
+    } })
+  }
 
   const { data, error } = await client.storage.from('course-handouts')
     .createSignedUrl(handoutPath(course, lesson, entry.handout_version), 60, { download: 'handout.pdf' })

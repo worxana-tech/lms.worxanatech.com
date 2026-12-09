@@ -16,7 +16,7 @@ function StatusFilter({ value }) {
 
 function FinanceSummary({ report }) {
   if (report.error || !report.data) return <p className="notice">Finance totals could not be loaded.</p>
-  const { gross, refunds, successful, pending, failed, cancelled, courses, days } = report.data
+  const { gross, refunds, successful, pending, failed, cancelled, courses, days, items = [] } = report.data
   return <section aria-labelledby="finance-totals">
     <h2 id="finance-totals">Collections for matching orders</h2>
     <p className="hint">Collections and refunds use the transaction date on the bank statement.</p>
@@ -33,6 +33,11 @@ function FinanceSummary({ report }) {
       <details className="panel"><summary>Latest 30 transaction dates (IST)</summary>
         {days.length ? <ul>{days.map(row => <li key={row.day}>{row.day} · {formatInr(row.gross ?? 0)} received · {formatInr(row.refunds ?? 0)} refunded</li>)}</ul> : <p>No transactions in this selection.</p>}
       </details>
+      {items.length > 0 && <details className="panel"><summary>Collections by purchase</summary>
+        <ul>{items.map(row => <li key={`${row.course_id}:${row.lesson_id ?? 'course'}:${row.item_title}`}>
+          {row.lesson_id ? `Special lesson · ${row.item_title} (${row.course_title})` : `Course · ${row.item_title}`}
+          {' · '}{formatInr(row.gross ?? 0)} received · {formatInr(row.refunds ?? 0)} refunded</li>)}</ul>
+      </details>}
     </div>
   </section>
 }
@@ -46,19 +51,14 @@ export default async function OrdersPage({ searchParams }) {
   const offset = (page - 1) * 25
   const { values, args, invalid } = financeFilters(query)
   const filters = finance ? values : { status: values.status }
-  let orders = finance ? client.rpc('finance_orders', args)
-    : client.from('course_orders').select('id,status,amount_paise,refunded_paise,placed_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
+  let orders = finance ? client.rpc('finance_checkout_orders', args)
+    : client.from('course_orders').select('id,lesson_id,item_title,status,amount_paise,refunded_paise,placed_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
   if (!finance && values.status) orders = orders.eq('status', values.status)
   const [records, report, courses] = await Promise.all([
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
-    finance && !invalid ? client.rpc('finance_summary', args) : null,
+    finance && !invalid ? client.rpc('finance_checkout_summary', args) : null,
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
   ])
-  const pendingIds = finance ? records.data?.slice(0, 25).filter(order => order.status === 'pending').map(order => order.id) : []
-  const checkout = pendingIds?.length
-    ? await client.from('course_orders').select('id,payment_due_at,cancellation_requested_at').in('id', pendingIds)
-    : null
-  const windows = new Map((checkout?.data ?? []).map(order => [order.id, order]))
   return <main id="main" className="shell workspace-page">
     <p><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
@@ -83,9 +83,10 @@ export default async function OrdersPage({ searchParams }) {
       <p><a href={paginationLink('/dashboard/orders/export', values, 1)}>Download filtered bank ledger CSV</a></p></>}
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
       records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => <li key={order.id}>
-        <h2><Link href={`/dashboard/orders/${order.id}`}>{order.course_title || order.courses?.title || 'Course order'}</Link></h2>
+        <h2><Link href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
+        {order.lesson_id && <p>Special lesson in {order.course_title || order.courses?.title}</p>}
         {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
-        <p>{orderDisplayStatus({ ...order, ...windows.get(order.id) })} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
+        <p>{orderDisplayStatus(order)} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
         {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
       </li>)}</ul> : !invalid && <p className="notice">No matching orders.</p>}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />

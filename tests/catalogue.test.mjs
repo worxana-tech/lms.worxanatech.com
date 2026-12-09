@@ -29,14 +29,15 @@ function authenticatedFixture(path, { role, user }) {
     case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
     case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
     case '/rest/v1/courses': return [{ id: fixtureCourse, title: 'Fixture course' }]
-    case '/rest/v1/rpc/finance_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
+    case '/rest/v1/rpc/finance_checkout_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
       learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
       refunded_paise: 0, placed_at: '2026-12-09T03:00:00Z' }] : []
-    case '/rest/v1/rpc/finance_summary': return finance ? { gross: 500000, refunds: 0, successful: 1,
+    case '/rest/v1/rpc/finance_checkout_summary': return finance ? { gross: 500000, refunds: 0, successful: 1,
       pending: 0, failed: 0, cancelled: 0, courses: [], days: [] } : null
-    case '/rest/v1/rpc/finance_dated_ledger': return finance ? [{ id: fixtureOrder, order_id: fixtureOrder, course_id: fixtureCourse,
+    case '/rest/v1/rpc/finance_checkout_ledger': return finance ? [{ id: fixtureOrder, order_id: fixtureOrder, course_id: fixtureCourse,
       course_title: 'Fixture course', learner_id: fixturePerson, learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid',
-      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z', recorded_by: user.id }] : []
+      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z', recorded_by: user.id,
+      item_title: 'Fixture special lesson', lesson_id: fixturePerson }] : []
     default: return undefined
   }
 }
@@ -320,6 +321,7 @@ test('staff can see the learner directory and only Super Admin can view finance 
   assert.match(csv, /amount_inr,occurred_on,recorded_at,recorded_by_name,recorded_by/)
   assert.match(csv, /"5000\.00",.*"Bank Reviewer"/)
   assert.match(csv, /"2026-12-09T09:00:00\.000\+05:30"/)
+  assert.match(csv, /"Special lesson","Fixture special lesson"/)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {

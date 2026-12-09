@@ -9,11 +9,12 @@ export async function GET(request) {
   const { args, invalid } = financeFilters(Object.fromEntries(new URL(request.url).searchParams))
   if (invalid) return new Response('Check the export filters.', { status: 400 })
   const columns = ['id', 'order_id', 'course_id', 'course_title', 'learner_id', 'learner_name', 'learner_email',
-    'kind', 'bank_reference', 'amount_inr', 'occurred_on', 'recorded_at', 'recorded_by_name', 'recorded_by', 'reason']
+    'kind', 'bank_reference', 'amount_inr', 'occurred_on', 'recorded_at', 'recorded_by_name', 'recorded_by', 'reason',
+    'purchase_type', 'item_title', 'lesson_id']
   const entries = []
   const size = 500
   for (let offset = 0; ; offset += size) {
-    const { data, error } = await client.rpc('finance_dated_ledger', args).order('occurred_on').order('recorded_at').order('id')
+    const { data, error } = await client.rpc('finance_checkout_ledger', args).order('occurred_on').order('recorded_at').order('id')
       .range(offset, offset + size - 1)
     if (error) return new Response('The bank ledger could not be exported.', { status: 503 })
     const ids = [...new Set(data.map(event => event.recorded_by).filter(Boolean))]
@@ -22,7 +23,7 @@ export async function GET(request) {
     const names = new Map(staff.data.map(person => [person.id, person.full_name || person.email]))
     entries.push(...data.map(event => {
       const row = { ...event, amount_inr: (event.amount_paise / 100).toFixed(2), recorded_at: indiaTimestamp(event.recorded_at),
-        recorded_by_name: names.get(event.recorded_by) }
+        recorded_by_name: names.get(event.recorded_by), purchase_type: event.lesson_id ? 'Special lesson' : 'Course' }
       return columns.map(column => csvCell(row[column])).join(',')
     }))
     if (data.length < size) break

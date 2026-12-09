@@ -6,7 +6,7 @@ export const config = {
   path: ['/account', '/account/'],
   method: 'POST',
   rateLimit: {
-    windowLimit: 60,
+    windowLimit: 120,
     windowSize: 60,
     aggregateBy: ['ip', 'domain'],
   },

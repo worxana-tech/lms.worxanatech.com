@@ -92,6 +92,13 @@ nav a:hover { text-decoration: underline; }
 .nav-account { border: 1px solid #cad9cd; padding: .55rem .9rem; border-radius: .5rem; }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); padding-block: 1.8rem; }
 .site-footer .shell { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.site-footer nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.policy-page { max-width: 76ch; }
+.policy-page h2 { margin-top: 1.75rem; }
+.policy-page address { font-style: normal; }
+.word-questions > li { margin-block: 1rem; }
+.checkout-form { max-width: 28rem; }
 .training-home, .demo-course { padding: 0; }
 .training-hero { background: #102f28; color: #f9fdf8; overflow: hidden; }
 .hero-inner { display: grid; grid-template-columns: 1.04fr 1fr; position: relative; min-height: 28rem; align-items: center; }

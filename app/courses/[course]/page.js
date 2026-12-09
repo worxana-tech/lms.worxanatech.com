@@ -3,9 +3,27 @@ import { notFound } from 'next/navigation'
 import { isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
 import { joinCourse, openLesson } from './actions'
-import { startOrder } from '../../dashboard/orders/actions'
-import { formatInr } from '../../../lib/money'
+import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
+import { coursePrice, formatInr } from '../../../lib/money'
 import { claimCertificate } from './quiz/actions'
+import { dateTimeInIndia } from '../../../lib/dates'
+
+const orderMessages = {
+  unavailable: 'This order could not be opened. Contact Worxana if you need help.',
+  'coupon-invalid': 'Enter a valid coupon code.',
+  'coupon-personal': 'This coupon is for another learner.',
+  'coupon-early': 'This coupon cannot be used yet.',
+  'coupon-expired': 'This coupon has expired.',
+  'coupon-scope': 'This coupon does not apply to this purchase.',
+  'coupon-limit': 'This coupon has reached its usage limit.',
+}
+
+function CheckoutForm({ action, label }) {
+  return <form action={action} className="checkout-form">
+    <label>Coupon code (optional)<input name="coupon" autoComplete="off" maxLength={32} /></label>
+    <button className="button">{label}</button>
+  </form>
+}
 
 export default async function CoursePage({ params, searchParams }) {
   const { course } = await params
@@ -14,7 +32,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!client) notFound()
 
   const { data: record, error } = await client.from('courses')
-    .select('id,title,summary,price_paise,tax_basis_points,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
@@ -33,20 +51,20 @@ export default async function CoursePage({ params, searchParams }) {
     profile = identity.data
     if (!enrolment && profile?.role === 'learner') {
       const { data } = await client.from('course_enrolments').select('expires_at').eq('learner_id', user.id).eq('course_id', course)
-        .is('revoked_at', null).maybeSingle()
+        .maybeSingle()
       expired = data?.expires_at && Date.parse(data.expires_at) <= Date.now()
     }
     if (!enrolment && profile?.role === 'learner' && record.price_paise) {
       const result = await client.from('course_orders').select('id,status').eq('learner_id', user.id).eq('course_id', course)
-        .in('status', ['pending', 'paid', 'approved']).maybeSingle()
-      existingOrder = result.data
+        .is('lesson_id', null).in('status', expired ? ['pending', 'paid'] : ['pending', 'paid', 'approved'])
+        .order('placed_at', { ascending: false }).order('id').limit(1)
+      existingOrder = result.data?.[0]
       loadError ||= result.error
     }
   }
   if (enrolment) {
     const [learning, activity, quiz] = await Promise.all([
-      client.from('lessons').select('id,title,module_title,position,session_starts_at').eq('course_id', course).eq('published', true)
-        .order('position').order('id'),
+      client.rpc('learner_lesson_outline', { course }),
       client.from('lesson_progress').select('lesson_id,completed_at,viewed_at').eq('course_id', course).eq('learner_id', user.id)
         .order('viewed_at', { ascending: false }).order('lesson_id'),
       client.rpc('can_take_quiz', { course }),
@@ -56,15 +74,18 @@ export default async function CoursePage({ params, searchParams }) {
     quizAvailable = quiz.data
     loadError = learning.error || activity.error
   }
-  const recent = progress?.find(entry => lessons?.some(lesson => lesson.id === entry.lesson_id))
+  const recent = progress?.find(entry => lessons?.some(lesson => !lesson.is_special && lesson.id === entry.lesson_id))
   const completionTimes = new Map(progress?.map(entry => [entry.lesson_id, entry.completed_at]))
   const completed = new Set(lessons?.filter(lesson => {
     const completedAt = completionTimes.get(lesson.id)
     return completedAt && (!lesson.session_starts_at || Date.parse(completedAt) >= Date.parse(lesson.session_starts_at))
   }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
-  const tax = Math.round((record.price_paise ?? 0) * (record.tax_basis_points ?? 0) / 10000)
-  const total = (record.price_paise ?? 0) + tax
+  const orderNotice = typeof order === 'string' && Object.hasOwn(orderMessages, order) ? orderMessages[order] : ''
+  const price = coursePrice(record, expired)
+  const tax = Math.round((price ?? 0) * (record.tax_basis_points ?? 0) / 10000)
+  const total = (price ?? 0) + tax
+  const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
   return <main id="main" className="shell">
     <p><Link href="/">Course catalogue</Link></p>
     <h1>{record.title}</h1>
@@ -80,7 +101,7 @@ export default async function CoursePage({ params, searchParams }) {
     {record.description && <p className="course-copy">{record.description}</p>}
     {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
     {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
-    {!enrolment && record.price_paise && <p>Course price {formatInr(record.price_paise)}
+    {!enrolment && record.price_paise && <p>{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
       {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
     </p>}
     {!enrolment && outline.data?.length > 0 && <section className="panel editor-panel">
@@ -89,42 +110,47 @@ export default async function CoursePage({ params, searchParams }) {
         {lesson.module_title && <span className="hint">{lesson.module_title} · </span>}{lesson.title}
       </li>)}</ol>
     </section>}
+    {orderNotice && <p className="notice" role="status">{orderNotice}</p>}
     {quizAvailable && <p><Link href={`/courses/${course}/quiz`}>Course assessment</Link></p>}
     {loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
       : !user ? <p className="notice"><Link href="/account">Sign in</Link> to open your lessons.</p>
       : profile?.deactivated_at ? <p className="notice">Contact Worxana to restore access to your account.</p>
       : profile?.role !== 'learner' && !enrolment ? <p><Link href={`/dashboard/courses/${course}`}>Manage this course</Link></p>
       : !enrolment ? <div className="notice">
-        {order === 'unavailable' && <p role="status">This order could not be opened. Contact your training coordinator if you need help.</p>}
-        {expired ? <p>Your course access has expired. Contact Worxana to renew it.</p>
-          : existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
+        {expired && <p>Your previous access has ended.</p>}
+        {existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
           : existingOrder ? <p><Link href={`/dashboard/orders/${existingOrder.id}`}>View your existing order</Link></p>
-          : record.price_paise ? <form action={startOrder.bind(null, course)}>
-          <button className="button">Start order · {formatInr(total)}</button>
-        </form> : record.free_enrolment ? <form action={joinCourse.bind(null, course)}>
+          : record.price_paise ? <CheckoutForm action={startOrder.bind(null, course)}
+            label={`${expired ? 'Buy this course again' : 'Start order'} · ${formatInr(total)}`} />
+          : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)}>
           <button className="button">Enrol for free</button>
         </form> : <p>Contact your Worxana training coordinator to get enrolled.</p>}
       </div>
       : lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>
       : <section aria-labelledby="lesson-list">
         <h2 id="lesson-list">Lessons</h2>
-        <p>{lessons.filter(lesson => completed.has(lesson.id)).length} of {lessons.length} completed</p>
+        <p>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} required lessons completed</p>
         {recent && <Link className="button button-link" href={`/courses/${course}/lessons/${recent.lesson_id}`}>Resume learning</Link>}
         <ul>{lessons.map(lesson => <li key={lesson.id}>
           {lesson.module_title && <p className="hint">{lesson.module_title}</p>}
           <h3>{lesson.title}</h3>
-          {completed.has(lesson.id) && <p className="hint">Completed</p>}
-          <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
+          {lesson.is_special && <p className="hint">{lesson.locked ? 'Locked special lesson' :
+            `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
+          {!lesson.locked && completed.has(lesson.id) && <p className="hint">Completed</p>}
+          {lesson.locked ? lesson.special_price_paise ?
+            <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)} label={`Unlock lesson · ${formatInr(lesson.special_price_paise)}`} />
+            : <p>Worxana has not opened this lesson for purchase yet.</p>
+            : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
             <button type="submit" className="button">Open lesson</button>
-          </form>
+          </form>}
         </li>)}</ul>
       </section>}
     {enrolment && <section className="panel editor-panel">
       <h2>Completion certificate</h2>
-      {record.certificate_lessons > 0 && <p>Complete at least {record.certificate_lessons}% of the published lessons.</p>}
+      {record.certificate_lessons > 0 && <p>Complete at least {record.certificate_lessons}% of the required lessons.</p>}
       {record.certificate_quiz === 'required' && <p>Pass the course assessment.</p>}
       {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if this course has published one.</p>}
-      {record.certificate_attendance > 0 && <p>Attend at least {record.certificate_attendance}% of the published Meet sessions.</p>}
+      {record.certificate_attendance > 0 && <p>Attend at least {record.certificate_attendance}% of the required Meet sessions.</p>}
       {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
       <form action={claimCertificate.bind(null, course)}><button className="button">Claim certificate</button></form>
     </section>}

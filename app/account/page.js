@@ -12,6 +12,7 @@ const forms = {
 }
 const messages = {
   invalid: 'Check the email address and password and try again.',
+  policies: 'Read and accept the Terms and Privacy Policy to create an account.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
   inactive: 'This account is deactivated. Contact Worxana if you need help.',
   'rate-limited': 'Too many account requests. Wait a minute and try again.',
@@ -53,6 +54,9 @@ export default async function AccountPage({ searchParams }) {
         </label>}
         {['signup', 'reset'].includes(mode) && <p className="hint">Use at least 8 characters.</p>}
         {siteKey && mode !== 'reset' && <AccountTurnstile siteKey={siteKey} key={`${mode}:${typeof query.check === 'string' ? query.check : ''}`} />}
+        {mode === 'signup' && <label className="inline-check"><input type="checkbox" name="acceptPolicies" required />
+          <span>By creating an account you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</span>
+        </label>}
         <button className="button" type="submit">{form.button}</button>
       </form>
       <div className="account-links">
