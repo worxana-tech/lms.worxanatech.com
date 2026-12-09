@@ -20,6 +20,7 @@ export default async function QuizEditor({ params, searchParams }) {
     <p><Link href={`/dashboard/courses/${course}`}>Back to {record.data.title}</Link></p>
     <h1>Manage assessment</h1>
     {status === 'saved' && <p className="notice" role="status">Changes saved.</p>}
+    {status === 'empty' && <p className="notice" role="status">Add an active question before publishing the quiz.</p>}
     {(status === 'invalid' || status === 'error') && <p className="notice" role="status">Check the settings, choices and correct answers and try again.</p>}
     <section className="panel editor-panel">
       <h2>Quiz settings</h2>

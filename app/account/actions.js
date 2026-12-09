@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { sessionClient } from '../../lib/supabase'
 import { trustedOrigin } from '../../lib/transport'
 import { requireLearnerSession } from '../../lib/course-access'
+import { reservePasswordAttempt } from '../../lib/login-throttle'
 
 function notice(mode, status) {
   redirect(`/account?mode=${mode}&status=${status}`)
@@ -18,17 +19,28 @@ export async function submitAccount(mode, form) {
   if (!['login', 'signup', 'forgot', 'reset'].includes(mode)) redirect('/account')
   const email = String(form.get('email') ?? '').trim()
   const password = String(form.get('password') ?? '')
+  const token = form.get('cf-turnstile-response')
+  const captchaToken = typeof token === 'string' && token.length <= 2048 ? token : undefined
   if (mode !== 'reset' && (!email || email.length > 254 || !email.includes('@'))) notice(mode, 'invalid')
   if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) notice(mode, 'invalid')
   if (['signup', 'reset'].includes(mode) && password.length < 8) notice(mode, 'invalid')
+  if (mode !== 'reset') {
+    if (process.env.VERCEL_ENV === 'production' && !process.env.TURNSTILE_SITE_KEY) notice(mode, 'unavailable')
+    if (process.env.TURNSTILE_SITE_KEY && !captchaToken) notice(mode, 'captcha-required')
+  }
 
   const client = await sessionClient({ writable: true })
   if (!client) notice(mode, 'unavailable')
 
   if (mode === 'login') {
-    const { error } = await client.auth.signInWithPassword({ email, password })
-    if (error?.code === 'user_banned') notice(mode, 'inactive')
+    const budget = await reservePasswordAttempt(email)
+    if (!budget) notice(mode, 'unavailable')
+    if (budget.blocked) notice(mode, 'rate-limited')
+    const { error } = await client.auth.signInWithPassword({ email, password, options: { captchaToken } })
+    if (error?.status === 429) notice(mode, 'rate-limited')
+    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
     if (error) notice(mode, 'login-error')
+    await budget.clear()
     redirect('/dashboard')
   }
   if (mode === 'signup') {
@@ -37,7 +49,8 @@ export async function submitAccount(mode, form) {
     const emailRedirectTo = callbackUrl('verify')
     if (!emailRedirectTo) notice(mode, 'unavailable')
     const { data, error } = await client.auth.signUp({ email, password,
-      options: { emailRedirectTo, data: { full_name: fullName } } })
+      options: { emailRedirectTo, captchaToken, data: { full_name: fullName } } })
+    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
     if (error) notice(mode, 'request-error')
     if (data.session) redirect('/dashboard')
     notice(mode, 'sent')
@@ -45,7 +58,8 @@ export async function submitAccount(mode, form) {
   if (mode === 'forgot') {
     const redirectTo = callbackUrl('recovery')
     if (!redirectTo) notice(mode, 'unavailable')
-    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo })
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo, captchaToken })
+    if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
     if (error) notice(mode, 'request-error')
     notice(mode, 'recovery-sent')
   }

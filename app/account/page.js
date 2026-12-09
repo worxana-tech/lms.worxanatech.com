@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { submitAccount } from './actions'
 import { demoModeEnabled } from '../../lib/demo-courses'
+import { AccountTurnstile } from './turnstile'
 
 const forms = {
   login: { title: 'Sign in', button: 'Sign in' },
@@ -12,6 +13,8 @@ const messages = {
   invalid: 'Check the email address and password and try again.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
   inactive: 'This account is deactivated. Contact Worxana if you need help.',
+  'rate-limited': 'Too many sign-in attempts. Try again in up to 15 minutes.',
+  'captcha-required': 'Complete the security check and try again.',
   'login-error': 'Sign-in failed. Check your email and password, and confirm your email if you just registered.',
   'request-error': 'We couldn’t complete the request. Check the details or try again in a few minutes.',
   sent: 'If registration can proceed, check your inbox for a confirmation link.',
@@ -25,6 +28,7 @@ export default async function AccountPage({ searchParams }) {
   const message = typeof query.status === 'string' && Object.hasOwn(messages, query.status)
     ? messages[query.status] : undefined
   const form = forms[mode]
+  const siteKey = process.env.TURNSTILE_SITE_KEY
   return <main id="main" className="shell auth-layout">
     <aside className="auth-art" aria-label="Worxana Learning Centre">
       <p className="eyebrow">Worxana Learning Centre</p>
@@ -47,6 +51,7 @@ export default async function AccountPage({ searchParams }) {
             minLength={mode === 'login' ? undefined : 8} maxLength={72} />
         </label>}
         {['signup', 'reset'].includes(mode) && <p className="hint">Use at least 8 characters.</p>}
+        {siteKey && mode !== 'reset' && <AccountTurnstile siteKey={siteKey} />}
         <button className="button" type="submit">{form.button}</button>
       </form>
       <div className="account-links">

@@ -7,9 +7,13 @@ export default async function Certificate({ params }) {
   const { certificate } = await params
   if (!isRecordId(certificate)) notFound()
   const { client } = await requireLearnerSession()
-  const { data, error } = await client.from('course_certificates').select('id,course_id,learner_name,course_title,issued_at')
+  const { data, error } = await client.from('course_certificates').select('id,course_id,learner_name,course_title,issued_at,revoked_at,revocation_reason')
     .eq('id', certificate).maybeSingle()
   if (error || !data) notFound()
+  if (data.revoked_at) return <main id="main" className="shell">
+    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <h1>Certificate revoked</h1><p>{data.learner_name} · {data.course_title}</p><p>{data.revocation_reason}</p>
+  </main>
   return <main id="main" className="shell">
     <p className="no-print"><Link href={`/courses/${data.course_id}`}>Back to course</Link></p>
     <article className="panel certificate">

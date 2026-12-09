@@ -9,7 +9,7 @@ export const messages = {
   'invalid-pdf': 'Choose a PDF up to 4 MB.',
   'grant-error': 'Access could not be granted. The course must be published and your account must have approval permission.',
   'learner-missing': 'No verified learner account matched that email.',
-  'attendance-error': 'Check that the learner is enrolled and the lesson has a Google Meet link.',
+  'attendance-error': 'Check that the learner is enrolled and the published Meet session has started.',
   'attendance-saved': 'Attendance recorded.',
   error: 'The change could not be saved. Please try again.',
 }
@@ -51,7 +51,7 @@ export function CourseForm({ course }) {
       <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
         required defaultValue={course?.certificate_lessons ?? 100} /></label>
       <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
-        <option value="if_configured">Required if a quiz exists</option>
+        <option value="if_configured">Required if a quiz is published</option>
         <option value="required">Always required</option><option value="none">Optional</option>
       </select></label>
       <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}

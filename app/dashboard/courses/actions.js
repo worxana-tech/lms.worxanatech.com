@@ -1,6 +1,7 @@
 'use server'
 
 import { redirect } from 'next/navigation'
+import { randomUUID } from 'node:crypto'
 import { handoutPath, isRecordId, requireCourseStaff } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
 import { isIsoDate } from '../../../lib/dates'
@@ -110,12 +111,14 @@ export async function uploadHandout(course, lesson, form) {
   if (!(file instanceof File) || file.type !== 'application/pdf' || file.size > 4194304 ||
       await file.slice(0, 5).text() !== '%PDF-') staffPage(course, 'invalid-pdf')
 
-  const { data: entry } = await client.from('lessons').select('id').eq('course_id', course).eq('id', lesson).single()
+  const { data: entry } = await client.from('lessons').select('id,handout_version').eq('course_id', course).eq('id', lesson).single()
   if (!entry) staffPage(course, 'error')
+  const version = randomUUID()
   const { error } = await client.storage.from('course-handouts')
-    .upload(handoutPath(course, lesson), file, { contentType: 'application/pdf', upsert: true })
+    .upload(handoutPath(course, lesson, version), file, { contentType: 'application/pdf' })
   if (error) staffPage(course, 'error')
-  const saved = await client.from('lessons').update({ has_handout: true }).eq('course_id', course).eq('id', lesson)
+  const change = client.from('lessons').update({ has_handout: true, handout_version: version }).eq('course_id', course).eq('id', lesson)
+  const saved = await (entry.handout_version ? change.eq('handout_version', entry.handout_version) : change.is('handout_version', null))
     .select('id').single()
   if (saved.error) staffPage(course, 'error')
   staffPage(course, 'saved')

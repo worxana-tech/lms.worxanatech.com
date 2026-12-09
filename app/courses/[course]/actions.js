@@ -16,5 +16,5 @@ export async function openLesson(course, lesson, complete) {
   const path = `/courses/${course}/lessons/${lesson}`
   const { error } = await client.rpc('record_lesson_progress', { course, lesson, complete })
   if (error?.code === '42501') notFound()
-  redirect(error ? `${path}?progress=error` : path)
+  redirect(error ? `${path}?progress=${error.code === '22023' ? 'early' : 'error'}` : path)
 }

@@ -17,7 +17,7 @@ export async function saveQuiz(course, form) {
   const { error } = await client.from('course_quizzes').upsert({
     course_id: course, title, pass_percent: pass, attempt_limit: limit, published: form.get('published') === 'on',
   })
-  redirect(`${path}?status=${error ? 'error' : 'saved'}`)
+  redirect(`${path}?status=${error?.code === '22023' ? 'empty' : error ? 'error' : 'saved'}`)
 }
 
 export async function saveQuestion(course, id, form) {

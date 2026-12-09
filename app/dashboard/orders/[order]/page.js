@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
 import { formatInr, orderStatus } from '../../../../lib/money'
 import { changeOrder, closeOrder } from '../actions'
-import { dateTimeInIndia } from '../../../../lib/dates'
+import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 
 export default async function OrderPage({ params, searchParams }) {
   const { order } = await params
@@ -18,11 +18,13 @@ export default async function OrderPage({ params, searchParams }) {
   const finance = role === 'super_admin'
   const { status } = await searchParams
   const [ledger, people, history] = finance ? await Promise.all([
-    client.from('bank_payment_events').select('id,kind,reference,amount_paise,recorded_at,reason').eq('order_id', order).order('recorded_at'),
+    client.from('bank_payment_events').select('id,kind,reference,amount_paise,recorded_at,reason,occurred_on').eq('order_id', order).order('occurred_on').order('recorded_at'),
     client.rpc('staff_people', { ids: [data.learner_id] }),
     client.from('staff_audit_log').select('id,recorded_at,changes').eq('resource', 'course_orders').eq('subject_id', order).order('recorded_at'),
   ]) : []
   const person = people?.data?.[0]
+  const courseAccess = data.learner_id === user.id && data.status === 'approved'
+    ? (await client.rpc('has_course_access', { course: data.course_id })).data : null
   const vpa = process.env.UPI_PAYEE_VPA
   const showVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
   return <main id="main" className="shell">
@@ -38,7 +40,8 @@ export default async function OrderPage({ params, searchParams }) {
       {data.refunded_paise > 0 && <p>Refunded {formatInr(data.refunded_paise)}</p>}
       {data.paid_at && <p>Payment confirmed <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>}
       {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
-      {data.status === 'approved' && <Link href={`/courses/${data.course_id}`}>Open course</Link>}
+      {courseAccess && <Link href={`/courses/${data.course_id}`}>Open course</Link>}
+      {!finance && data.status === 'approved' && !courseAccess && <p>Course access is paused. Contact Worxana to restore it.</p>}
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
@@ -67,7 +70,8 @@ export default async function OrderPage({ params, searchParams }) {
       {['paid', 'approved'].includes(data.status) && <BankForm order={order} kind="refund" amount={data.amount_paise - data.refunded_paise} />}
       {ledger.error && <p className="notice">Ledger entries could not be loaded.</p>}
       {ledger.data?.length > 0 && <ul>{ledger.data.map(event =>
-        <li key={event.id}><strong>{event.kind === 'payment' ? 'Payment' : 'Refund'}</strong><p>{formatInr(event.amount_paise)} · {event.reference} · {dateTimeInIndia(event.recorded_at)} IST</p>
+        <li key={event.id}><strong>{event.kind === 'payment' ? 'Payment' : 'Refund'}</strong><p>{formatInr(event.amount_paise)} · {event.reference} · Bank date {event.occurred_on}</p>
+          <p className="hint">Recorded {dateTimeInIndia(event.recorded_at)} IST</p>
           {event.reason && <p>{event.reason}</p>}</li>)}</ul>}
       {history.data?.length > 0 && <details><summary>Order status history</summary><ol>{history.data.map(event =>
         <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {orderStatus[event.changes.after] ?? event.changes.after}</li>)}</ol></details>}
@@ -82,6 +86,8 @@ function BankForm({ order, kind, amount }) {
         defaultValue={kind === 'payment' ? amount / 100 : undefined} required />
     </label>
     <label>Bank transaction reference<input name="reference" required minLength={6} maxLength={80} /></label>
+    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min="2000-01-01"
+      max={indiaLocalInput(new Date()).slice(0, 10)} /></label>
     <label>Verification or refund reason<textarea name="reason" rows={2} required maxLength={500} /></label>
     <button className="button">{kind === 'payment' ? 'Record verified payment' : 'Record refund'}</button>
   </form>

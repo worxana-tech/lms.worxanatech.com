@@ -4,6 +4,7 @@ import { requireCourseStaff } from '../../../lib/course-access'
 import { updateAccountRole, updateAccountStatus } from './actions'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
+import { formatInr } from '../../../lib/money'
 
 const messages = {
   saved: 'Account role saved.',
@@ -25,6 +26,10 @@ const resources = {
   course_enrolments: 'Enrolment',
   bank_payment_events: 'Bank payment or refund',
   course_orders: 'Order status',
+  course_price: 'Course price',
+  lesson_handout: 'Lesson PDF',
+  course_attendance: 'Attendance',
+  course_certificate: 'Certificate',
 }
 const operations = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Removed' }
 
@@ -40,7 +45,8 @@ export default async function AccessDesk({ searchParams }) {
     .select('id,actor_id,subject_id,resource,operation,recorded_at,changes')
     .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25)
   const ids = [...new Set(data?.flatMap(event => [event.actor_id,
-    ...(['profiles', 'account_status', 'course_enrolments'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
+    event.changes.learner,
+    ...(['profiles', 'account_status', 'course_enrolments', 'course_attendance'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
   const { data: people } = ids.length ? await client.rpc('staff_people', { ids }) : { data: [] }
   const names = new Map(people?.map(person => [person.id, person.full_name || person.email]))
   return <main id="main" className="shell workspace-page">
@@ -86,6 +92,15 @@ export default async function AccessDesk({ searchParams }) {
               {event.changes.reason && <p>Reason {event.changes.reason}</p>}
               {event.changes.reference && <p>Bank reference {event.changes.reference}</p>}
               {event.changes.course && <p><Link href={`/dashboard/courses/${event.changes.course}`}>Review course</Link></p>}
+              {event.resource === 'course_price' && <>
+                <p>Previous price {event.changes.before_price_paise == null ? 'No price' : formatInr(event.changes.before_price_paise)}</p>
+                <p>New price {event.changes.after_price_paise == null ? 'No price' : formatInr(event.changes.after_price_paise)}</p>
+              </>}
+              {event.resource === 'lesson_handout' && <>
+                <p>Previous PDF {event.changes.before_version || 'None'}</p><p>New PDF version {event.changes.after_version}</p>
+              </>}
+              {event.changes.state && <p>{event.changes.state}</p>}
+              {event.changes.learner && <p>Learner {names.get(event.changes.learner) || event.changes.learner}</p>}
             </details>
           </li>)}</ol> : <p className="notice">Staff changes will appear here.</p>}
       </section>

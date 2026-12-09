@@ -19,6 +19,10 @@ export default async function LessonPage({ params, searchParams }) {
   if (!entry.data || !enrolment.data) notFound()
   const record = entry.data
   const query = await searchParams
+  const startsAt = record.session_starts_at && Date.parse(record.session_starts_at)
+  const upcoming = startsAt && startsAt > Date.now()
+  const completedAt = progress.data?.completed_at
+  const completed = completedAt && (!startsAt || Date.parse(completedAt) >= startsAt)
   return <main id="main" className="shell">
     <p><Link href={`/courses/${course}`}>Back to course</Link></p>
     {record.module_title && <p className="subject">{record.module_title}</p>}
@@ -32,8 +36,9 @@ export default async function LessonPage({ params, searchParams }) {
         {record.has_handout && <a href={`/courses/${course}/lessons/${lesson}/handout`}>Download the PDF</a>}
       </div>
       {query.progress === 'error' && <p className="notice" role="status">Progress could not be saved. Please try again.</p>}
-      {attendance.data && <p>Google Meet attendance recorded</p>}
-      {progress.data?.completed_at ? <p role="status">Lesson completed</p>
+      {attendance.data && (!startsAt || Date.parse(attendance.data.marked_at) >= startsAt) && <p>Google Meet attendance recorded</p>}
+      {upcoming || query.progress === 'early' ? <p role="status">You can mark this lesson complete after the session starts.</p>
+        : completed ? <p role="status">Lesson completed</p>
         : <form className="lesson-action" action={openLesson.bind(null, course, lesson, true)}>
           <button className="button">Mark complete</button>
         </form>}

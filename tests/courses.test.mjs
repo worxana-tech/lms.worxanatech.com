@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { csvCell, financeFilters } from '../lib/finance.js'
 
@@ -29,8 +29,9 @@ before(async () => {
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
-  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql', '202612090005_staff_audit.sql', '202612090006_pilot_access.sql', '202612090007_pilot_finance.sql', '202612090008_pilot_learning.sql']) {
-    const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
+  const migrations = new URL('../supabase/migrations/', import.meta.url)
+  for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
+    const migration = new URL(file, migrations)
     await db.exec(await readFile(migration, 'utf8'))
   }
   for (const [user, email] of [[learner, 'learner'], [stranger, 'stranger'], [admin, 'admin'], [owner, 'owner']]) {
@@ -197,8 +198,9 @@ test('quizzes hide the answers, score selections and require completion before i
   const multiple = id(21)
   const attempt = id(22)
   await db.query("update public.courses set status='published' where id=$1", [course])
-  await db.query("insert into public.course_quizzes (course_id,title,pass_percent,attempt_limit,published) values ($1,'Quiz',100,2,true)", [course])
+  await db.query("insert into public.course_quizzes (course_id,title,pass_percent,attempt_limit,published) values ($1,'Quiz',100,2,false)", [course])
   await db.query("insert into public.quiz_questions (id,course_id,prompt,choices,correct_choices,position) values ($1,$3,'Single',array['One','Two'],array[1],1),($2,$3,'Multiple',array['One','Two','Three'],array[1,3],2)", [single, multiple, course])
+  await db.query('update public.course_quizzes set published=true where course_id=$1', [course])
   const getQuiz = () => db.query('select public.read_course_quiz($1) as quiz', [course])
   const submit = (submission, answers) => db.query('select public.submit_course_quiz($1,$2,$3) as id',
     [course, submission, JSON.stringify(answers)])
@@ -228,8 +230,10 @@ test('quizzes hide the answers, score selections and require completion before i
     assert.deepEqual((await db.query('select id from public.course_certificates')).rows, [])
   })
   await as(null, async () => {
-    const { rows } = await db.query('select * from public.verify_course_certificate($1)', [certificateId])
-    assert.deepEqual(Object.keys(rows[0]), ['course_title', 'issued_at'])
+    await assert.rejects(db.query('select * from public.verify_course_certificate($1)', [certificateId]), { code: '42501' })
+    const { rows } = await db.query('select * from public.match_course_certificate($1,$2)', [certificateId, ' Learner '])
+    assert.deepEqual(Object.keys(rows[0]), ['learner_name', 'course_title', 'issued_at'])
+    assert.equal((await db.query('select * from public.match_course_certificate($1,$2)', [certificateId, 'Wrong name'])).rows.length, 0)
   })
 })
 
@@ -406,5 +410,126 @@ test('unpaid orders can be cancelled or failed without giving course access, and
   await as(stranger, async () => {
     assert.equal((await db.query('select public.has_course_access($1) as access', [otherCourse])).rows[0].access, false)
     assert.equal((await db.query("select id from public.learner_notifications where kind='payment'")).rows.length, 2)
+  })
+})
+
+test('password budgets cap guesses by account across sources and are available only to the backend', async () => {
+  const account = 'a'.repeat(64)
+  const reserve = (key, source) => db.query('select public.reserve_password_attempt($1,$2) as wait', [key, source])
+  await as(null, () => assert.rejects(reserve(account, 'b'.repeat(64)), { code: '42501' }))
+  await as(learner, () => assert.rejects(reserve(account, 'b'.repeat(64)), { code: '42501' }))
+  await db.exec('set role service_role')
+  try {
+    for (const digit of ['1', '2', '3', '4', '5']) assert.equal((await reserve(account, digit.repeat(64))).rows[0].wait, 0)
+    assert.ok((await reserve(account, '6'.repeat(64))).rows[0].wait > 0)
+    assert.equal((await reserve('b'.repeat(64), '6'.repeat(64))).rows[0].wait, 0)
+    await db.query('select public.clear_password_attempts($1)', [account])
+    assert.equal((await reserve(account, '6'.repeat(64))).rows[0].wait, 0)
+  } finally {
+    await db.exec('reset role')
+  }
+})
+
+test('paid access can be restored by an Admin, and a full refund revokes lessons, quizzes and the certificate', async () => {
+  const offer = id(61), unit = id(62), question = id(63)
+  await db.query("insert into public.courses(id,title,status,price_paise,certificate_quiz) values($1,'Paid pilot','published',500000,'none')", [offer])
+  await db.query("insert into public.lessons(id,course_id,title,published) values($1,$2,'Paid lesson',true)", [unit, offer])
+  await db.query("insert into public.course_quizzes(course_id,title) values($1,'Paid quiz')", [offer])
+  await db.query("insert into public.quiz_questions(id,course_id,prompt,choices,correct_choices) values($1,$2,'Question',array['A','B'],array[1])", [question, offer])
+  await db.query('update public.course_quizzes set published=true where course_id=$1', [offer])
+  const start = () => db.query('select public.start_course_order($1) as id', [offer])
+  const access = () => db.query('select public.has_course_access($1) as allowed', [offer])
+  const bank = (orderId, kind, amount, reference, date) => db.query(
+    'select public.record_dated_bank_event($1,$2,$3,$4,$5,$6)', [orderId, kind, amount, reference, 'Verified bank statement', date])
+  let order, certificate
+  await as(learner, async () => { order = (await start()).rows[0].id })
+  await db.query("update public.course_orders set placed_at='2025-11-30 04:00Z' where id=$1", [order])
+  await as(owner, async () => {
+    await bank(order, 'payment', 500000, 'PAID-061', '2025-12-01')
+    await db.query('select public.approve_paid_course($1)', [order])
+  })
+  await as(learner, async () => {
+    await record(offer, unit, true)
+    certificate = (await db.query('select public.issue_course_certificate($1) as id', [offer])).rows[0].id
+  })
+  await as(admin, () => db.query('select public.revoke_course_access($1,$2,$3)', [offer, learner, 'Manual pause']))
+  await as(learner, () => assert.rejects(start(), { code: '22023' }))
+  await as(admin, () => db.query('select public.staff_restore_paid_access($1,$2,$3)', [offer, learner, 'Restore paid seat']))
+  await as(learner, async () => assert.equal((await access()).rows[0].allowed, true))
+  await as(owner, () => bank(order, 'refund', 100000, 'PART-061', '2025-12-02'))
+  await as(learner, async () => assert.equal((await access()).rows[0].allowed, true))
+  await as(owner, async () => {
+    await bank(order, 'refund', 400000, 'FULL-061', '2025-12-03')
+    await bank(order, 'refund', 400000, 'FULL-061', '2025-12-03')
+    const summary = day => db.query('select public.finance_summary(null,$1,$2,$2,null,null,null) as data', [offer, day])
+    assert.equal((await summary('2025-11-30')).rows[0].data.gross, 0)
+    assert.equal((await summary('2025-12-01')).rows[0].data.gross, 500000)
+    assert.equal((await summary('2025-12-01')).rows[0].data.refunds, 0)
+    assert.equal((await summary('2025-12-03')).rows[0].data.refunds, 400000)
+    const { rows } = await db.query("select kind from public.finance_dated_ledger(null,$1,'2025-12-01','2025-12-01',null,null,null)", [offer])
+    assert.deepEqual(rows, [{ kind: 'payment' }])
+  })
+  await as(learner, async () => {
+    assert.equal((await access()).rows[0].allowed, false)
+    assert.equal((await db.query('select * from public.lessons where id=$1', [unit])).rows.length, 0)
+    assert.equal((await db.query('select public.can_take_quiz($1) as allowed', [offer])).rows[0].allowed, false)
+    assert.equal((await db.query('select id from public.course_certificates where id=$1', [certificate])).rows.length, 0)
+    await assert.rejects(db.query('select public.issue_course_certificate($1)', [offer]), { code: '22023' })
+    assert.notEqual((await start()).rows[0].id, order)
+  })
+  await as(null, async () => assert.equal((await db.query('select * from public.match_course_certificate($1,$2)', [certificate, 'learner'])).rows.length, 0))
+  await as(admin, () => assert.rejects(db.query('select public.staff_restore_paid_access($1,$2,$3)', [offer, learner, 'No longer paid']), { code: '22023' }))
+})
+
+test('comp access cancels a pending order and clears requests to pay', async () => {
+  const offer = id(70)
+  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Scholarship course','published',500000)", [offer])
+  let order
+  await as(learner, async () => { order = (await db.query('select public.start_course_order($1) as id', [offer])).rows[0].id })
+  await as(owner, () => grant(offer, 'learner@example.com', 'Approved scholarship'))
+  await as(learner, async () => {
+    assert.equal((await db.query('select status from public.course_orders where id=$1', [order])).rows[0].status, 'cancelled')
+    await assert.rejects(db.query('select public.start_course_order($1)', [offer]), { code: '22023' })
+  })
+})
+
+test('draft quizzes are optional by default and future or premature session records cannot earn a certificate', async () => {
+  const offer = id(80), session = id(81)
+  await db.query("insert into public.courses(id,title,status,certificate_attendance) values($1,'Session pilot','published',100)", [offer])
+  await db.query("insert into public.lessons(id,course_id,title,published,meet_url,session_starts_at) values($1,$2,'Live lesson',true,'https://meet.google.com/live-class',now()+interval '1 week')", [session, offer])
+  await db.query("insert into public.course_quizzes(course_id,title) values($1,'Unpublished quiz')", [offer])
+  const mark = () => db.query('select public.mark_meet_attendance($1,$2,$3)', [offer, session, 'learner@example.com'])
+  const issue = () => db.query('select public.issue_course_certificate($1,$2) as id', [offer, learner])
+  await as(admin, async () => {
+    await grant(offer)
+    await assert.rejects(db.query('update public.course_quizzes set published=true where course_id=$1', [offer]), { code: '22023' })
+    await assert.rejects(mark(), { code: '22023' })
+  })
+  await as(learner, () => assert.rejects(record(offer, session, true), { code: '22023' }))
+  await db.query("insert into public.lesson_progress(learner_id,course_id,lesson_id,completed_at) values($1,$2,$3,now()-interval '1 week')", [learner, offer, session])
+  await db.query("insert into public.course_attendance(learner_id,course_id,lesson_id,marked_by,marked_at) values($1,$2,$3,$4,now()-interval '1 week')", [learner, offer, session, admin])
+  await as(admin, () => assert.rejects(issue(), { code: '22023' }))
+  await db.query("update public.lessons set session_starts_at=now()-interval '1 hour' where id=$1", [session])
+  await as(learner, () => record(offer, session, true))
+  await as(admin, async () => {
+    await assert.rejects(issue(), { code: '22023' })
+    await mark()
+    assert.ok((await issue()).rows[0].id)
+  })
+})
+
+test('price changes, PDF replacement, attendance and staff-issued certificates are auditable', async () => {
+  const first = id(91), second = id(92)
+  await as(owner, () => db.query('update public.courses set price_paise=77700 where id=$1', [otherCourse]))
+  await as(admin, async () => {
+    await db.query('update public.lessons set handout_version=$1 where id=$2', [first, lesson])
+    await db.query('update public.lessons set handout_version=$1 where id=$2', [second, lesson])
+  })
+  await as(owner, async () => {
+    const { rows } = await db.query("select resource,actor_id,changes from public.staff_audit_log where resource in ('course_price','lesson_handout','course_attendance','course_certificate')")
+    assert.ok(rows.some(row => row.resource === 'course_price' && row.changes.before_price_paise === 70000 && row.changes.after_price_paise === 77700))
+    assert.ok(rows.some(row => row.resource === 'lesson_handout' && row.changes.before_version === first && row.changes.after_version === second))
+    assert.ok(rows.some(row => row.resource === 'course_attendance' && row.actor_id === admin))
+    assert.ok(rows.some(row => row.resource === 'course_certificate' && row.actor_id === admin && row.changes.state === 'Issued'))
   })
 })

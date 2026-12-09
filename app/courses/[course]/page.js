@@ -20,7 +20,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!record) notFound()
 
   const { data: { user } } = await client.auth.getUser()
-  let enrolment, lessons, progress, quizAvailable, loadError, profile
+  let enrolment, lessons, progress, quizAvailable, loadError, profile, existingOrder
   if (user) {
     const [access, identity] = await Promise.all([
       client.rpc('has_course_access', { course }),
@@ -29,10 +29,16 @@ export default async function CoursePage({ params, searchParams }) {
     enrolment = access.data
     loadError = access.error || identity.error
     profile = identity.data
+    if (!enrolment && profile?.role === 'learner' && record.price_paise) {
+      const result = await client.from('course_orders').select('id,status').eq('learner_id', user.id).eq('course_id', course)
+        .in('status', ['pending', 'paid', 'approved']).maybeSingle()
+      existingOrder = result.data
+      loadError ||= result.error
+    }
   }
   if (enrolment) {
     const [learning, activity, quiz] = await Promise.all([
-      client.from('lessons').select('id,title,module_title,position').eq('course_id', course).eq('published', true)
+      client.from('lessons').select('id,title,module_title,position,session_starts_at').eq('course_id', course).eq('published', true)
         .order('position').order('id'),
       client.from('lesson_progress').select('lesson_id,completed_at,viewed_at').eq('course_id', course).eq('learner_id', user.id)
         .order('viewed_at', { ascending: false }).order('lesson_id'),
@@ -44,7 +50,11 @@ export default async function CoursePage({ params, searchParams }) {
     loadError = learning.error || activity.error
   }
   const recent = progress?.find(entry => lessons?.some(lesson => lesson.id === entry.lesson_id))
-  const completed = new Set(progress?.filter(entry => entry.completed_at).map(entry => entry.lesson_id))
+  const completionTimes = new Map(progress?.map(entry => [entry.lesson_id, entry.completed_at]))
+  const completed = new Set(lessons?.filter(lesson => {
+    const completedAt = completionTimes.get(lesson.id)
+    return completedAt && (!lesson.session_starts_at || Date.parse(completedAt) >= Date.parse(lesson.session_starts_at))
+  }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
   return <main id="main" className="shell">
     <p><Link href="/">Course catalogue</Link></p>
@@ -68,7 +78,9 @@ export default async function CoursePage({ params, searchParams }) {
       : profile?.role !== 'learner' && !enrolment ? <p><Link href={`/dashboard/courses/${course}`}>Manage this course</Link></p>
       : !enrolment ? <div className="notice">
         {order === 'unavailable' && <p role="status">This order could not be opened. Contact your training coordinator if you need help.</p>}
-        {record.price_paise ? <form action={startOrder.bind(null, course)}>
+        {existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
+          : existingOrder ? <p><Link href={`/dashboard/orders/${existingOrder.id}`}>View your existing order</Link></p>
+          : record.price_paise ? <form action={startOrder.bind(null, course)}>
           <button className="button">Start order · {formatInr(record.price_paise)}</button>
         </form> : record.free_enrolment ? <form action={joinCourse.bind(null, course)}>
           <button className="button">Enrol for free</button>
@@ -92,7 +104,7 @@ export default async function CoursePage({ params, searchParams }) {
       <h2>Completion certificate</h2>
       {record.certificate_lessons > 0 && <p>Complete at least {record.certificate_lessons}% of the published lessons.</p>}
       {record.certificate_quiz === 'required' && <p>Pass the course assessment.</p>}
-      {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if the course includes one.</p>}
+      {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if one is published.</p>}
       {record.certificate_attendance > 0 && <p>Attend at least {record.certificate_attendance}% of the published Meet sessions.</p>}
       {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
       <form action={claimCertificate.bind(null, course)}><button className="button">Claim certificate</button></form>

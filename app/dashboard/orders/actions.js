@@ -3,6 +3,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { isRecordId, requireCourseStaff, requireLearnerSession } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
+import { isIsoDate } from '../../../lib/dates'
 
 export async function startOrder(course) {
   if (!isRecordId(course)) notFound()
@@ -23,9 +24,10 @@ export async function changeOrder(order, action, form) {
     const amount = parseInr(String(form.get('amount') ?? '').trim())
     const bankReference = String(form.get('reference') ?? '').trim()
     const reason = String(form.get('reason') ?? '').trim()
-    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference) || !reason || reason.length > 500) redirect(`${path}?status=invalid`)
-    result = await client.rpc('record_bank_event', {
-      order_reference: order, kind: action, bank_reference: bankReference, amount, reason,
+    const bank_date = form.get('bankDate')
+    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference) || !reason || reason.length > 500 || !isIsoDate(bank_date)) redirect(`${path}?status=invalid`)
+    result = await client.rpc('record_dated_bank_event', {
+      order_reference: order, kind: action, bank_reference: bankReference, amount, reason, bank_date,
     })
   }
   redirect(`${path}?status=${result.error ? 'error' : 'saved'}`)

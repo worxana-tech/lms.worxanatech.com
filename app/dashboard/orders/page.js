@@ -19,7 +19,7 @@ function FinanceSummary({ report }) {
   const { gross, refunds, successful, pending, failed, cancelled, courses, days } = report.data
   return <section aria-labelledby="finance-totals">
     <h2 id="finance-totals">Collections for matching orders</h2>
-    <p className="hint">Collections come from verified bank payments. Refunds come from recorded bank refunds.</p>
+    <p className="hint">Collections and refunds use the transaction date on the bank statement.</p>
     <dl className="workspace-metrics">
       <div><dt>Gross collections</dt><dd>{formatInr(gross)}</dd></div>
       <div><dt>Refunds</dt><dd>{formatInr(refunds)}</dd></div>
@@ -65,8 +65,8 @@ export default async function OrdersPage({ searchParams }) {
           <option value="">All courses</option>
           {courses.data?.map(course => <option value={course.id} key={course.id}>{course.title}</option>)}
         </select></label>
-        <label>Order date from (IST)<input name="from" type="date" defaultValue={values.from} /></label>
-        <label>Order date to (IST)<input name="to" type="date" defaultValue={values.to} /></label>
+        <label>Activity date from (IST)<input name="from" type="date" defaultValue={values.from} /></label>
+        <label>Activity date to (IST)<input name="to" type="date" defaultValue={values.to} /></label>
         <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
         <label>Order or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
       </>}
