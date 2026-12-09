@@ -5,6 +5,8 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 
 const publishableKey = 'sb_publishable_local_fixture'
+const throttleKey = 'sb_secret_local_fixture'
+let passwordRequests = 0
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
 const fixturePerson = '00000000-0000-4000-8000-000000000043'
@@ -43,6 +45,17 @@ let response
 let request
 const api = createServer((incoming, outgoing) => {
   request = { url: incoming.url, key: incoming.headers.apikey }
+  if (incoming.url === '/rest/v1/rpc/reserve_password_attempt') {
+    outgoing.writeHead(incoming.headers.apikey === throttleKey ? 200 : 401, { 'Content-Type': 'application/json' })
+    outgoing.end(JSON.stringify(passwordRequests >= 5 ? 900 : 0))
+    return
+  }
+  if (incoming.url === '/auth/v1/token?grant_type=password') {
+    passwordRequests += 1
+    outgoing.writeHead(400, { 'Content-Type': 'application/json' })
+    outgoing.end(JSON.stringify({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }))
+    return
+  }
   const session = fixtureSessions.get(incoming.headers.authorization?.replace(/^Bearer /, ''))
   if (session) {
     const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1').pathname, session)
@@ -92,7 +105,8 @@ before(async () => {
   api.listen(0, '127.0.0.1')
   await once(api, 'listening')
   const apiUrl = `http://127.0.0.1:${api.address().port}`
-  configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
+  configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    SUPABASE_AUTH_THROTTLE_KEY: throttleKey, TURNSTILE_SITE_KEY: '', WORXANA_DEMO_MODE: '0' })
   setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
 })
 
@@ -174,6 +188,29 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   const forgot = await html(`${configured}/account?mode=forgot`)
   assert.match(forgot, /Send a reset link/)
   assert.doesNotMatch(forgot, /name="password"/)
+})
+
+test('the login form stops at the backend budget before sending another password to Auth', async () => {
+  const page = await html(`${configured}/account`)
+  const form = page.match(/<form[^>]*>[\s\S]*?<\/form>/)?.[0]
+  assert.ok(form)
+  const decode = value => value.replace(/&(?:amp|quot|#x27|lt|gt);/g, match => ({
+    '&amp;': '&', '&quot;': '"', '&#x27;': "'", '&lt;': '<', '&gt;': '>',
+  }[match]))
+  const body = new FormData()
+  for (const match of form.matchAll(/<input\b[^>]*>/g)) {
+    const name = match[0].match(/\bname="(\$ACTION_[^"]+)"/)?.[1]
+    if (name) body.set(name, decode(match[0].match(/\bvalue="([^"]*)"/)?.[1] ?? ''))
+  }
+  assert.ok([...body.keys()].length > 0)
+  body.set('email', 'login-fixture@example.invalid')
+  body.set('password', 'fixture-password')
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const result = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
+    assert.equal(result.status, 303)
+    assert.match(result.headers.get('location'), attempt <= 5 ? /status=login-error/ : /status=rate-limited/)
+  }
+  assert.equal(passwordRequests, 5)
 })
 
 test('a visitor without a session is redirected away from the dashboard', async () => {
