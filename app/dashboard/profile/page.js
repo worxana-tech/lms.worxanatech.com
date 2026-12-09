@@ -1,12 +1,15 @@
 import Link from 'next/link'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { updateProfile, updateProfilePhoto } from '../../account/actions'
+import { changePassword, updateProfile, updateProfilePhoto } from '../../account/actions'
 
 const messages = {
   saved: 'Your profile was updated.',
   invalid: 'Check the name, phone number and professional summary.',
   'photo-invalid': 'Choose a JPEG, PNG or WebP image up to 2 MB.',
   'photo-saved': 'Your profile photo was updated.',
+  'password-invalid': 'Enter your current password and a new password of at least 8 characters.',
+  'password-error': 'The password could not be changed. Check your current password and try again.',
+  'password-saved': 'Your password was changed.',
   error: 'We couldn’t update your profile. Try again in a few minutes.',
 }
 
@@ -38,6 +41,12 @@ export default async function ProfilePage({ searchParams }) {
       <form className="subsection" action={updateProfilePhoto}>
         <label>Profile photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
         <button type="submit" className="button">Save photo</button>
+      </form>
+      <form className="subsection" action={changePassword}>
+        <h2>Change your password</h2>
+        <label>Current password<input name="currentPassword" type="password" autoComplete="current-password" maxLength={72} required /></label>
+        <label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+        <button type="submit" className="button">Change password</button>
       </form>
       <div className="account-links"><Link href="/dashboard">Back to dashboard</Link></div>
     </section>

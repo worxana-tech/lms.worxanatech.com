@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
-import { formatInr, orderStatus } from '../../../../lib/money'
+import { formatInr, orderDisplayStatus, orderStatus } from '../../../../lib/money'
 import { changeOrder, closeOrder } from '../actions'
 import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 
@@ -10,7 +10,7 @@ export default async function OrderPage({ params, searchParams }) {
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
   const entry = await client.from('course_orders')
-    .select('id,learner_id,course_id,status,amount_paise,tax_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,courses(title)')
+    .select('id,learner_id,course_id,status,amount_paise,tax_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title)')
     .eq('id', order).maybeSingle()
   if (entry.error) throw new Error('Order could not load')
   if (!entry.data) notFound()
@@ -27,11 +27,13 @@ export default async function OrderPage({ params, searchParams }) {
     ? (await client.rpc('has_course_access', { course: data.course_id })).data : null
   const vpa = process.env.UPI_PAYEE_VPA
   const showVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
+  const pending = data.status === 'pending'
+  const paymentOpen = pending && !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
   return <main id="main" className="shell">
     <p><Link href="/dashboard/orders">All orders</Link></p>
     <h1>{data.courses?.title || 'Course order'}</h1>
     <section className="panel">
-      <h2>{orderStatus[data.status]}</h2>
+      <h2>{orderDisplayStatus(data)}</h2>
       {finance && <p>Learner <Link href={`/dashboard/learners/${data.learner_id}`}>{person?.full_name || person?.email || 'Open learner record'}</Link>
         {person?.full_name && <> · {person.email}</>}</p>}
       <p>Order reference <code>{order}</code></p>
@@ -45,17 +47,22 @@ export default async function OrderPage({ params, searchParams }) {
       {!finance && data.status === 'approved' && !courseAccess && <p>Course access is paused. Contact Worxana to restore it.</p>}
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
+      {status === 'requested' && <p className="notice" role="status">Worxana will check for payment before closing this order.</p>}
       {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
-      {!finance && data.status === 'pending' && <p className="notice">{showVpa
+      {!finance && paymentOpen && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
+      {!finance && paymentOpen && <p className="notice">{showVpa
         ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong> using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
         : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>}
-      {data.status === 'pending' && (finance || data.learner_id === user.id) && <details>
-        <summary>Close unpaid order</summary>
-        {!finance && <p>If you already sent payment, contact Worxana with the bank reference before cancelling.</p>}
+      {!finance && pending && !paymentOpen && <p>If you already paid, share the bank reference with Worxana so they can verify your payment.</p>}
+      {data.cancellation_requested_at && <p>Cancellation requested · {data.cancellation_request_reason}</p>}
+      {pending && (finance || (data.learner_id === user.id && !data.cancellation_requested_at)) && <details>
+        <summary>{finance ? 'Close unpaid order' : 'Request cancellation'}</summary>
+        {finance ? <p>Check the bank statement before closing this order.</p>
+          : <p>Worxana will check for payment before closing this order.</p>}
         <form action={closeOrder.bind(null, order, 'cancelled')}>
           <label>Cancellation reason<textarea name="reason" required maxLength={500} rows={2} /></label>
-          <button className="button">Cancel order</button>
+          <button className="button">{finance ? 'Confirm cancellation' : 'Request cancellation'}</button>
         </form>
         {finance && <form className="subsection" action={closeOrder.bind(null, order, 'failed')}>
           <label>Payment failure reason<textarea name="reason" required maxLength={500} rows={2} /></label>
@@ -76,7 +83,7 @@ export default async function OrderPage({ params, searchParams }) {
           <p className="hint">Recorded {dateTimeInIndia(event.recorded_at)} IST</p>
           {event.reason && <p>{event.reason}</p>}</li>)}</ul>}
       {history.data?.length > 0 && <details><summary>Order status history</summary><ol>{history.data.map(event =>
-        <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {orderStatus[event.changes.after] ?? event.changes.after}</li>)}</ol></details>}
+        <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {orderStatus[event.changes.after] ?? event.changes.after ?? event.changes.state}</li>)}</ol></details>}
     </section>}
   </main>
 }

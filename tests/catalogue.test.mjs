@@ -27,6 +27,7 @@ function authenticatedFixture(path, { role, user }) {
     case '/auth/v1/user': return user
     case '/rest/v1/profiles': return { role, deactivated_at: null }
     case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
+    case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
     case '/rest/v1/courses': return [{ id: fixtureCourse, title: 'Fixture course' }]
     case '/rest/v1/rpc/finance_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
       learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
@@ -35,7 +36,7 @@ function authenticatedFixture(path, { role, user }) {
       pending: 0, failed: 0, cancelled: 0, courses: [], days: [] } : null
     case '/rest/v1/rpc/finance_dated_ledger': return finance ? [{ id: fixtureOrder, order_id: fixtureOrder, course_id: fixtureCourse,
       course_title: 'Fixture course', learner_id: fixturePerson, learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid',
-      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z' }] : []
+      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z', recorded_by: user.id }] : []
     default: return undefined
   }
 }
@@ -293,6 +294,8 @@ test('staff can see the learner directory and only Super Admin can view finance 
   const csv = await exportResponse.text()
   assert.match(csv, /course_title,learner_id,learner_name,learner_email/)
   assert.match(csv, /"Fixture course","[^"]+","Pilot Learner","learner@example\.invalid"/)
+  assert.match(csv, /amount_inr,occurred_on,recorded_at,recorded_by_name,recorded_by/)
+  assert.match(csv, /"5000\.00",.*"Bank Reviewer"/)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {

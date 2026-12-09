@@ -37,10 +37,10 @@ export async function changeOrder(order, action, form) {
 
 export async function closeOrder(order, outcome, form) {
   if (!isRecordId(order) || !['cancelled', 'failed'].includes(outcome)) notFound()
-  const { client } = await requireLearnerSession(true)
+  const { client, role } = await requireLearnerSession(true)
   const path = `/dashboard/orders/${order}`
   const reason = String(form.get('reason') ?? '').trim()
   if (!reason || reason.length > 500) redirect(`${path}?status=invalid`)
   const { error } = await client.rpc('close_pending_order', { order_reference: order, outcome, reason })
-  redirect(`${path}?status=${error ? 'error' : 'saved'}`)
+  redirect(`${path}?status=${error ? 'error' : role === 'super_admin' ? 'saved' : 'requested'}`)
 }

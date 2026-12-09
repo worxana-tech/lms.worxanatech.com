@@ -26,13 +26,16 @@ export default async function CourseQuiz({ params, searchParams }) {
     {status === 'scored' && <p className="notice" role="status">Quiz scored. Your latest result is below.</p>}
     {status === 'error' && <p className="notice" role="status">Your attempt could not be submitted. Refresh to check available attempts.</p>}
     {status === 'expired' && <p className="notice" role="status">Time ran out before the answers reached Worxana.</p>}
-    {quiz.time_limit_minutes && !quiz.sitting_id && canStart && <form className="panel" action={startTimedQuiz.bind(null, course)}>
-      <p>You have {quiz.time_limit_minutes} minutes. The timer starts when the questions open, and refreshing keeps the same deadline.</p>
+    {quiz.time_limit_minutes && quiz.grace_pending && !quiz.sitting_id && <p className="notice" role="status">
+      The last attempt’s submission window is closing. Refresh shortly to see the result or start again.
+    </p>}
+    {quiz.time_limit_minutes && !quiz.sitting_id && !quiz.grace_pending && canStart && <form className="panel" action={startTimedQuiz.bind(null, course)}>
+      <p>You have {quiz.time_limit_minutes} {quiz.time_limit_minutes === 1 ? 'minute' : 'minutes'}. Keep this page open so your answers can submit when time runs out.</p>
       <button className="button">Start timed quiz</button>
     </form>}
     {quiz.questions.length > 0 && (quiz.sitting_id || (!quiz.time_limit_minutes && canStart)) &&
       <form className="panel" action={submitQuiz.bind(null, course, quiz.sitting_id ?? randomUUID())}>
-        {quiz.expires_at && <QuizTimer deadline={quiz.expires_at} />}
+        {quiz.sitting_id && <QuizTimer key={quiz.sitting_id} remainingMs={quiz.remaining_ms} />}
         {quiz.questions.map((question, index) => <fieldset key={question.id}>
           <legend>{index + 1}. {question.prompt}</legend>
           {question.choices.map((choice, choiceIndex) => <label className="inline-check" key={choiceIndex}>
@@ -40,9 +43,9 @@ export default async function CourseQuiz({ params, searchParams }) {
             {choice}
           </label>)}
         </fieldset>)}
-        <button className="button">Submit answers</button>
+        <button type="submit" className="button">Submit answers</button>
       </form>}
-    {!quiz.sitting_id && !canStart && <p className="notice">No attempts remain.</p>}
+    {!quiz.sitting_id && !quiz.grace_pending && !canStart && <p className="notice">No attempts remain.</p>}
     {!quiz.time_limit_minutes && quiz.questions.length === 0 && <p className="notice">Questions will appear when Worxana adds them.</p>}
     {attempts.data.length > 0 && <section className="editor-panel">
       <h2>Attempt history</h2>

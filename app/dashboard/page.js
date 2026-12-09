@@ -23,8 +23,7 @@ export default async function Dashboard() {
   const [enrolments, certificates, sessions, notifications] = role === 'learner' ? await Promise.all([
     client.rpc('learner_course_overview').order('title').order('course_id'),
     client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at'),
-    client.from('lessons').select('id,course_id,title,meet_url,session_starts_at,courses(title)')
-      .eq('published', true).gte('session_starts_at', new Date().toISOString()).order('session_starts_at').limit(10),
+    client.rpc('dashboard_sessions'),
     client.from('learner_notifications').select('id,kind,entity_id,message,created_at').order('created_at', { ascending: false }).order('id').limit(15),
   ]) : []
   const ownCourses = enrolments?.data ?? []
@@ -81,11 +80,12 @@ export default async function Dashboard() {
           : <p className="notice">Courses will appear here when Worxana grants you access.</p>}
     </section>
     <div className="workspace-columns">
-      <section className="panel"><h2>Upcoming sessions</h2>
+      <section className="panel"><h2>Upcoming and live sessions</h2>
         {sessions.error ? <p className="notice">Sessions could not be loaded.</p> : sessions.data.length ? <ul>{sessions.data.map(session =>
           <li key={session.id}><Link href={`/courses/${session.course_id}/lessons/${session.id}`}>{session.title}</Link>
-            <p>{session.courses?.title} · <time dateTime={session.session_starts_at}>{dateTimeInIndia(session.session_starts_at)} IST</time></p></li>)}</ul>
-          : <p>No upcoming sessions.</p>}
+            <p>{session.course_title} · <time dateTime={session.starts_at}>{dateTimeInIndia(session.starts_at)} IST</time>
+              {session.in_progress && <> · In progress until <time dateTime={session.ends_at}>{dateTimeInIndia(session.ends_at)} IST</time></>}</p></li>)}</ul>
+          : <p>No upcoming or live sessions.</p>}
       </section>
       <section className="panel"><h2>Notifications</h2>
         {notifications.error ? <p className="notice">Notifications could not be loaded.</p> : notifications.data.length ? <ul>{notifications.data.map(item => {

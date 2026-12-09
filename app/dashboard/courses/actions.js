@@ -91,11 +91,15 @@ export async function saveLesson(course, lesson, form) {
     staffPage(course, 'invalid-link')
   }
   const session = read(form, 'session')
-  if (session && (!links.meet_url || !isIsoDate(session.slice(0, 10)) || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(session))) {
+  const sessionEnd = read(form, 'sessionEnd')
+  const validTime = value => isIsoDate(value.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+  if ((session && (!links.meet_url || !validTime(session))) ||
+      (sessionEnd && (!session || !validTime(sessionEnd) || sessionEnd <= session))) {
     staffPage(course, 'invalid')
   }
   const record = { title, module_title, body, position, published: form.get('published') === 'on', ...links,
-    session_starts_at: session ? `${session}:00+05:30` : null }
+    session_starts_at: session ? `${session}:00+05:30` : null,
+    session_ends_at: sessionEnd ? `${sessionEnd}:00+05:30` : null }
   const query = lesson
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })

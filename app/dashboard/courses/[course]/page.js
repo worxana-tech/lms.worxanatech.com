@@ -11,7 +11,7 @@ export default async function EditCourse({ params, searchParams }) {
   const { status } = await searchParams
   const [record, lessons, recordings] = await Promise.all([
     client.from('courses').select('*').eq('id', course).maybeSingle(),
-    client.from('lessons').select('id,title,module_title,position,body,meet_url,published,has_handout,drive_restricted,session_starts_at,archived_at')
+    client.from('lessons').select('id,title,module_title,position,body,meet_url,published,has_handout,drive_restricted,session_starts_at,session_ends_at,archived_at')
       .eq('course_id', course).order('position').order('id'),
     client.rpc('staff_lesson_recordings', { course }),
   ])

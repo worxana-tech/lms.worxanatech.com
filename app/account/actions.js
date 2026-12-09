@@ -87,6 +87,17 @@ export async function updateProfile(form) {
   redirect(`/dashboard/profile?status=${error ? 'error' : 'saved'}`)
 }
 
+export async function changePassword(form) {
+  const { client } = await requireLearnerSession(true)
+  const current_password = String(form.get('currentPassword') ?? '')
+  const password = String(form.get('newPassword') ?? '')
+  if (!current_password || Buffer.byteLength(current_password, 'utf8') > 72 || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    redirect('/dashboard/profile?status=password-invalid')
+  }
+  const { error } = await client.auth.updateUser({ current_password, password })
+  redirect(`/dashboard/profile?status=${error ? 'password-error' : 'password-saved'}`)
+}
+
 export async function updateProfilePhoto(form) {
   const { client, user } = await requireLearnerSession(true)
   const photo = form.get('photo')

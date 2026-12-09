@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { formatInr, orderStatus } from '../../../lib/money'
+import { formatInr, orderDisplayStatus, orderStatus } from '../../../lib/money'
 import { financeFilters } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
@@ -47,13 +47,18 @@ export default async function OrdersPage({ searchParams }) {
   const { values, args, invalid } = financeFilters(query)
   const filters = finance ? values : { status: values.status }
   let orders = finance ? client.rpc('finance_orders', args)
-    : client.from('course_orders').select('id,status,amount_paise,refunded_paise,placed_at,courses(title)').eq('learner_id', user.id)
+    : client.from('course_orders').select('id,status,amount_paise,refunded_paise,placed_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
   if (!finance && values.status) orders = orders.eq('status', values.status)
   const [records, report, courses] = await Promise.all([
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
     finance && !invalid ? client.rpc('finance_summary', args) : null,
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
   ])
+  const pendingIds = finance ? records.data?.slice(0, 25).filter(order => order.status === 'pending').map(order => order.id) : []
+  const checkout = pendingIds?.length
+    ? await client.from('course_orders').select('id,payment_due_at,cancellation_requested_at').in('id', pendingIds)
+    : null
+  const windows = new Map((checkout?.data ?? []).map(order => [order.id, order]))
   return <main id="main" className="shell workspace-page">
     <p><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
@@ -80,7 +85,7 @@ export default async function OrdersPage({ searchParams }) {
       records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => <li key={order.id}>
         <h2><Link href={`/dashboard/orders/${order.id}`}>{order.course_title || order.courses?.title || 'Course order'}</Link></h2>
         {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
-        <p>{orderStatus[order.status]} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
+        <p>{orderDisplayStatus({ ...order, ...windows.get(order.id) })} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
         {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
       </li>)}</ul> : !invalid && <p className="notice">No matching orders.</p>}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
