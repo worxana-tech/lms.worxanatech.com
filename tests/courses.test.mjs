@@ -104,6 +104,9 @@ test('enrolment unlocks published lessons and their PDF only for the correct lea
   await as(null, async () => {
     await assert.rejects(db.query('select id from public.lessons'), { code: '42501' })
     assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+    assert.deepEqual((await db.query('select * from public.public_course_outline($1)', [course])).rows,
+      [{ title: 'Updated', module_title: '', position: 1 }])
+    assert.deepEqual((await db.query('select * from public.public_course_outline($1)', [otherCourse])).rows, [])
   })
   await as(stranger, async () => {
     assert.deepEqual((await db.query('select id from public.lessons')).rows, [])
@@ -206,6 +209,9 @@ test('quizzes hide the answers, score selections and require completion before i
     [course, submission, JSON.stringify(answers)])
   const claim = () => db.query('select public.issue_course_certificate($1) as id', [course])
   let certificateId
+  await as(admin, () => db.query('update public.course_quizzes set published=false,first_published_at=null where course_id=$1', [course]))
+  await as(learner, () => assert.rejects(claim(), { code: '22023' }))
+  await as(admin, () => db.query('update public.course_quizzes set published=true where course_id=$1', [course]))
   await as(stranger, async () => {
     assert.equal((await getQuiz()).rows[0].quiz, null)
     await assert.rejects(submit(attempt, {}), { code: '42501' })
@@ -222,6 +228,8 @@ test('quizzes hide the answers, score selections and require completion before i
     await assert.rejects(submit(id(24), {}), { code: '22023' })
     assert.deepEqual((await db.query('select correct_count,passed from public.quiz_attempts order by correct_count')).rows,
       [{ correct_count: 1, passed: false }, { correct_count: 2, passed: true }])
+    assert.deepEqual((await db.query('select question_feedback from public.quiz_attempts where id=$1', [id(23)])).rows[0].question_feedback,
+      [{ prompt: 'Single', correct: true }, { prompt: 'Multiple', correct: false }])
     certificateId = (await claim()).rows[0].id
     assert.equal((await claim()).rows[0].id, certificateId)
   })
@@ -413,18 +421,14 @@ test('unpaid orders can be cancelled or failed without giving course access, and
   })
 })
 
-test('password budgets cap guesses by account across sources and are available only to the backend', async () => {
+test('the retired app password locks cannot be called by the browser or backend', async () => {
   const account = 'a'.repeat(64)
   const reserve = (key, source) => db.query('select public.reserve_password_attempt($1,$2) as wait', [key, source])
   await as(null, () => assert.rejects(reserve(account, 'b'.repeat(64)), { code: '42501' }))
   await as(learner, () => assert.rejects(reserve(account, 'b'.repeat(64)), { code: '42501' }))
   await db.exec('set role service_role')
   try {
-    for (const digit of ['1', '2', '3', '4', '5']) assert.equal((await reserve(account, digit.repeat(64))).rows[0].wait, 0)
-    assert.ok((await reserve(account, '6'.repeat(64))).rows[0].wait > 0)
-    assert.equal((await reserve('b'.repeat(64), '6'.repeat(64))).rows[0].wait, 0)
-    await db.query('select public.clear_password_attempts($1)', [account])
-    assert.equal((await reserve(account, '6'.repeat(64))).rows[0].wait, 0)
+    await assert.rejects(reserve(account, 'c'.repeat(64)), { code: '42501' })
   } finally {
     await db.exec('reset role')
   }
@@ -445,6 +449,8 @@ test('paid access can be restored by an Admin, and a full refund revokes lessons
   await as(learner, async () => { order = (await start()).rows[0].id })
   await db.query("update public.course_orders set placed_at='2025-11-30 04:00Z' where id=$1", [order])
   await as(owner, async () => {
+    await assert.rejects(bank(order, 'payment', 500000, 'BEFORE-061', '2025-11-29'), { code: '22023' })
+    assert.equal((await db.query('select status from public.course_orders where id=$1', [order])).rows[0].status, 'pending')
     await bank(order, 'payment', 500000, 'PAID-061', '2025-12-01')
     await db.query('select public.approve_paid_course($1)', [order])
   })

@@ -6,12 +6,12 @@ The pilot hostname is `lms.worxanatech.com`. Use it for Vercel, Supabase redirec
 
 ## Deployment
 
-1. Import the GitHub repository in Worxana's Vercel workspace and deploy the `main` branch. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_URL` with the matching environment values. Set `SUPABASE_AUTH_THROTTLE_KEY` to a Supabase secret API key in server-only Vercel environment variables. Keep it out of public environment variables and source control. If Worxana provides an approved business UPI address, set `UPI_PAYEE_VPA`.
-2. For a fresh Supabase database, apply migrations `001` through `011` in order. The Worxana hosted project already has these migrations. Deploy the matching application after upgrading a database.
+1. Import the GitHub repository in Worxana's Vercel workspace and deploy the `main` branch. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_URL` with the matching environment values. If Worxana provides an approved business UPI address, set `UPI_PAYEE_VPA`.
+2. For a fresh Supabase database, apply migrations `001` through `012` in order. Deploy the matching application after upgrading the database.
 3. In Supabase Auth, set the approved site URL and allow its exact `/auth/callback` redirect. Enable custom SMTP with the verified business From address, provider host, port, user and credential. Send confirmation and recovery tests to a controlled email address outside the Supabase organization. The default sender only delivers to organization members and has a project-wide limit.
 4. Verify Nagesh's account email and approval before assigning the Super Admin role in the project's Auth and profiles records. Test with separate learner and staff accounts.
 5. In Vercel, add `lms.worxanatech.com` and give Worxana's DNS vendor the exact record shown. Verify HTTPS and run the deployment check after the record propagates.
-6. Configure Cloudflare Turnstile for the approved LMS hostnames. Set `TURNSTILE_SITE_KEY` on Vercel and enable Supabase Authentication → Attack Protection → CAPTCHA using the matching private Turnstile key. Verify sign-in, registration and password recovery together. The LMS blocks sign-in after five attempts per account in 15 minutes and caps each Vercel request source at 30 per minute. A successful sign-in clears that account’s budget. The Vercel Firewall rule for `POST /account` provides a separate edge limit. Check shared-network access before launch.
+6. Configure Cloudflare Turnstile for the approved LMS hostnames. Set `TURNSTILE_SITE_KEY` on Vercel and enable Supabase Authentication → Attack Protection → CAPTCHA using the matching private Turnstile key. Supabase validates each token before verifying passwords. Confirm on staging that an invalid token is rejected, the correct password still works after failed attempts, and at least 40 learners can sign in through one shared network at the expected launch pace. Check the Supabase Auth provider limits for the deployment. Remove the retired `SUPABASE_AUTH_THROTTLE_KEY` if it was set.
 
 ## Checks before opening enrolment
 

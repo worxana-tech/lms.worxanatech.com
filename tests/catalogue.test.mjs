@@ -5,7 +5,6 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 
 const publishableKey = 'sb_publishable_local_fixture'
-const throttleKey = 'sb_secret_local_fixture'
 let passwordRequests = 0
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
@@ -43,17 +42,33 @@ function authenticatedFixture(path, { role, user }) {
 
 let response
 let request
-const api = createServer((incoming, outgoing) => {
+let courseRequest
+const api = createServer(async (incoming, outgoing) => {
   request = { url: incoming.url, key: incoming.headers.apikey }
-  if (incoming.url === '/rest/v1/rpc/reserve_password_attempt') {
-    outgoing.writeHead(incoming.headers.apikey === throttleKey ? 200 : 401, { 'Content-Type': 'application/json' })
-    outgoing.end(JSON.stringify(passwordRequests >= 5 ? 900 : 0))
-    return
-  }
+  if (incoming.url?.startsWith('/rest/v1/courses')) courseRequest = request
   if (incoming.url === '/auth/v1/token?grant_type=password') {
     passwordRequests += 1
+    let body = ''
+    for await (const chunk of incoming) body += chunk
+    const data = JSON.parse(body)
+    if (data.gotrue_meta_security?.captcha_token !== 'fixture-verified') {
+      outgoing.writeHead(400, { 'Content-Type': 'application/json' })
+      outgoing.end(JSON.stringify({ error_code: 'captcha_failed', msg: 'Invalid security check' }))
+      return
+    }
+    if (data.password === 'fixture-correct-password') {
+      const [access_token, { user }] = [...fixtureSessions.entries()][0]
+      outgoing.writeHead(200, { 'Content-Type': 'application/json' })
+      outgoing.end(JSON.stringify({ access_token, user, token_type: 'bearer', expires_in: 3600, refresh_token: 'fixture-refresh' }))
+      return
+    }
     outgoing.writeHead(400, { 'Content-Type': 'application/json' })
     outgoing.end(JSON.stringify({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }))
+    return
+  }
+  if (incoming.url?.startsWith('/rest/v1/rpc/public_course_outline')) {
+    outgoing.writeHead(200, { 'Content-Type': 'application/json' })
+    outgoing.end(JSON.stringify([{ title: 'Public lesson outline', module_title: 'Basics', position: 1 }]))
     return
   }
   const session = fixtureSessions.get(incoming.headers.authorization?.replace(/^Bearer /, ''))
@@ -106,7 +121,7 @@ before(async () => {
   await once(api, 'listening')
   const apiUrl = `http://127.0.0.1:${api.address().port}`
   configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
-    SUPABASE_AUTH_THROTTLE_KEY: throttleKey, TURNSTILE_SITE_KEY: '', WORXANA_DEMO_MODE: '0' })
+    TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0' })
   setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
 })
 
@@ -190,7 +205,7 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.doesNotMatch(forgot, /name="password"/)
 })
 
-test('the login form stops at the backend budget before sending another password to Auth', async () => {
+test('invalid challenges and wrong passwords do not lock an account or a shared network', async () => {
   const page = await html(`${configured}/account`)
   const form = page.match(/<form[^>]*>[\s\S]*?<\/form>/)?.[0]
   assert.ok(form)
@@ -204,13 +219,24 @@ test('the login form stops at the backend budget before sending another password
   }
   assert.ok([...body.keys()].length > 0)
   body.set('email', 'login-fixture@example.invalid')
-  body.set('password', 'fixture-password')
-  for (let attempt = 1; attempt <= 6; attempt++) {
+  body.set('password', 'fixture-wrong-password')
+  const signIn = async (expected) => {
     const result = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
     assert.equal(result.status, 303)
-    assert.match(result.headers.get('location'), attempt <= 5 ? /status=login-error/ : /status=rate-limited/)
+    const location = result.headers.get('location')
+    assert.match(location, expected)
+    return location
   }
-  assert.equal(passwordRequests, 5)
+  await signIn(/status=captcha-required/)
+  assert.equal(passwordRequests, 0)
+  body.set('cf-turnstile-response', 'fixture-invalid')
+  const previous = await signIn(/status=captcha-required/)
+  assert.notEqual(await signIn(/status=captcha-required/), previous)
+  body.set('cf-turnstile-response', 'fixture-verified')
+  for (let attempt = 0; attempt < 6; attempt++) await signIn(/status=login-error/)
+  body.set('password', 'fixture-correct-password')
+  for (let attempt = 0; attempt < 35; attempt++) await signIn(/\/dashboard$/)
+  assert.equal(passwordRequests, 43)
 })
 
 test('a visitor without a session is redirected away from the dashboard', async () => {
@@ -236,8 +262,9 @@ test('a public course page shows its summary and asks the visitor to sign in', a
   const page = await html(`${configured}/courses/${id}`)
   assert.match(page, /Pilot course/)
   assert.match(page, /Course introduction/)
+  assert.match(page, /Public lesson outline/)
   assert.match(page, /to open your lessons/)
-  const query = new URL(request.url, 'http://127.0.0.1')
+  const query = new URL(courseRequest.url, 'http://127.0.0.1')
   assert.equal(query.searchParams.get('status'), 'eq.published')
 })
 

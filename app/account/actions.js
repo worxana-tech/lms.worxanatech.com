@@ -1,13 +1,14 @@
 'use server'
 
 import { redirect } from 'next/navigation'
+import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
 import { trustedOrigin } from '../../lib/transport'
 import { requireLearnerSession } from '../../lib/course-access'
-import { reservePasswordAttempt } from '../../lib/login-throttle'
 
 function notice(mode, status) {
-  redirect(`/account?mode=${mode}&status=${status}`)
+  const refresh = process.env.TURNSTILE_SITE_KEY && mode !== 'reset' ? `&check=${randomUUID()}` : ''
+  redirect(`/account?mode=${mode}&status=${status}${refresh}`)
 }
 
 function callbackUrl(flow) {
@@ -33,14 +34,10 @@ export async function submitAccount(mode, form) {
   if (!client) notice(mode, 'unavailable')
 
   if (mode === 'login') {
-    const budget = await reservePasswordAttempt(email)
-    if (!budget) notice(mode, 'unavailable')
-    if (budget.blocked) notice(mode, 'rate-limited')
     const { error } = await client.auth.signInWithPassword({ email, password, options: { captchaToken } })
     if (error?.status === 429) notice(mode, 'rate-limited')
     if (error?.code === 'captcha_failed') notice(mode, 'captcha-required')
     if (error) notice(mode, 'login-error')
-    await budget.clear()
     redirect('/dashboard')
   }
   if (mode === 'signup') {

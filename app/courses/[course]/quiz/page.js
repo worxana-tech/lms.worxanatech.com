@@ -10,7 +10,7 @@ export default async function CourseQuiz({ params, searchParams }) {
   const { client, user } = await requireLearnerSession()
   const [assessment, attempts] = await Promise.all([
     client.rpc('read_course_quiz', { course }),
-    client.from('quiz_attempts').select('id,correct_count,question_count,passed,submitted_at').eq('course_id', course).eq('learner_id', user.id)
+    client.from('quiz_attempts').select('id,correct_count,question_count,passed,submitted_at,question_feedback').eq('course_id', course).eq('learner_id', user.id)
       .order('submitted_at', { ascending: false }),
   ])
   if (assessment.error || attempts.error) throw new Error('Quiz could not load')
@@ -41,6 +41,11 @@ export default async function CourseQuiz({ params, searchParams }) {
         <strong>{attempt.passed ? 'Passed' : 'Keep practising'}</strong>
         <p>{attempt.correct_count} of {attempt.question_count} correct</p>
         <time dateTime={attempt.submitted_at}>{attempt.submitted_at.slice(0, 10)}</time>
+        {attempt.question_feedback?.length > 0 && <details><summary>Question feedback</summary>
+          <ol>{attempt.question_feedback.map((question, index) => <li key={index}>
+            <p>{question.prompt}</p><strong>{question.correct ? 'Correct' : 'Needs review'}</strong>
+          </li>)}</ol>
+        </details>}
       </li>)}</ul>
     </section>}
   </main>

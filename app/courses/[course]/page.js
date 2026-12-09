@@ -19,7 +19,9 @@ export default async function CoursePage({ params, searchParams }) {
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
 
-  const { data: { user } } = await client.auth.getUser()
+  const [{ data: { user } }, outline] = await Promise.all([
+    client.auth.getUser(), client.rpc('public_course_outline', { course }),
+  ])
   let enrolment, lessons, progress, quizAvailable, loadError, profile, existingOrder
   if (user) {
     const [access, identity] = await Promise.all([
@@ -71,6 +73,12 @@ export default async function CoursePage({ params, searchParams }) {
     {record.description && <p className="course-copy">{record.description}</p>}
     {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
     {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
+    {!enrolment && outline.data?.length > 0 && <section className="panel editor-panel">
+      <h2>Course outline</h2>
+      <ol>{outline.data.map((lesson, index) => <li key={index}>
+        {lesson.module_title && <span className="hint">{lesson.module_title} · </span>}{lesson.title}
+      </li>)}</ol>
+    </section>}
     {quizAvailable && <p><Link href={`/courses/${course}/quiz`}>Course assessment</Link></p>}
     {loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
       : !user ? <p className="notice"><Link href="/account">Sign in</Link> to open your lessons.</p>
@@ -104,7 +112,7 @@ export default async function CoursePage({ params, searchParams }) {
       <h2>Completion certificate</h2>
       {record.certificate_lessons > 0 && <p>Complete at least {record.certificate_lessons}% of the published lessons.</p>}
       {record.certificate_quiz === 'required' && <p>Pass the course assessment.</p>}
-      {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if one is published.</p>}
+      {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if this course has published one.</p>}
       {record.certificate_attendance > 0 && <p>Attend at least {record.certificate_attendance}% of the published Meet sessions.</p>}
       {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
       <form action={claimCertificate.bind(null, course)}><button className="button">Claim certificate</button></form>

@@ -44,6 +44,7 @@ export default async function OrderPage({ params, searchParams }) {
       {!finance && data.status === 'approved' && !courseAccess && <p>Course access is paused. Contact Worxana to restore it.</p>}
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
+      {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
       {!finance && data.status === 'pending' && <p className="notice">{showVpa
         ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong> using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
@@ -63,11 +64,11 @@ export default async function OrderPage({ params, searchParams }) {
     </section>
     {finance && <section className="panel editor-panel">
       <h2>Bank reconciliation</h2>
-      {data.status === 'pending' && <BankForm order={order} kind="payment" amount={data.amount_paise} />}
+      {data.status === 'pending' && <BankForm order={order} kind="payment" amount={data.amount_paise} placedAt={data.placed_at} />}
       {data.status === 'paid' && <form className="subsection" action={changeOrder.bind(null, order, 'approve')}>
         <button className="button">Approve course access</button>
       </form>}
-      {['paid', 'approved'].includes(data.status) && <BankForm order={order} kind="refund" amount={data.amount_paise - data.refunded_paise} />}
+      {['paid', 'approved'].includes(data.status) && <BankForm order={order} kind="refund" amount={data.amount_paise - data.refunded_paise} placedAt={data.placed_at} />}
       {ledger.error && <p className="notice">Ledger entries could not be loaded.</p>}
       {ledger.data?.length > 0 && <ul>{ledger.data.map(event =>
         <li key={event.id}><strong>{event.kind === 'payment' ? 'Payment' : 'Refund'}</strong><p>{formatInr(event.amount_paise)} · {event.reference} · Bank date {event.occurred_on}</p>
@@ -79,14 +80,14 @@ export default async function OrderPage({ params, searchParams }) {
   </main>
 }
 
-function BankForm({ order, kind, amount }) {
+function BankForm({ order, kind, amount, placedAt }) {
   return <form className="subsection" action={changeOrder.bind(null, order, kind)}>
     <label>{kind === 'payment' ? 'Verified amount received' : 'Amount already refunded'} in INR
       <input name="amount" type="number" min="0.01" step="0.01" max={amount / 100}
         defaultValue={kind === 'payment' ? amount / 100 : undefined} required />
     </label>
     <label>Bank transaction reference<input name="reference" required minLength={6} maxLength={80} /></label>
-    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min="2000-01-01"
+    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min={indiaLocalInput(placedAt).slice(0, 10)}
       max={indiaLocalInput(new Date()).slice(0, 10)} /></label>
     <label>Verification or refund reason<textarea name="reason" rows={2} required maxLength={500} /></label>
     <button className="button">{kind === 'payment' ? 'Record verified payment' : 'Record refund'}</button>

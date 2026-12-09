@@ -51,7 +51,7 @@ export function CourseForm({ course }) {
       <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
         required defaultValue={course?.certificate_lessons ?? 100} /></label>
       <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
-        <option value="if_configured">Required if a quiz is published</option>
+        <option value="if_configured">Required once a quiz has been published</option>
         <option value="required">Always required</option><option value="none">Optional</option>
       </select></label>
       <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}

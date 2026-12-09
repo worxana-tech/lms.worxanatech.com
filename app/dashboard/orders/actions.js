@@ -30,7 +30,9 @@ export async function changeOrder(order, action, form) {
       order_reference: order, kind: action, bank_reference: bankReference, amount, reason, bank_date,
     })
   }
-  redirect(`${path}?status=${result.error ? 'error' : 'saved'}`)
+  const status = result.error?.message === 'Bank transaction date must be on or after the order date'
+    ? 'bank-date' : result.error ? 'error' : 'saved'
+  redirect(`${path}?status=${status}`)
 }
 
 export async function closeOrder(order, outcome, form) {

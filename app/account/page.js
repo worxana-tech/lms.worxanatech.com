@@ -13,7 +13,7 @@ const messages = {
   invalid: 'Check the email address and password and try again.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
   inactive: 'This account is deactivated. Contact Worxana if you need help.',
-  'rate-limited': 'Too many sign-in attempts. Try again in up to 15 minutes.',
+  'rate-limited': 'Sign-in is busy. Wait briefly, then complete a new security check and try again.',
   'captcha-required': 'Complete the security check and try again.',
   'login-error': 'Sign-in failed. Check your email and password, and confirm your email if you just registered.',
   'request-error': 'We couldn’t complete the request. Check the details or try again in a few minutes.',
@@ -51,7 +51,7 @@ export default async function AccountPage({ searchParams }) {
             minLength={mode === 'login' ? undefined : 8} maxLength={72} />
         </label>}
         {['signup', 'reset'].includes(mode) && <p className="hint">Use at least 8 characters.</p>}
-        {siteKey && mode !== 'reset' && <AccountTurnstile siteKey={siteKey} />}
+        {siteKey && mode !== 'reset' && <AccountTurnstile siteKey={siteKey} key={`${mode}:${typeof query.check === 'string' ? query.check : ''}`} />}
         <button className="button" type="submit">{form.button}</button>
       </form>
       <div className="account-links">
