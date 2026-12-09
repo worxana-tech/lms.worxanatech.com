@@ -17,6 +17,13 @@ const checkoutErrors = {
   'This order needs a fresh quote before a coupon can be applied': 'coupon-requote',
 }
 
+const reconciliationErrors = {
+  'Bank transaction date must be on or after the order date': 'bank-date',
+  'Payment must match the current or an earlier order total': 'bank-amount',
+  'Reconcile the verified amount before approving access': 'reconciliation',
+  'The learner needs active course access for this lesson': 'course-inactive',
+}
+
 async function checkout(course, lesson, form, previousOrder) {
   if (!isRecordId(course) || (lesson && !isRecordId(lesson))) notFound()
   const { client } = await requireLearnerSession(true)
@@ -68,9 +75,8 @@ export async function changeOrder(order, action, form) {
       order_reference: order, kind: action, bank_reference: bankReference, amount, reason, bank_date,
     })
   }
-  const status = result.error?.message === 'Bank transaction date must be on or after the order date'
-    ? 'bank-date' : result.error?.message === 'The learner needs active course access for this lesson'
-      ? 'course-inactive' : result.error ? 'error' : 'saved'
+  const status = Object.hasOwn(reconciliationErrors, result.error?.message)
+    ? reconciliationErrors[result.error.message] : result.error ? 'error' : 'saved'
   redirect(`${path}?status=${status}`)
 }
 

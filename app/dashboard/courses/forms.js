@@ -14,7 +14,7 @@ export const messages = {
   'lesson-lifecycle-error': 'Lessons with a publication, handout or learning history can be archived.',
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   'special-sold': 'Archive this special lesson if it has already been ordered.',
-  'special-used': 'Learners have already used this published lesson. Create a new special lesson instead.',
+  'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
   error: 'The change could not be saved. Please try again.',
 }
 

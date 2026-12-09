@@ -555,6 +555,65 @@ test('a learner can apply a coupon to their own current unpaid quote only once',
   await as(learner, () => assert.rejects(apply(), /open, unpaid orders/))
 })
 
+test('a bank credit for a repriced order reinstates the original quote and closes the unpaid replacement', async () => {
+  const offer = id(477)
+  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Late bank transfer','published',100000)", [offer])
+  let oldOrder, replacement
+  await as(learner, async () => { oldOrder = await checkout(offer) })
+  await db.query("update public.course_orders set payment_due_at=now()-interval '1 hour' where id=$1", [oldOrder])
+  await as(owner, () => setCommerce(offer, 120000, false, 365))
+  await as(learner, async () => { replacement = await checkout(offer) })
+  assert.notEqual(oldOrder, replacement)
+
+  await as(admin, () => assert.rejects(bankEvent(oldOrder, 'payment', 100000, 'LATE-477'), { code: '42501' }))
+  await as(owner, async () => {
+    await assert.rejects(bankEvent(oldOrder, 'payment', 99999, 'UNQUOTED-477'), /earlier order total/)
+    await bankEvent(oldOrder, 'payment', 100000, 'LATE-477')
+    await bankEvent(oldOrder, 'payment', 100000, 'LATE-477')
+    assert.deepEqual((await db.query('select status,received_paise,close_reason from public.course_orders where id=$1', [oldOrder])).rows,
+      [{ status: 'paid', received_paise: 100000, close_reason: null }])
+    assert.equal((await db.query('select close_reason from public.course_orders where id=$1', [replacement])).rows[0].close_reason,
+      'Earlier order payment verified')
+    await approveOrder(oldOrder)
+    // If a second transfer arrived for the replacement, it can be recorded and refunded
+    // without disturbing the purchase that already granted course access.
+    await bankEvent(replacement, 'payment', 120000, 'LATE-SECOND-477')
+    await assert.rejects(approveOrder(replacement), /verified payment is required/)
+    await bankEvent(replacement, 'refund', 120000, 'REFUND-SECOND-477')
+    assert.equal((await db.query('select count(*)::int as count from public.bank_payment_events where order_id=$1', [oldOrder])).rows[0].count, 1)
+    assert.equal((await db.query("select count(*)::int as count from public.staff_audit_log where subject_id=any($1) and changes->>'state' in ('Earlier order reinstated after verified payment','Unpaid quote closed after earlier payment')", [[oldOrder, replacement]])).rows[0].count, 2)
+  })
+  assert.equal((await db.query('select source_order_id from public.course_enrolments where course_id=$1', [offer])).rows[0].source_order_id, oldOrder)
+})
+
+test('a previous coupon total can be recorded and approval waits for the excess refund', async () => {
+  const offer = id(478)
+  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Coupon after bank transfer','published',120000)", [offer])
+  await as(owner, () => db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','VERIFY-478','discount_kind','percent',
+    'discount_value',1000,'scope','all','valid_from',now()-interval '1 day','valid_to',now()+interval '1 day',
+    'total_limit',2,'learner_limit',1),'Test coupon')`))
+  let order
+  await as(stranger, async () => {
+    order = await checkout(offer)
+    await db.query("select public.apply_order_coupon($1,'VERIFY-478')", [order])
+  })
+  await as(owner, async () => {
+    await assert.rejects(bankEvent(order, 'payment', 119999, 'WRONG-478'), /earlier order total/)
+    await bankEvent(order, 'payment', 120000, 'RECEIVED-478')
+    await bankEvent(order, 'payment', 120000, 'RECEIVED-478')
+    await assert.rejects(approveOrder(order), /Reconcile the verified amount/)
+    await assert.rejects(bankEvent(order, 'refund', 120001, 'EXCESS-WRONG-478'), /Invalid refund amount/)
+    await bankEvent(order, 'refund', 12000, 'EXCESS-478')
+    await approveOrder(order)
+    assert.deepEqual((await db.query('select status,amount_paise,received_paise,refunded_paise from public.course_orders where id=$1', [order])).rows,
+      [{ status: 'approved', amount_paise: 108000, received_paise: 120000, refunded_paise: 12000 }])
+    assert.deepEqual((await db.query("select kind,amount_paise from public.bank_payment_events where order_id=$1 order by kind", [order])).rows,
+      [{ kind: 'payment', amount_paise: 120000 }, { kind: 'refund', amount_paise: 12000 }])
+    await bankEvent(order, 'refund', 108000, 'FULL-478')
+    assert.equal((await db.query('select status from public.course_orders where id=$1', [order])).rows[0].status, 'refunded')
+  })
+})
+
 test('course access defaults apply when a learner first enrols', async () => {
   let offer
   await as(admin, async () => {
@@ -684,7 +743,12 @@ test('Drive cleanup respects shared-file access and records only one Super Admin
   })
   await as(owner, () => grant(first))
   await as(learner, () => record(first, firstLesson, true))
-  await as(admin, () => assert.rejects(db.query('update public.lessons set is_special=true where id=$1', [firstLesson]), /Create a new special lesson instead/))
+  await as(admin, async () => {
+    await assert.rejects(db.query('update public.lessons set is_special=true where id=$1', [firstLesson]), /Create a new special lesson instead/)
+    await db.query('update public.lessons set published=false where id=$1', [firstLesson])
+    await assert.rejects(db.query('update public.lessons set is_special=true where id=$1', [firstLesson]), /Create a new special lesson instead/)
+    await db.query('update public.lessons set published=true where id=$1', [firstLesson])
+  })
 
   const list = () => db.query('select learner_id,lesson_id,recording_key,ended_at::text,end_reason from public.drive_sharing_to_remove() where course_id in ($1,$2)', [first, second])
   await as(owner, async () => {
