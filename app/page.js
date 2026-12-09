@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ export default async function Catalogue() {
       <p className="subject">ServiceNow training</p>
       <h1>Course catalogue</h1>
       {courses?.length ? <ul>{courses.map(course =>
-        <li key={course.id}><h2>{course.title}</h2>{course.summary && <p>{course.summary}</p>}</li>
+        <li key={course.id}><h2><Link href={`/courses/${course.id}`}>{course.title}</Link></h2>{course.summary && <p>{course.summary}</p>}</li>
       )}</ul> : <p className="notice">{message || 'Courses will appear here as they are published.'}</p>}
     </main>
   </>

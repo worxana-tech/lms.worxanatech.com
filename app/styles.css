@@ -52,3 +52,17 @@ form .hint { margin: 0; }
 .button { border: 0; border-radius: .55rem; background: var(--accent); color: #fff; padding: .78rem 1.12rem; font: inherit; font-weight: 650; cursor: pointer; }
 .button:hover { background: #10483d; }
 .account-links { margin-top: 1.2rem; }
+.editor-grid { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.editor-panel { margin-top: 1.25rem; }
+.editor-panel h2 { margin-bottom: .9rem; }
+textarea, select { width: 100%; border: 1px solid #6d857b; border-radius: .5rem; padding: .75rem; font: inherit; color: inherit; }
+textarea { resize: vertical; }
+.inline-check { display: flex; align-items: center; gap: .5rem; }
+.inline-check input { width: auto; }
+details { border-top: 1px solid var(--border); padding: 1rem 0; }
+summary { cursor: pointer; font-weight: 650; }
+details[open] summary { margin-bottom: 1rem; }
+.subsection { margin-top: 1rem; }
+.course-copy { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; max-width: 68ch; }
+.lesson-action { margin-top: 1rem; justify-content: start; }
+.button-link { display: inline-block; text-decoration: none; }

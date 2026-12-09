@@ -22,4 +22,4 @@ export async function proxy(request) {
   return response
 }
 
-export const config = { matcher: ['/dashboard', '/account'] }
+export const config = { matcher: ['/dashboard/:path*', '/account', '/courses/:path*'] }

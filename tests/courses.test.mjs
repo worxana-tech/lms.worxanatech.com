@@ -1,0 +1,129 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const id = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
+const [learner, stranger, admin, owner, unconfirmed, course, otherCourse, lesson, draft] =
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].map(id)
+const path = `${course}/${lesson}/handout.pdf`
+
+before(async () => {
+  await db.exec(`
+    create schema auth;
+    create schema storage;
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+    create function auth.uid() returns uuid language sql stable
+      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth, storage to authenticated, anon;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit int, allowed_mime_types text[]);
+    create table storage.objects (bucket_id text references storage.buckets(id), name text);
+    alter table storage.objects enable row level security;
+    grant select, insert, update on storage.objects to authenticated, anon;
+  `)
+  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql']) {
+    const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
+    await db.exec(await readFile(migration, 'utf8'))
+  }
+  for (const [user, email] of [[learner, 'learner'], [stranger, 'stranger'], [admin, 'admin'], [owner, 'owner']]) {
+    await db.query('insert into auth.users values ($1, $2, now())', [user, `${email}@example.com`])
+  }
+  await db.query("insert into auth.users values ($1, 'pending@example.com', null)", [unconfirmed])
+  await db.query("update public.profiles set role = 'admin' where id = $1", [admin])
+  await db.query("update public.profiles set role = 'super_admin' where id = $1", [owner])
+  await db.query("insert into public.courses (id, title, status) values ($1,'Pilot course','published'),($2,'Other course','draft')", [course, otherCourse])
+  await db.query("insert into public.lessons (id, course_id, title, has_handout, published) values ($1,$3,'Visible lesson',true,true),($2,$3,'Private draft',true,false)", [lesson, draft, course])
+  await db.query("insert into storage.objects values ('course-handouts',$1),('course-handouts',$2)", [path, `${course}/${draft}/handout.pdf`])
+})
+
+after(() => db.close())
+
+async function as(user, check) {
+  await db.exec(user ? 'set role authenticated' : 'set role anon')
+  try {
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
+    await check()
+  } finally {
+    await db.exec('reset role')
+  }
+}
+
+const grant = (courseId = course, email = 'learner@example.com', reason = 'Pilot access') =>
+  db.query('select public.grant_course_access($1,$2,$3)', [courseId, email, reason])
+const record = (courseId = course, lessonId = lesson, complete = false) =>
+  db.query('select public.record_lesson_progress($1,$2,$3)', [courseId, lessonId, complete])
+
+test('staff can edit courses and lessons, while learners cannot change either', async () => {
+  await as(admin, async () => {
+    assert.equal((await db.query('select id from public.courses')).rows.length, 2)
+    assert.equal((await db.query("update public.courses set title='Updated' where id=$1 returning id", [course])).rows.length, 1)
+    assert.equal((await db.query("update public.lessons set title='Updated' where id=$1 returning id", [lesson])).rows.length, 1)
+    await assert.rejects(db.query('update public.lessons set course_id=$1 where id=$2', [otherCourse, lesson]), { code: '42501' })
+  })
+  await as(learner, async () => {
+    await assert.rejects(db.query("insert into public.courses (title) values ('Unauthorised')"), { code: '42501' })
+    await assert.rejects(db.query("insert into public.lessons (course_id,title) values ($1,'Unauthorised')", [course]), { code: '42501' })
+  })
+})
+
+test('manual approval requires Super Admin, a verified learner, a published course and a reason', async () => {
+  for (const user of [null, learner, admin]) await as(user, () => assert.rejects(grant(), { code: '42501' }))
+  await as(owner, async () => {
+    await assert.rejects(grant(course, 'pending@example.com'), { code: 'P0002' })
+    await assert.rejects(grant(otherCourse), { code: '22023' })
+    await assert.rejects(grant(course, 'learner@example.com', '  '), { code: '22023' })
+    await grant(course, ' Learner@EXAMPLE.com ')
+    await grant(course, 'learner@example.com', 'Duplicate approval')
+  })
+  assert.deepEqual((await db.query('select learner_id,granted_by,grant_reason from public.course_enrolments')).rows, [
+    { learner_id: learner, granted_by: owner, grant_reason: 'Pilot access' },
+  ])
+})
+
+test('enrolment unlocks published lessons and their PDF only for the correct learner', async () => {
+  await as(null, async () => {
+    await assert.rejects(db.query('select id from public.lessons'), { code: '42501' })
+    assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+  })
+  await as(stranger, async () => {
+    assert.deepEqual((await db.query('select id from public.lessons')).rows, [])
+    assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+  })
+  await as(learner, async () => {
+    assert.deepEqual((await db.query('select id from public.lessons')).rows, [{ id: lesson }])
+    assert.deepEqual((await db.query('select name from storage.objects')).rows, [{ name: path }])
+    const update = await db.query("update storage.objects set name='replacement' returning name")
+    assert.deepEqual(update.rows, [])
+    await assert.rejects(db.query("insert into storage.objects values ('course-handouts','unauthorised.pdf')"), { code: '42501' })
+  })
+})
+
+test('progress is private, checks enrolment and course identity, and completion survives reopening', async () => {
+  await as(stranger, () => assert.rejects(record(), { code: '42501' }))
+  await as(learner, async () => {
+    await assert.rejects(record(course, draft), { code: '42501' })
+    await assert.rejects(record(otherCourse, lesson), { code: '42501' })
+    await record()
+    assert.equal((await db.query('select completed_at from public.lesson_progress')).rows[0].completed_at, null)
+    await record(course, lesson, true)
+    const completed = (await db.query('select completed_at from public.lesson_progress')).rows[0].completed_at
+    assert.ok(completed)
+    await record()
+    assert.deepEqual((await db.query('select completed_at from public.lesson_progress')).rows, [{ completed_at: completed }])
+  })
+  await as(stranger, async () => assert.deepEqual((await db.query('select lesson_id from public.lesson_progress')).rows, []))
+})
+
+test('archiving blocks lesson and handout access while retaining history', async () => {
+  await db.query("update public.courses set status='archived' where id=$1", [course])
+  await as(learner, async () => {
+    assert.deepEqual((await db.query('select id from public.lessons')).rows, [])
+    assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+    await assert.rejects(record(), { code: '42501' })
+    assert.equal((await db.query('select lesson_id from public.lesson_progress')).rows.length, 1)
+  })
+})

@@ -142,3 +142,23 @@ test('an incomplete recovery callback returns to the local recovery page', async
   assert.equal(location.searchParams.get('status'), 'link-error')
   assert.notEqual(location.hostname, 'example.com')
 })
+
+test('a public course page shows its summary and asks the visitor to sign in', async () => {
+  const id = '00000000-0000-4000-8000-000000000006'
+  response = { status: 200, body: [{ id, title: 'Pilot course', summary: 'Course introduction' }] }
+  const page = await html(`${configured}/courses/${id}`)
+  assert.match(page, /Pilot course/)
+  assert.match(page, /Course introduction/)
+  assert.match(page, /to open your lessons/)
+  const query = new URL(request.url, 'http://127.0.0.1')
+  assert.equal(query.searchParams.get('status'), 'eq.published')
+})
+
+test('a guest cannot open a lesson or request a PDF download', async () => {
+  const path = '/courses/00000000-0000-4000-8000-000000000006/lessons/00000000-0000-4000-8000-000000000008'
+  for (const location of [path, `${path}/handout`, '/dashboard/courses']) {
+    const page = await fetch(`${configured}${location}`, { redirect: 'manual' })
+    assert.equal(page.status, 307)
+    assert.equal(new URL(page.headers.get('location'), configured).pathname, '/account')
+  }
+})

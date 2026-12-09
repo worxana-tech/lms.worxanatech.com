@@ -1,0 +1,61 @@
+import { grantAccess, saveCourse, saveLesson, uploadHandout } from './actions'
+
+export const messages = {
+  saved: 'Changes saved.',
+  granted: 'The learner has access to this course.',
+  invalid: 'Check the fields and try again.',
+  'invalid-link': 'Use a Google Drive or Google Meet link in the matching field.',
+  'invalid-pdf': 'Choose a PDF up to 4 MB.',
+  'grant-error': 'Access could not be granted. The course must be published and your account must have approval permission.',
+  'learner-missing': 'No verified learner account matched that email.',
+  error: 'The change could not be saved. Please try again.',
+}
+
+export function StudioNotice({ status }) {
+  if (typeof status !== 'string' || !Object.hasOwn(messages, status)) return null
+  return <p className="notice" role="status">{messages[status]}</p>
+}
+
+export function CourseForm({ course }) {
+  return <form action={saveCourse.bind(null, course?.id ?? null)}>
+    <label>Course title<input name="title" required maxLength={150} defaultValue={course?.title} /></label>
+    <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
+    <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
+      <option value="draft">Draft</option>
+      <option value="published">Published</option>
+      <option value="unpublished">Unpublished</option>
+      <option value="archived">Archived</option>
+    </select></label>
+    <button className="button">{course ? 'Save course' : 'Create course'}</button>
+  </form>
+}
+
+export function LessonForm({ course, lesson, position }) {
+  return <form action={saveLesson.bind(null, course, lesson?.id ?? null)}>
+    <label>Lesson title<input name="title" required maxLength={150} defaultValue={lesson?.title} /></label>
+    <label>Module<input name="module" maxLength={150} defaultValue={lesson?.module_title} /></label>
+    <label>Order<input name="position" type="number" min={1} max={9999} required defaultValue={lesson?.position ?? position} /></label>
+    <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>
+    <label>Google Drive video<input name="drive" type="url" defaultValue={lesson?.drive_url ?? ''} /></label>
+    <label>Google Meet session<input name="meet" type="url" defaultValue={lesson?.meet_url ?? ''} /></label>
+    <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>
+    <button className="button">{lesson ? 'Save lesson' : 'Add lesson'}</button>
+  </form>
+}
+
+export function HandoutForm({ course, lesson }) {
+  return <form action={uploadHandout.bind(null, course, lesson.id)} className="subsection">
+    <label>{lesson.has_handout ? 'Replace PDF handout' : 'PDF handout'}
+      <input name="handout" type="file" accept="application/pdf" required />
+    </label>
+    <button className="button">Upload PDF</button>
+  </form>
+}
+
+export function GrantForm({ course }) {
+  return <form action={grantAccess.bind(null, course)}>
+    <label>Learner email<input name="email" type="email" required maxLength={254} /></label>
+    <label>Reason<textarea name="reason" required maxLength={500} rows={2} /></label>
+    <button className="button">Grant access</button>
+  </form>
+}

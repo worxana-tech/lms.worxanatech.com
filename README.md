@@ -42,7 +42,13 @@ SUPABASE_TEST_PUBLISHABLE_KEY=<development publishable key>
 SUPABASE_TEST_ADMIN_KEY=<development secret key>
 ```
 
-For the Phase 1 database, learner profiles are created by the Auth trigger and read through row-level security. Client role changes and course writes will be introduced through staff workflows in the following phases. The profile foreign key preserves learner records by requiring explicit profile handling before an Auth user can be hard-deleted.
+The Auth trigger creates learner profiles. Row-level security protects profile reads, and the database controls who can change records. The profile foreign key preserves learner records by requiring explicit profile handling before an Auth user can be hard-deleted.
+
+## Course publishing
+
+Apply `supabase/migrations/202612090002_courses.sql` after the foundation migration. A staff account can open **My account → Manage courses**, create a course, order and publish lessons, add Drive and Meet links, and upload one private PDF per lesson. The upload limit is 4 MB. Drive controls sharing for the linked recordings.
+
+A Super Admin can grant a verified learner account access to a published course by email and record the reason. The learner sees the course in their dashboard, can open its published lessons, and can resume their last opened lesson. The LMS preserves completion history when a course is archived. Payment confirmation and reconciliation come in the following phase.
 
 ## Inputs for the hosted pilot
 

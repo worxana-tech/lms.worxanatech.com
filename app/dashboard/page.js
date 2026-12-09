@@ -10,7 +10,11 @@ export default async function Dashboard() {
   if (!client) redirect('/account?status=unavailable')
   const { data: { user } } = await client.auth.getUser()
   if (!user) redirect('/account')
-  const { data: profile, error } = await client.from('profiles').select('role').eq('id', user.id).single()
+  const [{ data: profile, error }, enrolments] = await Promise.all([
+    client.from('profiles').select('role').eq('id', user.id).single(),
+    client.from('course_enrolments').select('courses(id,title)').eq('learner_id', user.id)
+      .order('course_id'),
+  ])
   const title = titles[profile?.role]
 
   return <main id="main" className="shell">
@@ -20,8 +24,18 @@ export default async function Dashboard() {
         : <p className="hint">Signed in as {user.email}</p>}
       <div className="account-links">
         <Link href="/">Browse courses</Link>
+        {['admin', 'super_admin'].includes(profile?.role) && <Link href="/dashboard/courses">Manage courses</Link>}
         <form action={signOut}><button type="submit" className="button">Sign out</button></form>
       </div>
     </section>
+    {profile?.role === 'learner' && <section className="editor-panel">
+      <h2>Your courses</h2>
+      {enrolments.error ? <p className="notice">Your courses could not be loaded.</p>
+        : enrolments.data.some(record => record.courses)
+          ? <ul>{enrolments.data.filter(record => record.courses).map(({ courses }) =>
+            <li key={courses.id}><Link href={`/courses/${courses.id}`}>{courses.title}</Link></li>
+          )}</ul>
+          : <p className="notice">Courses will appear here when Worxana grants you access.</p>}
+    </section>}
   </main>
 }
