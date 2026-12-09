@@ -180,7 +180,7 @@ export async function uploadHandout(course, lesson, form) {
   if (!entry) staffPage(course, 'error')
   const version = randomUUID()
   const { error } = await client.storage.from('course-handouts')
-    .upload(handoutPath(course, lesson, version), file, { contentType: 'application/pdf' })
+    .upload(handoutPath(course, lesson, version), file, { contentType: 'application/pdf', cacheControl: '0, private, no-store' })
   if (error) staffPage(course, 'error')
   const change = client.from('lessons').update({ has_handout: true, handout_version: version }).eq('course_id', course).eq('id', lesson)
   const saved = await (entry.handout_version ? change.eq('handout_version', entry.handout_version) : change.is('handout_version', null))

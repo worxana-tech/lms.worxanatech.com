@@ -27,7 +27,7 @@ before(async () => {
       as $$ select jsonb_build_object('session_id',current_setting('request.jwt.claim.session_id',true)) $$;
     grant usage on schema auth, storage to authenticated, anon;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit int, allowed_mime_types text[]);
-    create table storage.objects (bucket_id text references storage.buckets(id), name text);
+    create table storage.objects (bucket_id text references storage.buckets(id), name text, metadata jsonb not null default '{}');
     create function storage.allow_only_operation(operation text) returns boolean language sql stable
       as $$ select coalesce(current_setting('request.storage_operation',true)=operation,false) $$;
     create function storage.allow_any_operation(operations text[]) returns boolean language sql stable
@@ -556,7 +556,7 @@ test('a special lesson stays private until separately approved and access is cap
     await assert.rejects(db.query('update public.lessons set special_price_paise=1 where id=$1', [special]), { code: '42501' })
     await assert.rejects(db.query("select public.set_special_lesson_commerce($1,$2,12300,30,'Sale terms')", [offer, special]), { code: '42501' })
   })
-  await db.query("insert into storage.objects values ('course-handouts',$1)", [asset])
+  await db.query("insert into storage.objects values ('course-handouts',$1,'{\"cacheControl\":\"max-age=0, private, no-store\"}')", [asset])
   await as(owner, async () => {
     await setCommerce(offer, null, false, 2)
     await db.query("select public.set_special_lesson_commerce($1,$2,12300,30,'Sale terms')", [offer, special])
