@@ -5,10 +5,51 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 
 const publishableKey = 'sb_publishable_local_fixture'
+const fixtureCourse = '00000000-0000-4000-8000-000000000006'
+const fixtureOrder = '00000000-0000-4000-8000-000000000042'
+const fixturePerson = '00000000-0000-4000-8000-000000000043'
+const fixtureRoles = ['admin', 'super_admin']
+const fixtureSessions = new Map()
+for (const [index, role] of fixtureRoles.entries()) {
+  const id = `00000000-0000-4000-8000-00000000005${index}`
+  const user = { id, email: `${role}@example.invalid`, aud: 'authenticated', user_metadata: {} }
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const expires_at = Math.floor(Date.now() / 1000) + 3600
+  const access_token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: id, exp: expires_at })}.Zml4dHVyZQ`
+  const cookie = `sb-127-auth-token=base64-${encode({ user, access_token, expires_at, refresh_token: 'fixture' })}`
+  fixtureSessions.set(access_token, { role, user, cookie })
+}
+
+function authenticatedFixture(path, { role, user }) {
+  const finance = role === 'super_admin'
+  switch (path) {
+    case '/auth/v1/user': return user
+    case '/rest/v1/profiles': return { role, deactivated_at: null }
+    case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
+    case '/rest/v1/courses': return [{ id: fixtureCourse, title: 'Fixture course' }]
+    case '/rest/v1/rpc/finance_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
+      learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
+      refunded_paise: 0, placed_at: '2026-12-09T03:00:00Z' }] : []
+    case '/rest/v1/rpc/finance_summary': return finance ? { gross: 500000, refunds: 0, successful: 1,
+      pending: 0, failed: 0, cancelled: 0, courses: [], days: [] } : null
+    case '/rest/v1/rpc/finance_ledger': return finance ? [{ id: fixtureOrder, order_id: fixtureOrder, course_id: fixtureCourse,
+      course_title: 'Fixture course', learner_id: fixturePerson, learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid',
+      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z' }] : []
+    default: return undefined
+  }
+}
+
 let response
 let request
 const api = createServer((incoming, outgoing) => {
   request = { url: incoming.url, key: incoming.headers.apikey }
+  const session = fixtureSessions.get(incoming.headers.authorization?.replace(/^Bearer /, ''))
+  if (session) {
+    const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1').pathname, session)
+    outgoing.writeHead(data === undefined ? 404 : 200, { 'Content-Type': 'application/json' })
+    outgoing.end(JSON.stringify(data ?? null))
+    return
+  }
   if (response.hang) return
   outgoing.writeHead(response.status, { 'Content-Type': 'application/json' })
   outgoing.end(JSON.stringify(response.body))
@@ -170,6 +211,24 @@ test('a guest cannot open a lesson or request a PDF download', async () => {
     assert.equal(page.status, 307)
     assert.equal(new URL(page.headers.get('location'), configured).pathname, '/account')
   }
+})
+
+test('staff can see the learner directory and only Super Admin can view finance or export', async () => {
+  const [admin, owner] = [...fixtureSessions.values()]
+  const get = (path, session) => fetch(`${configured}${path}`, { headers: { Cookie: session.cookie }, redirect: 'manual' })
+  const directory = await get('/dashboard/learners', admin)
+  assert.equal(directory.status, 200)
+  assert.match(await directory.text(), /Pilot Learner/)
+  assert.equal((await get('/dashboard/orders', admin)).status, 404)
+  assert.equal((await get('/dashboard/orders/export', admin)).status, 404)
+  const finance = await get('/dashboard/orders?candidate=learner', owner)
+  assert.equal(finance.status, 200)
+  assert.match(await finance.text(), /learner@example\.invalid/)
+  const exportResponse = await get('/dashboard/orders/export?candidate=learner', owner)
+  assert.equal(exportResponse.status, 200)
+  const csv = await exportResponse.text()
+  assert.match(csv, /course_title,learner_id,learner_name,learner_email/)
+  assert.match(csv, /"Fixture course","[^"]+","Pilot Learner","learner@example\.invalid"/)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {
