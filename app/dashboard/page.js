@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { sessionClient } from '../../lib/supabase'
+import { requireLearnerSession } from '../../lib/course-access'
+import { dateTimeInIndia } from '../../lib/dates'
 import { signOut } from '../account/actions'
+import { openLesson } from '../courses/[course]/actions'
 
 const titles = { learner: 'My learning', admin: 'Course administration', super_admin: 'Platform administration' }
 
@@ -10,33 +11,30 @@ function Metric({ label, value }) {
 }
 
 export default async function Dashboard() {
-  const client = await sessionClient()
-  if (!client) redirect('/account?status=unavailable')
-  const { data: { user } } = await client.auth.getUser()
-  if (!user) redirect('/account')
-  const [{ data: profile, error }, enrolments, certificates] = await Promise.all([
-    client.from('profiles').select('role').eq('id', user.id).single(),
-    client.from('course_enrolments').select('courses(id,title)').eq('learner_id', user.id)
-      .order('course_id'),
-    client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at'),
-  ])
-  const role = profile?.role
+  const { client, user, role } = await requireLearnerSession()
   const title = titles[role]
-  const ownCourses = enrolments.data?.flatMap(record => record.courses ? [record.courses] : []) ?? []
   const staff = role === 'admin' || role === 'super_admin'
-  const [published, drafts, waiting] = staff ? await Promise.all([
+  const [published, drafts, waiting, staffSummary] = staff ? await Promise.all([
     client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'published'),
     client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
     role === 'super_admin' ? client.from('course_orders').select('id', { count: 'exact', head: true }).eq('status', 'paid') : null,
+    client.rpc('staff_learning_summary'),
   ]) : []
+  const [enrolments, certificates, sessions, notifications] = role === 'learner' ? await Promise.all([
+    client.rpc('learner_course_overview').order('title').order('course_id'),
+    client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at'),
+    client.from('lessons').select('id,course_id,title,meet_url,session_starts_at,courses(title)')
+      .eq('published', true).gte('session_starts_at', new Date().toISOString()).order('session_starts_at').limit(10),
+    client.from('learner_notifications').select('id,kind,entity_id,message,created_at').order('created_at', { ascending: false }).order('id').limit(15),
+  ]) : []
+  const ownCourses = enrolments?.data ?? []
   const name = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
 
   return <main id="main" className="shell workspace-page">
     <section className="workspace-banner" aria-labelledby="dashboard-title">
       <p className="eyebrow">Worxana workspace</p>
       <h1 id="dashboard-title">{title || 'Your account'}</h1>
-      {error || !title ? <p className="notice">We couldn’t load your profile. Please try again later.</p>
-        : <p className="workspace-identity">{name || user.email}</p>}
+      <p className="workspace-identity">{name || user.email}</p>
       <div className="account-links">
         <Link href="/">Browse courses</Link>
         <Link href="/dashboard/profile">Edit profile</Link>
@@ -45,13 +43,16 @@ export default async function Dashboard() {
           <Link href="/dashboard/orders">Payments and approvals</Link>
           <Link href="/dashboard/access">Account access and audit log</Link>
         </>}
-        {staff && <Link href="/dashboard/courses">Manage courses</Link>}
+        {staff && <><Link href="/dashboard/courses">Manage courses</Link><Link href="/dashboard/learners">Manage learners</Link></>}
         <form action={signOut}><button type="submit" className="button">Sign out</button></form>
       </div>
     </section>
     {staff && <dl className="workspace-metrics">
       <Metric label="Published courses" value={published.count ?? 'Unavailable'} />
       <Metric label="Draft courses" value={drafts.count ?? 'Unavailable'} />
+      <Metric label="Active learners" value={staffSummary.data?.active_learners ?? 'Unavailable'} />
+      <Metric label="Certificates issued" value={staffSummary.data?.certificates ?? 'Unavailable'} />
+      <Metric label="Upcoming sessions" value={staffSummary.data?.upcoming_sessions ?? 'Unavailable'} />
       {waiting && <Metric label="Paid orders awaiting access" value={waiting.count ?? 'Unavailable'} />}
     </dl>}
     {role === 'learner' && <>
@@ -63,12 +64,38 @@ export default async function Dashboard() {
       <h2>Your courses</h2>
       {enrolments.error ? <p className="notice">Your courses could not be loaded.</p>
         : ownCourses.length > 0
-          ? <ul>{ownCourses.map(course =>
-            <li key={course.id}><h3>{course.title}</h3><Link href={`/courses/${course.id}`}>Open course →</Link></li>
-          )}</ul>
+          ? <ul className="record-list">{ownCourses.map(course => {
+            const percent = course.total_lessons ? Math.round(course.completed_lessons * 100 / course.total_lessons) : 0
+            return <li key={course.course_id}><h3>{course.title}</h3>
+              <label>Lesson progress · {percent}%<progress value={percent} max={100}>{percent}%</progress></label>
+              <p className="hint">Access granted {dateTimeInIndia(course.granted_at)} IST</p>
+              <div className="account-links">
+                <Link href={`/courses/${course.course_id}`}>Course details</Link>
+                {course.continue_lesson && <form action={openLesson.bind(null, course.course_id, course.continue_lesson, false)}>
+                  <button className="button">Continue learning</button>
+                </form>}
+                {course.quiz_pending && <Link href={`/courses/${course.course_id}/quiz`}>Pending assessment</Link>}
+              </div>
+            </li>
+          })}</ul>
           : <p className="notice">Courses will appear here when Worxana grants you access.</p>}
-    </section></>}
-    {certificates.data?.length > 0 && <section className="editor-panel">
+    </section>
+    <div className="workspace-columns">
+      <section className="panel"><h2>Upcoming sessions</h2>
+        {sessions.error ? <p className="notice">Sessions could not be loaded.</p> : sessions.data.length ? <ul>{sessions.data.map(session =>
+          <li key={session.id}><Link href={`/courses/${session.course_id}/lessons/${session.id}`}>{session.title}</Link>
+            <p>{session.courses?.title} · <time dateTime={session.session_starts_at}>{dateTimeInIndia(session.session_starts_at)} IST</time></p></li>)}</ul>
+          : <p>No upcoming sessions.</p>}
+      </section>
+      <section className="panel"><h2>Notifications</h2>
+        {notifications.error ? <p className="notice">Notifications could not be loaded.</p> : notifications.data.length ? <ul>{notifications.data.map(item => {
+          const path = item.kind === 'payment' ? `/dashboard/orders/${item.entity_id}` : `/courses/${item.entity_id}${item.kind === 'assessment' ? '/quiz' : ''}`
+          return <li key={item.id}>{item.entity_id ? <Link href={path}>{item.message}</Link> : item.message}
+            <p className="hint">{dateTimeInIndia(item.created_at)} IST</p></li>
+        })}</ul> : <p>No recent notifications.</p>}
+      </section>
+    </div></>}
+    {certificates?.data?.length > 0 && <section className="editor-panel">
       <h2>My certificates</h2>
       <ul>{certificates.data.map(certificate => <li key={certificate.id}>
         <Link href={`/dashboard/certificates/${certificate.id}`}>{certificate.course_title}</Link>

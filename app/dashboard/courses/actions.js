@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { handoutPath, isRecordId, requireCourseStaff } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
+import { isIsoDate } from '../../../lib/dates'
 
 function staffPage(course, status) {
   redirect(`/dashboard/courses${course ? `/${course}` : ''}?status=${status}`)
@@ -19,12 +20,37 @@ export async function saveCourse(course, form) {
   const price = read(form, 'price')
   const price_paise = parseInr(price)
   const free_enrolment = form.get('free') === 'on'
+  const description = read(form, 'description')
+  const category = read(form, 'category')
+  const level = read(form, 'level')
+  const duration = read(form, 'duration')
+  const duration_minutes = duration ? Number(duration) : null
+  const prerequisites = read(form, 'prerequisites')
+  const outcomes = read(form, 'outcomes')
+  const instructor = read(form, 'instructor')
+  const thumbnail_url = read(form, 'thumbnail') || null
+  const certificate_lessons = Number(form.get('certificateLessons') ?? 100)
+  const certificate_quiz = String(form.get('certificateQuiz') ?? 'if_configured')
+  const certificate_attendance = Number(form.get('certificateAttendance') ?? 0)
+  const validPercent = n => Number.isInteger(n) && n >= 0 && n <= 100
   if (!title || title.length > 150 || summary.length > 2000 ||
+      description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
+      (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
+      prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
+      !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
+      !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
       (free_enrolment && price) ||
       (price && (price_paise === null || price_paise < 100 || price_paise > 100000000)) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid')
 
-  const values = { title, summary, status, price_paise, free_enrolment }
+  if (thumbnail_url) {
+    try {
+      const url = new URL(thumbnail_url)
+      if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
+    } catch { staffPage(course, 'invalid') }
+  }
+  const values = { title, summary, status, price_paise, free_enrolment, description, category, level,
+    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
@@ -63,7 +89,12 @@ export async function saveLesson(course, lesson, form) {
   } catch {
     staffPage(course, 'invalid-link')
   }
-  const record = { title, module_title, body, position, published: form.get('published') === 'on', ...links }
+  const session = read(form, 'session')
+  if (session && (!links.meet_url || !isIsoDate(session.slice(0, 10)) || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(session))) {
+    staffPage(course, 'invalid')
+  }
+  const record = { title, module_title, body, position, published: form.get('published') === 'on', ...links,
+    session_starts_at: session ? `${session}:00+05:30` : null }
   const query = lesson
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })

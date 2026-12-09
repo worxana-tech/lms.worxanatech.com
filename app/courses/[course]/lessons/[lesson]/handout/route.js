@@ -4,10 +4,9 @@ import { handoutPath, isRecordId, requireLearnerSession } from '../../../../../.
 export async function GET(_request, { params }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) return new Response(null, { status: 404 })
-  const { client, user } = await requireLearnerSession()
-  const { data: enrolment } = await client.from('course_enrolments').select('course_id')
-    .eq('course_id', course).eq('learner_id', user.id).maybeSingle()
-  if (!enrolment) return new Response(null, { status: 404 })
+  const { client } = await requireLearnerSession()
+  const { data: access } = await client.rpc('has_course_access', { course })
+  if (!access) return new Response(null, { status: 404 })
 
   const { data, error } = await client.storage.from('course-handouts')
     .createSignedUrl(handoutPath(course, lesson), 60, { download: true })

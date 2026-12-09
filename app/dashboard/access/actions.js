@@ -15,3 +15,17 @@ export async function updateAccountRole(form) {
   if (error?.code === 'P0002') redirect('/dashboard/access?status=missing')
   redirect(`/dashboard/access?status=${error ? 'error' : 'saved'}`)
 }
+
+export async function updateAccountStatus(form) {
+  const { client, role } = await requireCourseStaff(true)
+  if (role !== 'super_admin') notFound()
+  const email = String(form.get('email') ?? '').trim()
+  const state = form.get('state')
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!email || email.length > 254 || !['active', 'inactive'].includes(state) || !reason || reason.length > 500) {
+    redirect('/dashboard/access?status=invalid')
+  }
+  const { error } = await client.rpc('set_account_active_by_email', { account_email: email, active: state === 'active', reason })
+  if (error?.code === 'P0002') redirect('/dashboard/access?status=account-missing')
+  redirect(`/dashboard/access?status=${error ? 'status-error' : 'status-saved'}`)
+}

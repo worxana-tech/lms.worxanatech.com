@@ -60,6 +60,8 @@ Apply `202612090004_assessments.sql` for assessments and certificates. In the co
 
 Apply `202612090005_staff_audit.sql` for **Account access and audit log**, free self-enrolment and the updated dashboards. Worxana still needs to bootstrap the first verified Super Admin. Afterwards, Super Admins can manage other verified accounts by email. Changes to account roles, courses, lessons, quizzes and questions are audited. A confirmed manual payment also opens a printable acknowledgement from the order page.
 
+Apply migrations `006` through `008` for the pilot operations pages. Course Admins share an operational scope across courses they manage. They can view learner learning histories and grant access to courses without a price. Super Admins can also grant paid course access, see all finance records, deactivate accounts, and reconcile bank payments. Revoking an enrolment preserves its learning history. Course certificate rules cover published lesson completion, quiz requirements and attendance. The learner dashboard includes in-app notifications, progress and scheduled Meet sessions.
+
 The application requires HTTPS for hosted Supabase connections and sets HttpOnly session cookies with Secure flags in hosted environments. Vercel Production sends HSTS. Supabase encrypts its managed data at rest. Application servers read authorised records to grade quizzes, reconcile payments and deliver lessons. These server-side workflows use TLS and access controls, so they do not provide client-only end-to-end encryption.
 
 ## Inputs for the hosted pilot

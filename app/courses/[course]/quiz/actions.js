@@ -23,5 +23,5 @@ export async function claimCertificate(course) {
   if (!isRecordId(course)) notFound()
   const { client } = await requireLearnerSession(true)
   const { data, error } = await client.rpc('issue_course_certificate', { course })
-  redirect(error || !data ? `/courses/${course}/quiz?status=ineligible` : `/dashboard/certificates/${data}`)
+  redirect(error || !data ? `/courses/${course}?certificate=ineligible` : `/dashboard/certificates/${data}`)
 }

@@ -9,7 +9,7 @@ export default async function EditCourse({ params, searchParams }) {
   const { client, role } = await requireCourseStaff()
   const { status } = await searchParams
   const [record, lessons] = await Promise.all([
-    client.from('courses').select('id,title,summary,status,price_paise,free_enrolment').eq('id', course).maybeSingle(),
+    client.from('courses').select('*').eq('id', course).maybeSingle(),
     client.from('lessons').select('*').eq('course_id', course).order('position').order('id'),
   ])
   if (record.error || lessons.error) throw new Error('Course editor could not load')
@@ -19,10 +19,11 @@ export default async function EditCourse({ params, searchParams }) {
     <p><Link href="/dashboard/courses">All courses</Link></p>
     <h1>{record.data.title}</h1>
     <p><Link href={`/dashboard/courses/${course}/quiz`}>Manage assessment</Link></p>
+    <p><Link href={`/dashboard/learners?course=${course}`}>Learner roster and attendance</Link></p>
     <StudioNotice status={status} />
     <div className="editor-grid">
       <section className="panel editor-panel"><h2>Course details</h2><CourseForm course={record.data} /></section>
-      {role === 'super_admin' && <section className="panel editor-panel">
+      {(role === 'super_admin' || record.data.price_paise == null) && <section className="panel editor-panel">
         <h2>Grant course access</h2><GrantForm course={course} />
       </section>}
       <section className="panel editor-panel">
@@ -31,7 +32,10 @@ export default async function EditCourse({ params, searchParams }) {
           <summary>{lesson.position}. {lesson.title} ({lesson.published ? 'Published' : 'Draft'})</summary>
           <LessonForm course={course} lesson={lesson} />
           <HandoutForm course={course} lesson={lesson} />
-          {lesson.meet_url && <AttendanceForm course={course} lesson={lesson.id} />}
+          {lesson.meet_url && <>
+            <AttendanceForm course={course} lesson={lesson.id} />
+            <p><Link href={`/dashboard/courses/${course}/attendance/${lesson.id}`}>View attendance register</Link></p>
+          </>}
         </details>)}
         <details open={lessons.data.length === 0}>
           <summary>Add a lesson</summary>

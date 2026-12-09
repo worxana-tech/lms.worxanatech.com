@@ -11,6 +11,7 @@ const forms = {
 const messages = {
   invalid: 'Check the email address and password and try again.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
+  inactive: 'This account is deactivated. Contact Worxana if you need help.',
   'login-error': 'Sign-in failed. Check your email and password, and confirm your email if you just registered.',
   'request-error': 'We couldn’t complete the request. Check the details or try again in a few minutes.',
   sent: 'If registration can proceed, check your inbox for a confirmation link.',

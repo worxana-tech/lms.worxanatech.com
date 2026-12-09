@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { sessionClient } from '../../lib/supabase'
 import { trustedOrigin } from '../../lib/transport'
+import { requireLearnerSession } from '../../lib/course-access'
 
 function notice(mode, status) {
   redirect(`/account?mode=${mode}&status=${status}`)
@@ -26,6 +27,7 @@ export async function submitAccount(mode, form) {
 
   if (mode === 'login') {
     const { error } = await client.auth.signInWithPassword({ email, password })
+    if (error?.code === 'user_banned') notice(mode, 'inactive')
     if (error) notice(mode, 'login-error')
     redirect('/dashboard')
   }
@@ -48,9 +50,8 @@ export async function submitAccount(mode, form) {
     notice(mode, 'recovery-sent')
   }
 
-  const { data: { user } } = await client.auth.getUser()
-  if (!user) notice('forgot', 'link-error')
-  const { error } = await client.auth.updateUser({ password })
+  const session = await requireLearnerSession(true)
+  const { error } = await session.client.auth.updateUser({ password })
   if (error) notice(mode, 'request-error')
   redirect('/dashboard')
 }
@@ -62,15 +63,30 @@ export async function signOut() {
 }
 
 export async function updateProfile(form) {
-  const client = await sessionClient({ writable: true })
-  if (!client) redirect('/account?status=unavailable')
-  const { data: { user } } = await client.auth.getUser()
-  if (!user) redirect('/account')
-
+  const { client } = await requireLearnerSession(true)
   const name = form.get('fullName')
   const fullName = typeof name === 'string' ? name.trim() : ''
-  if (!fullName || fullName.length > 120) redirect('/dashboard/profile?status=invalid')
+  const phone = String(form.get('phone') ?? '').trim()
+  const summary = String(form.get('summary') ?? '').trim()
+  if (!fullName || fullName.length > 120 || (phone && !/^[+\d ()-]{5,30}$/.test(phone)) || summary.length > 1000) {
+    redirect('/dashboard/profile?status=invalid')
+  }
 
-  const { error } = await client.auth.updateUser({ data: { full_name: fullName } })
+  const { error } = await client.auth.updateUser({ data: { full_name: fullName, profile_phone: phone, professional_summary: summary } })
   redirect(`/dashboard/profile?status=${error ? 'error' : 'saved'}`)
+}
+
+export async function updateProfilePhoto(form) {
+  const { client, user } = await requireLearnerSession(true)
+  const photo = form.get('photo')
+  if (!(photo instanceof File) || photo.size < 12 || photo.size > 2097152) redirect('/dashboard/profile?status=photo-invalid')
+  const header = Buffer.from(await photo.slice(0, 12).arrayBuffer())
+  const valid = {
+    'image/jpeg': () => header.subarray(0, 3).equals(Buffer.from([255, 216, 255])),
+    'image/png': () => header.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    'image/webp': () => header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP',
+  }
+  if (!Object.hasOwn(valid, photo.type) || !valid[photo.type]()) redirect('/dashboard/profile?status=photo-invalid')
+  const { error } = await client.storage.from('profile-photos').upload(user.id, photo, { contentType: photo.type, upsert: true })
+  redirect(`/dashboard/profile?status=${error ? 'error' : 'photo-saved'}`)
 }

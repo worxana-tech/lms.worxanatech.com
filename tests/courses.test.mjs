@@ -2,6 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { csvCell, financeFilters } from '../lib/finance.js'
 
 const db = new PGlite()
 const id = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
@@ -16,16 +17,19 @@ before(async () => {
     create role anon;
     create role authenticated;
     create role service_role bypassrls;
-    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb, banned_until timestamptz);
+    create table auth.sessions (id uuid primary key, user_id uuid references auth.users(id));
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable
+      as $$ select jsonb_build_object('session_id',current_setting('request.jwt.claim.session_id',true)) $$;
     grant usage on schema auth, storage to authenticated, anon;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit int, allowed_mime_types text[]);
     create table storage.objects (bucket_id text references storage.buckets(id), name text);
     alter table storage.objects enable row level security;
     grant select, insert, update on storage.objects to authenticated, anon;
   `)
-  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql', '202612090005_staff_audit.sql']) {
+  for (const file of ['202612090001_foundation.sql', '202612090002_courses.sql', '202612090003_payments.sql', '202612090004_assessments.sql', '202612090005_staff_audit.sql', '202612090006_pilot_access.sql', '202612090007_pilot_finance.sql', '202612090008_pilot_learning.sql']) {
     const migration = new URL(`../supabase/migrations/${file}`, import.meta.url)
     await db.exec(await readFile(migration, 'utf8'))
   }
@@ -70,17 +74,28 @@ test('staff can edit courses and lessons, while learners cannot change either', 
   })
 })
 
-test('manual approval requires Super Admin, a verified learner, a published course and a reason', async () => {
-  for (const user of [null, learner, admin]) await as(user, () => assert.rejects(grant(), { code: '42501' }))
+test('finance filter input and CSV spreadsheet cells preserve data safely', () => {
+  const { args, invalid } = financeFilters({ from: '2026-12-01', to: '2026-12-09', amount: '5000.50', course, candidate: ' Learner ' })
+  assert.equal(invalid, false)
+  assert.equal(args.amount, 500050)
+  assert.equal(args.candidate, 'Learner')
+  assert.equal(financeFilters({ from: '2026-02-30' }).invalid, true)
+  assert.equal(financeFilters({ from: '2026-12-09', to: '2026-12-01' }).invalid, true)
+  assert.equal(csvCell('=1+1'), '"\'=1+1"')
+  assert.equal(csvCell('Last, "First"'), '"Last, ""First"""')
+})
+
+test('manual approval requires staff, a verified learner, a published course and a reason', async () => {
+  for (const user of [null, learner]) await as(user, () => assert.rejects(grant(), { code: '42501' }))
   await as(owner, async () => {
     await assert.rejects(grant(course, 'pending@example.com'), { code: 'P0002' })
     await assert.rejects(grant(otherCourse), { code: '22023' })
     await assert.rejects(grant(course, 'learner@example.com', '  '), { code: '22023' })
-    await grant(course, ' Learner@EXAMPLE.com ')
-    await grant(course, 'learner@example.com', 'Duplicate approval')
   })
+  await as(admin, () => grant(course, ' Learner@EXAMPLE.com '))
+  await as(owner, () => grant(course, 'learner@example.com', 'Duplicate approval'))
   assert.deepEqual((await db.query('select learner_id,granted_by,grant_reason from public.course_enrolments')).rows, [
-    { learner_id: learner, granted_by: owner, grant_reason: 'Pilot access' },
+    { learner_id: learner, granted_by: admin, grant_reason: 'Pilot access' },
   ])
 })
 
@@ -132,7 +147,7 @@ test('orders keep their original price and payment, approval and refunds are aud
   await db.query("update public.courses set price_paise=50000,status='published' where id=$1", [otherCourse])
   const begin = () => db.query('select public.start_course_order($1) as id', [otherCourse])
   const bank = (order, kind, amount, reference) =>
-    db.query('select public.record_bank_event($1,$2,$3,$4)', [order, kind, amount, reference])
+    db.query('select public.record_bank_event($1,$2,$3,$4,$5)', [order, kind, amount, reference, 'Bank statement checked'])
   const approve = order => db.query('select public.approve_paid_course($1)', [order])
   let firstOrder, secondOrder
   await as(learner, async () => {
@@ -149,6 +164,8 @@ test('orders keep their original price and payment, approval and refunds are aud
   await as(admin, async () => {
     assert.deepEqual((await db.query('select id from public.course_orders')).rows, [])
     await assert.rejects(approve(firstOrder), { code: '42501' })
+    await assert.rejects(grant(otherCourse), { code: '42501' })
+    await assert.rejects(db.query('update public.courses set price_paise=null where id=$1', [otherCourse]), { code: '42501' })
   })
   await as(owner, async () => {
     await assert.rejects(approve(firstOrder), { code: '22023' })
@@ -267,4 +284,127 @@ test('a verified learner can join a published free course once while priced or d
     assert.deepEqual((await db.query('select course_id from public.course_enrolments')).rows, [{ course_id: freeCourse }])
   })
   await as(unconfirmed, () => assert.rejects(join(freeCourse), { code: '42501' }))
+})
+
+test('staff can see learner identity and learning history, but only Super Admin can read finance', async () => {
+  for (const staff of [admin, owner]) await as(staff, async () => {
+    const people = await db.query('select id,email from public.list_learners($1, 0, $2)', ['LEARNER@', course])
+    assert.deepEqual(people.rows, [{ id: learner, email: 'learner@example.com' }])
+    for (const table of ['course_enrolments', 'lesson_progress', 'quiz_attempts', 'course_certificates', 'course_attendance']) {
+      assert.ok((await db.query(`select learner_id from public.${table} where learner_id=$1`, [learner])).rows.length > 0)
+    }
+  })
+  const searchOrders = (candidate, courseId) => db.query(
+    'select learner_email from public.finance_orders($1,$2,null,null,null,null,null) order by learner_email', [candidate, courseId])
+  await as(admin, async () => assert.deepEqual((await searchOrders(null, otherCourse)).rows, []))
+  await as(stranger, async () => {
+    assert.deepEqual((await db.query('select * from public.staff_people(array[$1]::uuid[])', [learner])).rows, [])
+    assert.deepEqual((await searchOrders(null, otherCourse)).rows, [])
+  })
+  await as(owner, async () => {
+    assert.deepEqual((await searchOrders(null, otherCourse)).rows, [{ learner_email: 'learner@example.com' }, { learner_email: 'stranger@example.com' }])
+    assert.deepEqual((await searchOrders('learner@', otherCourse)).rows, [{ learner_email: 'learner@example.com' }])
+    const { rows: [{ report }] } = await db.query('select public.finance_summary(null,$1,null,null,null,null,null) report', [otherCourse])
+    assert.equal(report.gross, 50000)
+    assert.equal(report.refunds, 50000)
+    assert.equal(report.pending, 1)
+    const { rows: entries } = await db.query('select learner_email,course_title,reason from public.finance_ledger(null,$1,null,null,null,null,$2)', [otherCourse, 'ABC123'])
+    assert.equal(entries.length, 3)
+    assert.ok(entries.every(row => row.learner_email === 'learner@example.com' && row.course_title === 'Other course' && row.reason))
+    assert.equal((await db.query("select id from public.staff_audit_log where resource='bank_payment_events'")).rows.length, 3)
+  })
+})
+
+test('revocation preserves history and blocks lesson, quiz, and a second self-enrolment', async () => {
+  const revoke = account => db.query('select public.revoke_course_access($1,$2,$3)', [course, account, 'Pilot access ended'])
+  await as(stranger, () => assert.rejects(revoke(learner), { code: '42501' }))
+  await as(admin, () => revoke(learner))
+  await as(learner, async () => {
+    assert.deepEqual((await db.query('select id from public.lessons')).rows, [])
+    assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+    assert.equal((await db.query('select public.can_take_quiz($1) as allowed', [course])).rows[0].allowed, false)
+    assert.equal((await db.query('select lesson_id from public.lesson_progress')).rows.length, 1)
+    await assert.rejects(record(), { code: '42501' })
+  })
+  await db.query('update public.courses set free_enrolment=true where id=$1', [course])
+  await as(learner, () => assert.rejects(db.query('select public.join_free_course($1)', [course]), { code: '42501' }))
+  await as(admin, () => grant())
+  await as(learner, async () => assert.equal((await db.query('select id from public.lessons')).rows.length, 1))
+})
+
+test('account deactivation revokes sessions and denies private operations with the old JWT', async () => {
+  await db.query('insert into auth.sessions values ($1,$2)', [id(42), learner])
+  const active = (account, value) => db.query('select public.set_account_active($1,$2,$3)', [account, value, 'Pilot access'] )
+  await as(admin, () => assert.rejects(active(learner, false), { code: '42501' }))
+  await as(owner, async () => {
+    await assert.rejects(active(owner, false), { code: '22023' })
+    await active(learner, false)
+  })
+  assert.equal((await db.query('select id from auth.sessions where user_id=$1', [learner])).rows.length, 0)
+  assert.equal((await db.query('select banned_until > now() banned from auth.users where id=$1', [learner])).rows[0].banned, true)
+  await as(learner, async () => {
+    assert.deepEqual((await db.query('select id from public.course_orders')).rows, [])
+    assert.deepEqual((await db.query('select id from public.learner_notifications')).rows, [])
+    assert.deepEqual((await db.query('select * from public.learner_course_overview()')).rows, [])
+    await assert.rejects(record(), { code: '42501' })
+    await assert.rejects(db.query('select public.issue_course_certificate($1)', [course]), { code: '42501' })
+  })
+  await as(owner, () => active(learner, true))
+  assert.equal((await db.query('select banned_until from auth.users where id=$1', [learner])).rows[0].banned_until, null)
+  await as(learner, async () => {
+    await db.query("select set_config('request.jwt.claim.session_id',$1,false)", [id(42)])
+    assert.deepEqual((await db.query('select id from public.course_orders')).rows, [])
+  })
+  await db.query('insert into auth.sessions values ($1,$2)', [id(43), learner])
+  await db.query("select set_config('request.jwt.claim.session_id',$1,false)", [id(43)])
+  await as(learner, async () => {
+    assert.ok((await db.query('select id from public.course_orders')).rows.length)
+    assert.ok((await db.query('select id from public.learner_notifications')).rows.length)
+  })
+})
+
+test('a course with no quiz can issue certificates and attendance gates follow course settings', async () => {
+  const noQuiz = id(50), session = id(51)
+  await db.query("insert into public.courses (id,title,status,certificate_attendance) values ($1,'Live training','published',100)", [noQuiz])
+  await db.query("insert into public.lessons (id,course_id,title,published,meet_url,session_starts_at) values ($1,$2,'Live session',true,'https://meet.google.com/example',now())", [session, noQuiz])
+  await as(admin, () => grant(noQuiz))
+  await as(learner, () => record(noQuiz, session, true))
+  const issue = () => db.query('select public.issue_course_certificate($1,$2) as id', [noQuiz, learner])
+  await as(admin, async () => {
+    await assert.rejects(issue(), { code: '22023' })
+    await db.query('select public.mark_meet_attendance($1,$2,$3)', [noQuiz, session, 'learner@example.com'])
+    const first = (await issue()).rows[0].id
+    assert.ok(first)
+    assert.equal((await issue()).rows[0].id, first)
+  })
+  await as(stranger, () => assert.rejects(issue(), { code: '42501' }))
+  await as(learner, async () => {
+    const { rows } = await db.query('select * from public.learner_course_overview() where course_id=$1', [noQuiz])
+    assert.equal(Number(rows[0].total_lessons), 1)
+    assert.equal(Number(rows[0].completed_lessons), 1)
+    assert.equal(rows[0].continue_lesson, session)
+    assert.equal(rows[0].quiz_pending, false)
+  })
+})
+
+test('unpaid orders can be cancelled or failed without giving course access, and a learner can retry', async () => {
+  const close = (order, outcome) => db.query('select public.close_pending_order($1,$2,$3)', [order, outcome, 'No payment received'])
+  const getOrder = () => db.query('select public.start_course_order($1) as id', [otherCourse])
+  let pending, retry
+  await as(stranger, async () => {
+    pending = (await getOrder()).rows[0].id
+    await assert.rejects(close(pending, 'failed'), { code: '42501' })
+    await close(pending, 'cancelled')
+    await close(pending, 'cancelled')
+    retry = (await getOrder()).rows[0].id
+    assert.notEqual(pending, retry)
+  })
+  await as(owner, async () => {
+    await close(retry, 'failed')
+    await assert.rejects(db.query('select public.approve_paid_course($1)', [retry]), { code: '22023' })
+  })
+  await as(stranger, async () => {
+    assert.equal((await db.query('select public.has_course_access($1) as access', [otherCourse])).rows[0].access, false)
+    assert.equal((await db.query("select id from public.learner_notifications where kind='payment'")).rows.length, 2)
+  })
 })

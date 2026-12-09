@@ -1,0 +1,33 @@
+import Link from 'next/link'
+import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
+import { pageNumber } from '../../../lib/paging'
+import { Paging } from '../paging'
+
+export default async function LearnersPage({ searchParams }) {
+  const { client } = await requireCourseStaff()
+  const query = await searchParams
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 254) : ''
+  const course = isRecordId(query.course) ? query.course : null
+  const page = pageNumber(query.page)
+  const [people, record] = await Promise.all([
+    client.rpc('list_learners', { search, page_offset: (page - 1) * 25, course }),
+    course ? client.from('courses').select('title').eq('id', course).maybeSingle() : null,
+  ])
+  return <main id="main" className="shell workspace-page">
+    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <h1>{record?.data?.title ? `Learners in ${record.data.title}` : 'Manage learners'}</h1>
+    <form className="panel staff-filter" action="/dashboard/learners">
+      {course && <input type="hidden" name="course" value={course} />}
+      <label>Search by name or email<input type="search" name="search" defaultValue={search} maxLength={254} /></label>
+      <button className="button">Search</button>
+      {course && <Link href="/dashboard/learners">All learners</Link>}
+    </form>
+    {people.error ? <p className="notice">Learners could not be loaded.</p> : people.data.length ?
+      <ul className="record-list">{people.data.slice(0, 25).map(person => <li key={person.id}>
+        <h2><Link href={`/dashboard/learners/${person.id}`}>{person.full_name || person.email || 'Learner account'}</Link></h2>
+        {person.full_name && <p>{person.email}</p>}
+        {person.deactivated_at && <p className="hint">Deactivated</p>}
+      </li>)}</ul> : <p className="notice">No matching learners.</p>}
+    <Paging path="/dashboard/learners" filters={{ search, course }} page={page} hasMore={(people.data?.length ?? 0) > 25} />
+  </main>
+}

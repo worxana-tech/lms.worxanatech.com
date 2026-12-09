@@ -2,15 +2,16 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { openLesson } from '../../actions'
+import { dateTimeInIndia } from '../../../../../lib/dates'
 
 export default async function LessonPage({ params, searchParams }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
   const { client, user } = await requireLearnerSession()
   const [entry, enrolment, progress, attendance] = await Promise.all([
-    client.from('lessons').select('title,module_title,body,drive_url,meet_url,has_handout')
+    client.from('lessons').select('title,module_title,body,drive_url,meet_url,has_handout,session_starts_at')
       .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
-    client.from('course_enrolments').select('course_id').eq('course_id', course).eq('learner_id', user.id).maybeSingle(),
+    client.rpc('has_course_access', { course }),
     client.from('lesson_progress').select('completed_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
     client.from('course_attendance').select('marked_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
   ])
@@ -24,6 +25,7 @@ export default async function LessonPage({ params, searchParams }) {
     <h1>{record.title}</h1>
     <article className="panel">
       {record.body && <p className="course-copy">{record.body}</p>}
+      {record.session_starts_at && <p>Session <time dateTime={record.session_starts_at}>{dateTimeInIndia(record.session_starts_at)} IST</time></p>}
       <div className="account-links">
         {record.drive_url && <a href={record.drive_url}>Watch the recording</a>}
         {record.meet_url && <a href={record.meet_url}>Join on Google Meet</a>}

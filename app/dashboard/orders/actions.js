@@ -22,10 +22,21 @@ export async function changeOrder(order, action, form) {
   } else {
     const amount = parseInr(String(form.get('amount') ?? '').trim())
     const bankReference = String(form.get('reference') ?? '').trim()
-    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference)) redirect(`${path}?status=invalid`)
+    const reason = String(form.get('reason') ?? '').trim()
+    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference) || !reason || reason.length > 500) redirect(`${path}?status=invalid`)
     result = await client.rpc('record_bank_event', {
-      order_reference: order, kind: action, bank_reference: bankReference, amount,
+      order_reference: order, kind: action, bank_reference: bankReference, amount, reason,
     })
   }
   redirect(`${path}?status=${result.error ? 'error' : 'saved'}`)
+}
+
+export async function closeOrder(order, outcome, form) {
+  if (!isRecordId(order) || !['cancelled', 'failed'].includes(outcome)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const path = `/dashboard/orders/${order}`
+  const reason = String(form.get('reason') ?? '').trim()
+  if (!reason || reason.length > 500) redirect(`${path}?status=invalid`)
+  const { error } = await client.rpc('close_pending_order', { order_reference: order, outcome, reason })
+  redirect(`${path}?status=${error ? 'error' : 'saved'}`)
 }

@@ -1,4 +1,5 @@
 import { grantAccess, recordAttendance, saveCourse, saveLesson, uploadHandout } from './actions'
+import { indiaLocalInput } from '../../../lib/dates'
 
 export const messages = {
   saved: 'Changes saved.',
@@ -22,6 +23,19 @@ export function CourseForm({ course }) {
   return <form action={saveCourse.bind(null, course?.id ?? null)}>
     <label>Course title<input name="title" required maxLength={150} defaultValue={course?.title} /></label>
     <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
+    <label>Full description<textarea name="description" rows={5} maxLength={12000} defaultValue={course?.description} /></label>
+    <div className="workspace-columns">
+      <label>Category<input name="category" maxLength={100} defaultValue={course?.category} /></label>
+      <label>Level<select name="level" defaultValue={course?.level ?? ''}>
+        <option value="">Unspecified</option><option value="beginner">Beginner</option>
+        <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
+      </select></label>
+      <label>Duration in minutes<input name="duration" type="number" min={1} max={10000} defaultValue={course?.duration_minutes ?? ''} /></label>
+      <label>Instructor<input name="instructor" maxLength={150} defaultValue={course?.instructor} /></label>
+    </div>
+    <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
+    <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
+    <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
     <label>Price in INR<input name="price" type="number" min="1" max="1000000" step="0.01"
       defaultValue={course?.price_paise == null ? '' : course.price_paise / 100} /></label>
     <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course?.free_enrolment} /> Allow free enrolment</label>
@@ -32,6 +46,17 @@ export function CourseForm({ course }) {
       <option value="unpublished">Unpublished</option>
       <option value="archived">Archived</option>
     </select></label>
+    <fieldset>
+      <legend>Certificate requirements</legend>
+      <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
+        required defaultValue={course?.certificate_lessons ?? 100} /></label>
+      <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
+        <option value="if_configured">Required if a quiz exists</option>
+        <option value="required">Always required</option><option value="none">Optional</option>
+      </select></label>
+      <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}
+        required defaultValue={course?.certificate_attendance ?? 0} /></label>
+    </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
   </form>
 }
@@ -44,6 +69,7 @@ export function LessonForm({ course, lesson, position }) {
     <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>
     <label>Google Drive video<input name="drive" type="url" defaultValue={lesson?.drive_url ?? ''} /></label>
     <label>Google Meet session<input name="meet" type="url" defaultValue={lesson?.meet_url ?? ''} /></label>
+    <label>Session date and time (IST)<input name="session" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_starts_at)} /></label>
     <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>
     <button className="button">{lesson ? 'Save lesson' : 'Add lesson'}</button>
   </form>

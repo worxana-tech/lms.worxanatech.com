@@ -257,6 +257,17 @@ nav a, .account-links a { min-height: 44px; display: inline-flex; align-items: c
 .audit-list { list-style: none; padding: 0; }
 .audit-list li { margin-bottom: .55rem; }
 .audit-list code { overflow-wrap: anywhere; }
+.record-list { list-style: none; padding: 0; }
+.record-list > li { padding: 1rem; margin-block: .75rem; overflow-wrap: anywhere; background: white; border: 1px solid var(--border); border-radius: .85rem; }
+.record-list h2 { font-size: 1.15rem; margin: 0; }
+.record-list p { margin-block: .35rem; }
+.staff-filter { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: 1rem; align-items: end; }
+.staff-filter a { display: inline-flex; align-items: center; min-height: 44px; }
+.profile-photo { display: block; object-fit: cover; border-radius: 50%; }
+.course-thumbnail { display: block; max-width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .85rem; }
+.course-facts { display: flex; gap: 1.25rem; flex-wrap: wrap; padding-inline-start: 1.1rem; }
+.course-level { text-transform: capitalize; }
+progress { width: min(100%, 24rem); accent-color: #146a55; }
 @media (max-width: 620px) {
   .auth-layout { grid-template-columns: 1fr; }
   .auth-art { min-height: 0; }
