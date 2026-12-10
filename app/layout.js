@@ -1,5 +1,6 @@
 import './styles.css'
 import './aqua.css'
+import './learning.css'
 import Link from 'next/link'
 import { demoModeEnabled } from '../lib/demo-courses'
 
@@ -19,6 +20,7 @@ export default function Layout({ children }) {
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
           <div className="site-sections">
+            <Link href="/#practice">Practice desk</Link>
             <Link href="/#catalogue">Courses</Link>
             <Link href={demoModeEnabled() ? '/#paths' : '/learning-paths'}>Learning paths</Link>
           </div>

@@ -79,22 +79,24 @@ export default async function CoursePage({ params, searchParams }) {
   const tax = checkoutTax(price ?? 0, taxRate)
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
-  return <main id="main" className="shell">
-    <p><Link href="/">Course catalogue</Link></p>
-    <h1>{record.title}</h1>
-    {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"
-      referrerPolicy="no-referrer" loading="lazy" alt="" />}
-    {record.summary && <p className="course-copy">{record.summary}</p>}
-    <ul className="course-facts">
-      {record.category && <li>{record.category}</li>}
-      {record.level && <li className="course-level">{record.level}</li>}
-      {record.duration_minutes && <li>{record.duration_minutes} minutes</li>}
-      {record.instructor && <li>Instructor {record.instructor}</li>}
-    </ul>
+  return <main id="main" className="shell course-detail">
+    <Link className="back-link" href="/#catalogue">← Course catalogue</Link>
+    <section className="course-intro" aria-labelledby="course-title">
+      <h1 id="course-title">{record.title}</h1>
+      {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"
+        referrerPolicy="no-referrer" loading="lazy" alt="" />}
+      {record.summary && <p className="course-copy">{record.summary}</p>}
+      <ul className="course-facts">
+        {record.category && <li>{record.category}</li>}
+        {record.level && <li className="course-level">{record.level}</li>}
+        {record.duration_minutes > 0 && <li>{record.duration_minutes} minutes</li>}
+        {record.instructor && <li>Instructor {record.instructor}</li>}
+      </ul>
+    </section>
     {record.description && <p className="course-copy">{record.description}</p>}
     {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
     {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
-    {!enrolment && record.price_paise && <>
+    {!enrolment && record.price_paise > 0 && <>
       <p>{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
         {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
       </p>

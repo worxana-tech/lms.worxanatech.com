@@ -82,7 +82,10 @@ export default async function Dashboard() {
               </div>
             </li>
           })}</ul>
-          : <p className="notice">Courses will appear here when Worxana grants you access.</p>}
+          : <div className="catalogue-empty">
+            <p>Courses will appear here when Worxana grants you access. In the meantime, you can try a free practice case.</p>
+            <Link href="/#practice">Visit the practice desk →</Link>
+          </div>}
     </section>
     <div className="workspace-columns">
       <section className="panel"><h2>Upcoming and live sessions</h2>

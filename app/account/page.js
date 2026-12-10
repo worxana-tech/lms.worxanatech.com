@@ -43,11 +43,6 @@ export default async function AccountPage({ searchParams }) {
   const { siteKey } = accountCaptcha()
   const showGoogle = ['login', 'signup'].includes(mode) && googleSignInEnabled()
   return <main id="main" className="shell auth-layout">
-    <aside className="auth-art" aria-label="Worxana Learning Centre">
-      <p className="eyebrow">Worxana Learning Centre</p>
-      <p className="auth-headline">Keep learning.<br />Move forward.</p>
-      <Link href="/#catalogue">Explore training →</Link>
-    </aside>
     <section className="panel auth-panel" aria-labelledby="account-title">
       <h1 id="account-title">{form.title}</h1>
       {message && <p role="status" className="notice">{message}</p>}
@@ -86,5 +81,10 @@ export default async function AccountPage({ searchParams }) {
         </>}
       </div>
     </section>
+    <aside className="auth-art account-practice" aria-label="Free practice">
+      <p className="auth-headline">New to the service desk?</p>
+      <p>Try a short case and get feedback before creating an account.</p>
+      <Link href="/#practice">Explore free cases →</Link>
+    </aside>
   </main>
 }

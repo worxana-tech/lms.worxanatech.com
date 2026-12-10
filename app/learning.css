@@ -1,0 +1,188 @@
+/* The public practice desk, catalogue and course reading surfaces. */
+.field-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: clamp(23rem, 33vw, 30rem);
+  margin-top: clamp(1rem, 2vw, 1.75rem);
+  border-radius: clamp(1.15rem, 2.5vw, 2rem);
+  background: #102e2c;
+  color: #fff;
+  box-shadow: 0 17px 40px #173d381a;
+}
+.field-portrait, .field-hero::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.field-portrait { z-index: -2; object-fit: cover; object-position: center 38%; }
+.field-hero::after {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(90deg, #0a2423fa, #102b29e8 34%, #0b282872 55%, transparent 75%);
+}
+.field-intro { width: 63%; padding: clamp(2rem, 4.5vw, 4.3rem); padding-right: .75rem; }
+.field-intro h1 {
+  margin: 0;
+  font-size: clamp(2.6rem, 4.75vw, 4.85rem);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  color: #fff;
+}
+.field-intro h1 span { display: block; color: #9cebd4; }
+.field-intro > p { margin: 1.15rem 0 1.75rem; max-width: 41ch; line-height: 1.6; font-size: 1.05rem; color: #e3efeb; }
+.field-primary, .field-secondary, .back-link, .case-link, .catalogue-empty a, .text-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+}
+.field-primary {
+  gap: 1.1rem;
+  padding: .75rem 1.15rem;
+  border: 1px solid #b5ffdf;
+  border-radius: 2rem;
+  background: linear-gradient(145deg, #c9fbe0, #8ce1bf);
+  box-shadow: inset 0 1px #fff9, 0 3px 10px #08242240;
+  text-decoration: none;
+  color: #123d36;
+}
+.field-primary:hover { background: #dbffe8; }
+.field-secondary { color: #f0fff7; }
+.field-hero :focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.learning-content { padding-bottom: 3.5rem; }
+.learning-content > section { margin: clamp(2.5rem, 4.5vw, 4rem) 0 0; scroll-margin-top: 1rem; }
+.library-heading { display: flex; align-items: baseline; gap: .55rem 1.25rem; flex-wrap: wrap; margin-bottom: 1.3rem; }
+.library-heading h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); letter-spacing: -.045em; line-height: 1.12; }
+.library-heading p { font-size: .97rem; color: var(--muted); line-height: 1.5; margin: 0; }
+.case-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.15rem; }
+.case-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #c6dfd9;
+  border-radius: 1.25rem;
+  background: #fcfffd;
+  box-shadow: 0 5px 16px #144e450c;
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color .18s, box-shadow .18s, transform .18s;
+}
+.case-card:hover { border-color: #6a9c92; box-shadow: var(--lift); transform: translateY(-2px); }
+.case-card:hover .case-link, .case-card:focus-visible .case-link { text-decoration: underline; }
+.case-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  height: 7.7rem;
+  color: var(--drawing);
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--dots) .8px, transparent .9px), linear-gradient(125deg, transparent 20%, #ffffff26);
+  background-size: 12px 12px, cover;
+}
+.case-art[data-case='incident-triage'] { --paper: #103f45; --dots: #d5fff233; --drawing: #9ef3d4; }
+.case-art[data-case='laptop-request'] { --paper: #d5e4d2; --dots: #43714c38; --drawing: #255339; }
+.case-art[data-case='change-planning'] { --paper: #cedfee; --dots: #526d933d; --drawing: #29496c; }
+.case-art svg { width: 100%; height: 100%; max-width: 25rem; }
+.case-card-body { display: flex; flex: 1; flex-direction: column; padding: 1.2rem 1.4rem .8rem; }
+.case-topic { color: var(--accent); margin: 0; font-size: .79rem; font-weight: 700; }
+.case-card h3 { margin: .4rem 0; font-size: clamp(1.2rem, 1.8vw, 1.55rem); letter-spacing: -.035em; line-height: 1.18; }
+.case-card-body > p:not(.case-topic) { margin: 0 0 .45rem; color: var(--muted); line-height: 1.5; }
+.case-link { color: var(--accent); margin-top: auto; gap: .55rem; }
+.catalogue-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem 1.2rem;
+  padding: 1rem 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--glass);
+}
+.catalogue-empty p { margin: 0; max-width: 68ch; color: var(--muted); line-height: 1.55; }
+.catalogue-empty a { gap: .45rem; }
+.text-action { border: 0; background: transparent; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.case-page, .course-detail { padding-block: clamp(1.5rem, 3vw, 3rem) 4rem; }
+.back-link { margin-bottom: .65rem; }
+.case-workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(1.3rem, 4vw, 3.5rem); }
+.case-brief .case-art { max-width: 28rem; margin-bottom: 1.4rem; border-radius: 1rem; height: clamp(8rem, 13vw, 11rem); }
+.case-brief h1 { margin: .5rem 0 .8rem; font-size: clamp(2rem, 3.5vw, 3.4rem); }
+.case-brief > p:last-child, .case-feedback p, .account-practice > p:not(.auth-headline) { line-height: 1.6; }
+.case-question { gap: .6rem; }
+.case-question fieldset { border: 0; padding: 0; }
+.case-question legend { margin-bottom: 1.1rem; font-size: clamp(1.25rem, 2vw, 1.6rem); line-height: 1.25; }
+.case-option {
+  display: flex;
+  align-items: flex-start;
+  padding: .85rem;
+  gap: .7rem;
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+  background: #fff;
+  line-height: 1.45;
+  font-weight: 450;
+  cursor: pointer;
+}
+.case-option input { flex: none; width: 1.15rem; height: 1.15rem; margin: .13rem 0 0; accent-color: var(--accent); }
+.case-option:has(:checked) { border-color: var(--accent); background: #eaf8f1; }
+.case-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.case-question > .button { justify-self: start; margin-top: .5rem; }
+.case-feedback { margin-top: .6rem; padding: 1rem; border-left: 3px solid var(--accent); background: #ebf6f2; }
+.case-feedback p { margin: .35rem 0; }
+.case-feedback a { display: inline-flex; align-items: center; min-height: 44px; }
+.case-footnote { color: var(--muted); line-height: 1.6; margin-top: 1.6rem; }
+.account-practice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-direction: column;
+  background: linear-gradient(0deg, #0c2b2bf7 18%, #0d2b2bdf 40%, #0d2b2b11 84%), url('/training-hero.webp') 77% 35% / cover;
+  color: white;
+  min-height: 24rem;
+}
+.account-practice .auth-headline { max-width: 13ch; margin: 0; font-size: clamp(1.9rem, 3.4vw, 2.9rem); }
+.account-practice a { color: #b4f4dd; }
+.account-practice a:focus-visible { outline-color: white; }
+.course-intro { padding: clamp(1.4rem, 3.5vw, 3rem); border-radius: 1.4rem; background: var(--glass); border: 1px solid var(--border); }
+.course-intro h1 { max-width: 22ch; font-size: clamp(2rem, 4.5vw, 3.6rem); }
+.course-intro .course-facts { gap: .5rem; padding: 0; }
+.course-facts:empty { display: none; }
+.course-intro .course-facts li { padding: .35rem .75rem; background: #e7f4ee; }
+.course-detail > section:not(.course-intro) { margin-top: 1.5rem; }
+@media (max-width: 800px) {
+  .case-grid { gap: .65rem; }
+  .case-card-body { padding: 1rem .85rem .6rem; }
+  .field-intro { width: 68%; }
+}
+@media (max-width: 680px) {
+  .case-workspace, .case-grid { grid-template-columns: 1fr; }
+  .case-grid { gap: 1rem; }
+  .case-card { display: grid; grid-template-columns: minmax(5.5rem, 28%) 1fr; }
+  .case-card .case-art { height: 100%; }
+  .case-card .case-art svg { width: 160%; max-width: none; }
+  .case-link { min-height: 36px; }
+  .field-intro { width: 100%; padding: 10rem 1.25rem 1.5rem; align-self: end; }
+  .field-hero { min-height: 22rem; }
+  .field-portrait { object-position: 72% 15%; height: 76%; }
+  .field-hero::after { background: linear-gradient(0deg, #102e2c 27%, #102e2cf5 39%, #102e2ca1 59%, transparent 86%); }
+  .field-intro h1 { font-size: clamp(2.25rem, 7.6vw, 3.2rem); }
+  .field-intro > p { font-size: 1rem; margin: .8rem 0 1rem; }
+  .field-intro .hero-actions { gap: .35rem .9rem; }
+  .field-secondary { font-size: .92rem; }
+  .case-brief .case-art { max-width: none; height: 7rem; }
+  .account-practice { min-height: 14rem; background-position: 67% 22%; }
+}
+@media (max-width: 360px) {
+  .site-sections { gap: .85rem; }
+  .site-sections a { font-size: .85rem; }
+  .case-card { grid-template-columns: 1fr; }
+  .case-card .case-art { height: 5.5rem; }
+  .case-card .case-art svg { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-card, .case-card:hover { transition: none; transform: none; }
+}

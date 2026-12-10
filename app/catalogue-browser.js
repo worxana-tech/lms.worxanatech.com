@@ -34,6 +34,12 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo })
           <Link href={demo ? `/demo/${course.id}` : `/courses/${course.id}`} aria-label={`View course: ${course.title}`}>View course <span aria-hidden="true">↗</span></Link>
         </div>
       </li>
-    )}</ul> : <p className="notice">{courses.length ? 'No courses match your search or filter.' : message || 'Courses will appear here as they are published.'}</p>}
+    )}</ul> : courses.length ? <div className="catalogue-empty">
+      <p>No courses match your search or filter.</p>
+      <button className="text-action" type="button" onClick={() => { setPath(''); setQuery('') }}>Clear filters</button>
+    </div> : <div className="catalogue-empty">
+      <p>{message || 'Courses will appear here as they are published.'}</p>
+      <Link href="/contact">Ask about upcoming training <span aria-hidden="true">→</span></Link>
+    </div>}
   </section>
 }

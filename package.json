@@ -9,6 +9,7 @@
     "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
     "test:quiz-browser": "node --test tests/quiz-browser.test.mjs",
+    "test:practice-browser": "node --test tests/practice-browser.test.mjs",
     "test:supabase": "node --env-file-if-exists=.env.test.local --test tests/supabase.smoke.mjs",
     "smoke:deployment": "node scripts/check-deployment.mjs"
   },
