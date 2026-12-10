@@ -1,60 +1,41 @@
 name: Worxana encrypted backup
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: worxana-staging-release-032
-  cancel-in-progress: false
-
 jobs:
-  staging-migration:
+  staging-recovery:
     if: github.ref == 'refs/heads/codex/worxana-backup-setup'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
+      SUPABASE_URL: https://nmbrixsegncvnjnrqqik.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_j6FTJHg--gPVP4AD3Dp_bA_2_Qk926x
+      SUPABASE_RECOVERY_SECRET: ${{ secrets.WORXANA_STAGING_BACKUP_SUPABASE_KEY }}
       PGHOST: ${{ vars.WORXANA_STAGING_DB_HOST }}
       PGUSER: ${{ vars.WORXANA_STAGING_DB_USER }}
       PGPASSWORD: ${{ secrets.WORXANA_STAGING_DB_PASSWORD }}
       DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
-      PGDATABASE: postgres
-      PGCONNECT_TIMEOUT: '15'
       PGSSLMODE: verify-full
+      PGCONNECT_TIMEOUT: '15'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          ref: 29e3675b351a846b028f8a946e4cebc597573e13
-      - name: Apply and verify migration 032 on Worxana staging
+          ref: codex/manual-password-recovery
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --no-audit
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Verify recovery on isolated staging
         run: |
           set -euo pipefail
           test "$PGHOST" = aws-1-ap-northeast-1.pooler.supabase.com
           test "$PGUSER" = postgres.nmbrixsegncvnjnrqqik
-          test "$(git rev-parse HEAD)" = 29e3675b351a846b028f8a946e4cebc597573e13
-          : "${PGPASSWORD:?Configure the staging database password}"
-          : "${DATABASE_CA:?Configure the Supabase database certificate}"
-          if ! command -v psql >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends postgresql-client
-          fi
+          test "$(git rev-parse HEAD)" = 49f555b324427404f2dd140f4d4dc27b63c233cd
           export PGSSLROOTCERT="$RUNNER_TEMP/worxana-staging-ca.pem"
           printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
-          psql -X --set=ON_ERROR_STOP=1 <<'SQL'
-          begin;
-          select pg_advisory_xact_lock(271216032);
-          do $$
-          begin
-            if to_regprocedure('public.accept_account_policies()') is null then
-              raise exception 'Migration 031 is required';
-            end if;
-          end;
-          $$;
-          \i supabase/migrations/202612100033_manual_recovery.sql
-          do $$ begin if to_regprocedure('public.record_manual_recovery(text,text)') is null then raise exception 'Missing recovery function'; end if; end $$;
-          notify pgrst, 'reload schema';
-          commit;
-          SQL
-          echo 'Migration 032 applied successfully to the Worxana staging project.'
+          node tests/manual-recovery-hosted.mjs
