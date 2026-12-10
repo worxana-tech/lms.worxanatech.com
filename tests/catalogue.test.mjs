@@ -497,12 +497,22 @@ test('paid order, printable receipt, finance totals and CSV report the same bank
 })
 
 test('the quiz clock returns a fresh server time without caching', async () => {
-  const before = Date.now()
-  const response = await fetch(configured + '/api/quiz-clock')
-  assert.equal(response.status, 200)
-  assert.equal(response.headers.get('cache-control'), 'no-store')
-  const { now } = await response.json()
-  assert.ok(now >= before && now <= Date.now())
+  async function sampleClock() {
+    const before = Date.now()
+    const response = await fetch(configured + '/api/quiz-clock')
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const { now } = await response.json()
+    const after = Date.now()
+    // Separate processes can observe slightly different system clock precision.
+    assert.ok(Number.isSafeInteger(now) && now >= before - 250 && now <= after + 250,
+      `server=${now}, before=${before}, after=${after}`)
+    return now
+  }
+  const first = await sampleClock()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const second = await sampleClock()
+  assert.ok(second >= first + 50, `clock did not advance: first=${first}, second=${second}`)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {
