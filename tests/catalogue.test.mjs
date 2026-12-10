@@ -645,7 +645,17 @@ async function financeJourney(kind) {
       const [detail,learnerList,financeList]=await Promise.all([page('/dashboard/orders/'+order,learner),page('/dashboard/orders',learner),page('/dashboard/orders',owner)])
       return {detail,learnerList,financeList}
     }
-    if(kind==='under') {
+    if(kind==='large') {
+      for (const suffix of ['ONE','TWO','THREE']) await bank('payment',800000000,'FINANCE-LARGE-'+suffix)
+      const stored=(await db.query('select received_paise from public.course_orders where id=$1',[order])).rows[0].received_paise
+      assert.equal(String(stored),'2400000000')
+      financeAudit=(await as(owner,()=>db.query('select * from public.finance_checkout_orders(null,null,null,null,null,null,null) where id=$1',[order]))).rows[0]
+      assert.equal(String(financeAudit.received_paise),'2400000000')
+      const list=await page('/dashboard/orders',owner)
+      assert.match(list,/Audit finance course/)
+      assert.match(list,/Reconciliation required/)
+      assert.match(list,/Excess received ₹2,39,95,000\.00/)
+    } else if(kind==='under') {
       await bank('payment',100000,'FINANCE-PARTIAL-ONE')
       const partial=await snapshot()
       assert.match(partial.financeList,/Partially paid/)
@@ -678,3 +688,4 @@ async function financeJourney(kind) {
 
 test('Audit follow-up: finance list reflects real partial and completed bank credits', async () => financeJourney('under'))
 test('Audit follow-up: excess receipts require reconciliation until the refund', async () => financeJourney('over'))
+test('Audit follow-up: finance list preserves 64-bit cumulative receipts', async () => financeJourney('large'))
