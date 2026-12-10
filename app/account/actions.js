@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
-import { trustedOrigin } from '../../lib/transport'
+import { googleSignInEnabled, trustedOrigin } from '../../lib/transport'
 import { accountCaptcha } from '../../lib/account-captcha'
 import { requireLearnerSession } from '../../lib/course-access'
 
@@ -15,6 +15,26 @@ function notice(mode, status) {
 function callbackUrl(flow) {
   const origin = trustedOrigin(process.env.APP_URL)
   return origin ? new URL(`/auth/callback?flow=${flow}`, origin).href : null
+}
+
+export async function startGoogleSignIn() {
+  if (!googleSignInEnabled()) notice('login', 'unavailable')
+  const client = await sessionClient({ writable: true })
+  if (!client) notice('login', 'unavailable')
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider: 'google', options: { redirectTo: callbackUrl('google'), skipBrowserRedirect: true },
+  })
+  if (error || !data?.url) notice('login', 'google-error')
+  redirect(data.url)
+}
+
+export async function acceptAccountPolicies(form) {
+  const { client, termsRequired } = await requireLearnerSession(true, { allowPendingTerms: true })
+  if (!termsRequired) redirect('/dashboard')
+  if (form.get('acceptPolicies') !== 'on') notice('terms', 'policies')
+  const { data, error } = await client.rpc('accept_account_policies')
+  if (error || !data) notice('terms', 'request-error')
+  redirect('/dashboard')
 }
 
 export async function submitAccount(mode, form) {

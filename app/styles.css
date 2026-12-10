@@ -264,6 +264,8 @@ nav a, .account-links a { min-height: 44px; display: inline-flex; align-items: c
 .auth-art a { color: white; font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }
 .auth-headline { font-size: clamp(2rem, 4vw, 3.6rem); font-weight: 750; line-height: 1.06; letter-spacing: -.052em; }
 .auth-panel { align-self: stretch; }
+.auth-alternate .button { min-height: 44px; border: 1px solid var(--border); background: white; color: var(--accent); }
+.auth-alternate .button:hover { background: #edf5f1; }
 .workspace-page { min-height: 68vh; }
 .workspace-banner {
   border-radius: 1.25rem;

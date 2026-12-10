@@ -26,23 +26,32 @@ const fixtureCredits = [
 ]
 const fixtureSpecial = { id: fixtureLesson, title: 'Private fixture session', is_special: true, locked: true,
   special_price_paise: 500000, special_access_days: 30, course_expires_at: '2026-12-12T04:00:00Z' }
-const fixtureRoles = ['admin', 'super_admin', 'learner']
+const fixtureAccounts = [
+  { role: 'admin', name: 'admin' }, { role: 'super_admin', name: 'super_admin' }, { role: 'learner', name: 'learner' },
+  { role: 'learner', name: 'new-google', terms_required: true },
+  { role: 'learner', name: 'inactive-google', deactivated_at: fixtureVerified },
+]
 const fixtureSessions = new Map()
-for (const [index, role] of fixtureRoles.entries()) {
+for (const [index, account] of fixtureAccounts.entries()) {
   const id = `00000000-0000-4000-8000-00000000005${index}`
-  const user = { id, email: `${role}@example.invalid`, aud: 'authenticated', user_metadata: {} }
+  const user = { id, email: `${account.name}@example.invalid`, aud: 'authenticated', user_metadata: {} }
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
   const expires_at = Math.floor(Date.now() / 1000) + 3600
   const access_token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: id, exp: expires_at })}.Zml4dHVyZQ`
   const cookie = `sb-127-auth-token=base64-${encode({ user, access_token, expires_at, refresh_token: 'fixture' })}`
-  fixtureSessions.set(access_token, { role, user, cookie })
+  fixtureSessions.set(access_token, { ...account, user, cookie })
 }
 
-function authenticatedFixture({ pathname, searchParams }, { role, user }, args) {
+function authenticatedFixture({ pathname, searchParams }, session, args) {
+  const { role, user, deactivated_at = null, terms_required = false } = session
   const finance = role === 'super_admin'
   switch (pathname) {
     case '/auth/v1/user': return user
-    case '/rest/v1/profiles': return { role, deactivated_at: null }
+    case '/rest/v1/profiles': return { role, deactivated_at, terms_required }
+    case '/rest/v1/rpc/accept_account_policies':
+      if (deactivated_at) return false
+      session.terms_required = false
+      return true
     case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
     case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
     case '/rest/v1/courses': {
@@ -91,6 +100,25 @@ let courseRequest
 const api = createServer(async (incoming, outgoing) => {
   request = { url: incoming.url, key: incoming.headers.apikey }
   if (incoming.url?.startsWith('/rest/v1/courses')) courseRequest = request
+  if (incoming.url === '/auth/v1/token?grant_type=pkce') {
+    let body = ''
+    for await (const chunk of incoming) body += chunk
+    const grant = JSON.parse(body)
+    const fixture = [...fixtureSessions.entries()].find(([, session]) => `${session.name}-google-code` === grant.auth_code)
+    if (!fixture || !grant.code_verifier) {
+      outgoing.writeHead(400, { 'Content-Type': 'application/json' })
+      outgoing.end(JSON.stringify({ error_code: 'invalid_grant', msg: 'Invalid code or verifier' }))
+      return
+    }
+    const [access_token, { user }] = fixture
+    outgoing.writeHead(200, { 'Content-Type': 'application/json' })
+    outgoing.end(JSON.stringify({ access_token, user, token_type: 'bearer', expires_in: 3600, refresh_token: 'fixture-refresh' }))
+    return
+  }
+  if (incoming.url === '/auth/v1/logout?scope=local') {
+    outgoing.writeHead(204).end()
+    return
+  }
   if (incoming.url === '/auth/v1/token?grant_type=password') {
     passwordRequests += 1
     let body = ''
@@ -135,6 +163,7 @@ const apps = []
 let configured
 let setup
 let demo
+const googleCallbackOrigin = 'http://127.0.0.1:8988'
 
 async function startApp(env) {
   const child = spawn(process.execPath, [
@@ -170,8 +199,8 @@ before(async () => {
   const apiUrl = `http://127.0.0.1:${api.address().port}`
   configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
     AUTH_CAPTCHA: 'turnstile', TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0',
-    UPI_PAYEE_VPA: 'vyapar.176686389336@hdfcbank' })
-  setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
+    UPI_PAYEE_VPA: 'vyapar.176686389336@hdfcbank', AUTH_GOOGLE: 'on', APP_URL: googleCallbackOrigin })
+  setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0', AUTH_GOOGLE: 'off' })
 })
 
 after(async () => {
@@ -254,9 +283,11 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.doesNotMatch(forgot, /name="password"/)
 })
 
-async function accountForm(origin) {
-  const page = await html(`${origin}/account`)
-  const form = page.match(/<form[^>]*>[\s\S]*?<\/form>/)?.[0]
+async function accountForm(origin, { path = '/account', cookie, button } = {}) {
+  const response = await fetch(`${origin}${path}`, { headers: cookie ? { Cookie: cookie } : {}, redirect: 'manual' })
+  assert.equal(response.status, 200)
+  const forms = (await response.text()).match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []
+  const form = button ? forms.find(item => item.includes(`>${button}</button>`)) : forms[0]
   assert.ok(form)
   const decode = value => value.replace(/&(?:amp|quot|#x27|lt|gt);/g, match => ({
     '&amp;': '&', '&quot;': '"', '&#x27;': "'", '&lt;': '<', '&gt;': '>',
@@ -308,6 +339,55 @@ test('explicit no-CAPTCHA mode signs in without forwarding a challenge token', a
   const result = await fetch(`${origin}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: origin } })
   assert.equal(result.status, 303)
   assert.equal(result.headers.get('location'), '/dashboard')
+})
+
+test('Google sign-in uses the server-chosen callback and a PKCE cookie', async () => {
+  assert.doesNotMatch(await html(`${setup}/account`), /Continue with Google/)
+  assert.match(await html(`${configured}/account?mode=signup`), /Continue with Google/)
+  assert.doesNotMatch(await html(`${configured}/account?mode=forgot`), /Continue with Google/)
+  const body = await accountForm(configured, { button: 'Continue with Google' })
+  body.set('next', 'https://example.invalid/elsewhere')
+  const response = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
+  assert.equal(response.status, 303)
+  const auth = new URL(response.headers.get('location'))
+  assert.equal(auth.origin, `http://127.0.0.1:${api.address().port}`)
+  assert.equal(auth.pathname, '/auth/v1/authorize')
+  assert.equal(auth.searchParams.get('provider'), 'google')
+  assert.equal(auth.searchParams.get('redirect_to'), `${googleCallbackOrigin}/auth/callback?flow=google`)
+  assert.equal(auth.searchParams.get('code_challenge_method'), 's256')
+  assert.match(response.headers.getSetCookie().join('\n'), /sb-127-auth-token-code-verifier=.*HttpOnly/i)
+})
+
+test('Google callbacks route existing, new and deactivated learners correctly', async () => {
+  const begin = async () => {
+    const body = await accountForm(configured, { button: 'Continue with Google' })
+    const response = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
+    assert.equal(response.status, 303)
+    return response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+  }
+  const finish = async (code, cookie = '') => {
+    const response = await fetch(`${configured}/auth/callback?flow=google&code=${code}&next=https://example.invalid`, {
+      headers: { Cookie: cookie }, redirect: 'manual',
+    })
+    assert.equal(response.status, 307)
+    return response
+  }
+  const landing = async (code, cookie) => (await finish(code, cookie)).headers.get('location')
+  assert.equal(await landing('learner-google-code'), `${googleCallbackOrigin}/account?status=google-error`)
+  assert.equal(await landing('learner-google-code', await begin()), `${googleCallbackOrigin}/dashboard`)
+  assert.equal(await landing('inactive-google-google-code', await begin()), `${googleCallbackOrigin}/account?status=inactive`)
+  const first = await finish('new-google-google-code', await begin())
+  assert.equal(first.headers.get('location'), `${googleCallbackOrigin}/account?mode=terms`)
+  const cookies = first.headers.getSetCookie().filter(value => !value.startsWith('sb-127-auth-token-code-verifier'))
+  const cookie = cookies.map(value => value.split(';', 1)[0]).join('; ')
+  const before = await fetch(`${configured}/dashboard`, { headers: { Cookie: cookie }, redirect: 'manual' })
+  assert.equal(before.headers.get('location'), '/account?mode=terms')
+  const body = await accountForm(configured, { path: '/account?mode=terms', cookie, button: 'Accept and continue' })
+  const accept = () => fetch(`${configured}/account?mode=terms`, { method: 'POST', body,
+    headers: { Origin: configured, Cookie: cookie }, redirect: 'manual' })
+  assert.match((await accept()).headers.get('location'), /mode=terms&status=policies/)
+  body.set('acceptPolicies', 'on')
+  assert.equal((await accept()).headers.get('location'), '/dashboard')
 })
 
 test('a visitor without a session is redirected away from the dashboard', async () => {

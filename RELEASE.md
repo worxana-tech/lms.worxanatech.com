@@ -4,12 +4,13 @@ The pilot uses the Worxana GitHub repository, Netlify Free and Supabase Cloud. U
 
 ## Deployment
 
-1. For a fresh Supabase database, apply migrations `001` through `030` in order. For an existing deployment on `029`, apply `202612100030_audit_followups.sql` before deploying the matching Netlify application. On a fresh project, deploy `supabase/functions/special-handout/index.ts` as the `special-handout` function. It checks the learner's current entitlement and serves private PDFs. For SQL Editor deployments, record the migration IDs and date in the log below after verifying the live schema.
+1. For a fresh Supabase database, apply migrations `001` through `031` in order. For a deployment on `030`, apply `202612100031_google_sign_in.sql` before deploying the matching Netlify application. On a fresh project, deploy `supabase/functions/special-handout/index.ts` as the `special-handout` function. It checks the learner's current entitlement and serves private PDFs. For SQL Editor deployments, record the migration IDs and date in the log below after verifying the live schema.
 2. Deploy the matching `main` revision from the Worxana GitHub repository in the Worxana Netlify team. Set `WORXANA_HOSTED=1`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_URL` in the Netlify project. On the live project, set `UPI_PAYEE_VPA` to `vyapar.176686389336@hdfcbank` and `UPI_PAYEE_NAME` to `Worxana Technologies LLP`. This address enables the approved HDFC QR on the learner's open unpaid orders. Keep the live payment address out of staging.
 3. In Supabase Auth, set the site URL and allow its verification and recovery callbacks at `/auth/callback?flow=verify` and `/auth/callback?flow=recovery`. Enable custom SMTP with From `info@worxanatech.com`, sender name Worxana Technologies, and credentials held by the approved mailbox or SMTP provider. Resend requires verification of the sending domain `worxanatech.com` to use this address. Once configured, sign up with a controlled outside Gmail address, confirm the account, and request recovery. Verify both messages arrived in the Inbox with the correct From address and working links.
-4. Verify ownership of `info@worxanatech.com` for the Super Admin account. Use separate Admin and Learner accounts to check content permissions and access from their dashboards and API sessions.
+4. Have `info@worxanatech.com` complete a verified sign-in before assigning the first Super Admin role. In **Dashboard → Account access and audit log**, the Super Admin can promote a verified account to Admin by email. Use separate Admin and Learner accounts to check content permissions and access from their dashboards and API sessions.
 5. When Worxana schedules the domain switch, add `lms.worxanatech.com` in Netlify and give its DNS vendor the CNAME target shown. After HTTPS works, update `APP_URL` and the Supabase Auth redirects and rerun the deployment check.
 6. Set `AUTH_CAPTCHA=off` in Netlify and keep Supabase CAPTCHA off. The Netlify edge rule limits `POST /account` to 120 requests per IP and domain in 60 seconds. In Supabase **Authentication → Rate Limits**, use 300 requests per five minutes for token refreshes and 150 requests per five minutes for sign-ups and sign-ins. After custom SMTP is connected, set **Rate limit for sending emails** to 100 per hour. Set the minimum password length to 8 and turn on **Require current password when updating** for the Supabase Email provider.
+7. For Google sign-in, configure the Google provider in the corresponding Supabase project with its own OAuth client ID and secret. Set the Google audience to **External** for students. Google allows basic sign-in scopes (`openid`, `email`, and `profile`) without a test-user list. Use the project's `/auth/v1/callback` in Google and allow the site's `/auth/callback?flow=google` in Supabase URL Configuration. Set `AUTH_GOOGLE=on` in Netlify after configuring that environment. On staging, test an existing learner with a matching verified email, a new Google learner accepting the policies, and a deactivated account before enabling the provider on production.
 
 ## Checks before opening enrolment
 
@@ -31,6 +32,7 @@ The pilot uses the Worxana GitHub repository, Netlify Free and Supabase Cloud. U
 | 2026-12-09 | `026` | Confirmed the live handout Storage policy uses the authenticated server gate. |
 | 2026-12-09 | `027`, `028` | Applied in the SQL Editor and verified the coupon RPC and Drive sharing table. |
 | 2026-12-09 | `029` | Applied in the SQL Editor and verified the received amount, revised refund limit and lesson guard. |
+| 2026-12-10 | `030` | Applied after staging verification. Confirmed the production payment and receipt functions and the matching Netlify deployment. |
 
 ## Backup and handover
 

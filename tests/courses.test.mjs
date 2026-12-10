@@ -19,7 +19,8 @@ before(async () => {
     create role anon;
     create role authenticated;
     create role service_role bypassrls;
-    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb, banned_until timestamptz);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb,
+      banned_until timestamptz, raw_app_meta_data jsonb);
     create table auth.sessions (id uuid primary key, user_id uuid references auth.users(id));
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -1278,4 +1279,36 @@ test('timed quizzes keep the deadline, accept a delayed submission once and refu
     assert.equal((await read()).attempts_used, 2)
     await assert.rejects(start(), { code: '22023' })
   })
+})
+
+test('new Google learners accept the policies for their own account before accessing courses', async () => {
+  const googleLearner = id(910), inactiveGoogleLearner = id(911)
+  await db.query(`insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_meta_data) values
+    ($1,'google-fixture@example.invalid',now(),'{"role":"super_admin"}','{"provider":"google"}'),
+    ($2,'inactive-google@example.invalid',now(),'{}','{"provider":"google"}')`, [googleLearner, inactiveGoogleLearner])
+  await as(owner, () => grant(course, 'google-fixture@example.invalid'))
+  await as(null, () => assert.rejects(db.query('select public.accept_account_policies()'), { code: '42501' }))
+  await as(learner, async () => {
+    assert.equal((await db.query('select public.accept_account_policies() as accepted')).rows[0].accepted, true)
+    assert.deepEqual((await db.query('select terms_required from public.profiles')).rows, [{ terms_required: false }])
+  })
+  const acceptedAt = async user => (await db.query('select terms_accepted_at from public.profiles where id=$1', [user])).rows[0].terms_accepted_at
+  assert.equal(await acceptedAt(learner), null)
+  await as(googleLearner, async () => {
+    assert.deepEqual((await db.query('select role,terms_required from public.profiles')).rows,
+      [{ role: 'learner', terms_required: true }])
+    assert.equal((await db.query('select public.has_course_access($1) as open', [course])).rows[0].open, false)
+    assert.equal((await db.query('select public.accept_account_policies() as accepted')).rows[0].accepted, true)
+    assert.equal((await db.query('select terms_required from public.profiles')).rows[0].terms_required, false)
+    assert.equal((await db.query('select public.has_course_access($1) as open', [course])).rows[0].open, true)
+  })
+  const firstAcceptance = await acceptedAt(googleLearner)
+  assert.ok(firstAcceptance)
+  await as(googleLearner, async () => assert.equal((await db.query('select public.accept_account_policies() as accepted')).rows[0].accepted, true))
+  assert.deepEqual(await acceptedAt(googleLearner), firstAcceptance)
+  await as(owner, () => db.query("select public.set_account_active($1,false,'Deactivated Google fixture')", [inactiveGoogleLearner]))
+  await as(inactiveGoogleLearner, async () => {
+    assert.equal((await db.query('select public.accept_account_policies() as accepted')).rows[0].accepted, false)
+  })
+  assert.equal(await acceptedAt(inactiveGoogleLearner), null)
 })
