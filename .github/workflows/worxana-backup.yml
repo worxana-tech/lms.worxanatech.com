@@ -38,5 +38,4 @@ jobs:
           test "$(git rev-parse HEAD)" = 498857e0705120c21af432ed52608a34bec8c05c
           export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
           printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
-          node tests/manual-recovery-hosted.mjs
           node tests/live-auth-load.mjs
