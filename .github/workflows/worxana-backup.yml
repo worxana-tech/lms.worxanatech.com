@@ -7,58 +7,55 @@ permissions:
   contents: read
 
 concurrency:
-  group: worxana-staging-audit-032
+  group: worxana-drive-backup
   cancel-in-progress: false
 
 jobs:
-  hosted-staging-fixtures:
+  staging-backup:
     if: github.ref == 'refs/heads/codex/worxana-backup-setup'
     runs-on: ubuntu-24.04
-    timeout-minutes: 11
+    timeout-minutes: 18
     env:
       PGHOST: ${{ vars.WORXANA_STAGING_DB_HOST }}
       PGUSER: ${{ vars.WORXANA_STAGING_DB_USER }}
       PGPASSWORD: ${{ secrets.WORXANA_STAGING_DB_PASSWORD }}
-      DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
+      PGCONNECT_TIMEOUT: '15'
+      BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: 4f34e37e1380bab782a2c984af9c0f64a87a020a
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Run Drive, bank ledger, and attendance regressions on staging Postgres
+      - name: Install PostgreSQL client and age
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4f34e37e1380bab782a2c984af9c0f64a87a020a
-          mkdir "$RUNNER_TEMP/worxana-audit-032"
-          npm install --prefix "$RUNNER_TEMP/worxana-audit-032" --no-audit --no-fund pg@8.16.3
-          base64 --decode > "$RUNNER_TEMP/worxana-audit-032/check.mjs" <<'BASE64'
-          aW1wb3J0IGFzc2VydCBmcm9tICdub2RlOmFzc2VydC9zdHJpY3QnCmltcG9ydCB7IHJhbmRvbVVVSUQgfSBmcm9tICdub2RlOmNyeXB0bycKaW1wb3J0IHsgcmVhZEZpbGUgfSBmcm9tICdub2RlOmZzL3Byb21pc2VzJwppbXBvcnQgeyBwYXRoVG9GaWxlVVJMIH0gZnJvbSAnbm9kZTp1cmwnCmltcG9ydCB7IHJlc29sdmUgfSBmcm9tICdub2RlOnBhdGgnCmltcG9ydCBwZyBmcm9tICdwZycKCmNvbnN0IGVudiA9IHByb2Nlc3MuZW52CmlmIChlbnYuUEdIT1NUICE9PSAnYXdzLTEtYXAtbm9ydGhlYXN0LTEucG9vbGVyLnN1cGFiYXNlLmNvbScKICB8fCBlbnYuUEdVU0VSICE9PSAncG9zdGdyZXMubm1icml4c2VnbmN2bmpucnFxaWsnKSB0aHJvdyBuZXcgRXJyb3IoJ0EgV29yeGFuYSBzdGFnaW5nIGNvbm5lY3Rpb24gaXMgcmVxdWlyZWQnKQpjb25zdCB7IG9yZGVyRGlzcGxheVN0YXR1cywgdW5kZXJwYXltZW50QmFsYW5jZSB9ID0gYXdhaXQgaW1wb3J0KHBhdGhUb0ZpbGVVUkwocmVzb2x2ZSgnbGliL21vbmV5LmpzJykpLmhyZWYpCmNvbnN0IGNvbm5lY3Rpb24gPSBuZXcgcGcuQ2xpZW50KHsKICBob3N0OiBlbnYuUEdIT1NULCBwb3J0OiA1NDMyLCB1c2VyOiBlbnYuUEdVU0VSLCBkYXRhYmFzZTogJ3Bvc3RncmVzJywKICBwYXNzd29yZDogZW52LlBHUEFTU1dPUkQsIHNzbDogeyBjYTogZW52LkRBVEFCQVNFX0NBLCByZWplY3RVbmF1dGhvcml6ZWQ6IHRydWUgfSwKICBhcHBsaWNhdGlvbl9uYW1lOiAnV29yeGFuYSBzdGFnaW5nIHJlZ3Jlc3Npb24gMDMyJywgY29ubmVjdGlvblRpbWVvdXRNaWxsaXM6IDE1MDAwLAp9KQpjb25zdCBpZHMgPSBuZXcgTWFwKCkKY29uc3QgaWQgPSBudW1iZXIgPT4gewogIGlmICghaWRzLmhhcyhudW1iZXIpKSBpZHMuc2V0KG51bWJlciwgcmFuZG9tVVVJRCgpKQogIHJldHVybiBpZHMuZ2V0KG51bWJlcikKfQpjb25zdCBbbGVhcm5lciwgc3RyYW5nZXIsIGFkbWluLCBvd25lcl0gPSBbMSwgMiwgMywgNF0ubWFwKGlkKQpjb25zdCBzdWZmaXggPSByYW5kb21VVUlEKCkuc2xpY2UoMCwgMTIpLnJlcGxhY2VBbGwoJy0nLCAnJykKY29uc3QgZW1haWwgPSBuYW1lID0+ICdhdWRpdDAzMi0nICsgbmFtZSArICctJyArIHN1ZmZpeCArICdAZXhhbXBsZS5pbnZhbGlkJwpjb25zdCBkYiA9IHsKICBhc3luYyBxdWVyeShzcWwsIHZhbHVlcykgewogICAgYXdhaXQgY29ubmVjdGlvbi5xdWVyeSgnc2F2ZXBvaW50IGZpeHR1cmVfcXVlcnknKQogICAgdHJ5IHsKICAgICAgY29uc3QgcmVzdWx0ID0gYXdhaXQgY29ubmVjdGlvbi5xdWVyeShzcWwsIHZhbHVlcykKICAgICAgYXdhaXQgY29ubmVjdGlvbi5xdWVyeSgncmVsZWFzZSBzYXZlcG9pbnQgZml4dHVyZV9xdWVyeScpCiAgICAgIHJldHVybiByZXN1bHQKICAgIH0gY2F0Y2ggKGVycm9yKSB7CiAgICAgIGF3YWl0IGNvbm5lY3Rpb24ucXVlcnkoJ3JvbGxiYWNrIHRvIHNhdmVwb2ludCBmaXh0dXJlX3F1ZXJ5JykKICAgICAgYXdhaXQgY29ubmVjdGlvbi5xdWVyeSgncmVsZWFzZSBzYXZlcG9pbnQgZml4dHVyZV9xdWVyeScpCiAgICAgIHRocm93IGVycm9yCiAgICB9CiAgfSwKfQphc3luYyBmdW5jdGlvbiBhcyhhY3RvciwgY2hlY2spIHsKICBhd2FpdCBjb25uZWN0aW9uLnF1ZXJ5KCJzZWxlY3Qgc2V0X2NvbmZpZygncmVxdWVzdC5qd3QuY2xhaW0uc3ViJywkMSx0cnVlKSxzZXRfY29uZmlnKCdyZXF1ZXN0Lmp3dC5jbGFpbXMnLCQyLHRydWUpIiwKICAgIFthY3RvciwgSlNPTi5zdHJpbmdpZnkoeyBzdWI6IGFjdG9yLCByb2xlOiAnYXV0aGVudGljYXRlZCcgfSldKQogIGF3YWl0IGNvbm5lY3Rpb24ucXVlcnkoJ3NldCBsb2NhbCByb2xlIGF1dGhlbnRpY2F0ZWQnKQogIHRyeSB7IHJldHVybiBhd2FpdCBjaGVjaygpIH0gZmluYWxseSB7IGF3YWl0IGNvbm5lY3Rpb24ucXVlcnkoJ3Jlc2V0IHJvbGUnKSB9Cn0KY29uc3QgZ3JhbnQgPSAoY291cnNlLCBhZGRyZXNzID0gZW1haWwoJ2xlYXJuZXInKSkgPT4KICBkYi5xdWVyeSgic2VsZWN0IHB1YmxpYy5ncmFudF9jb3Vyc2VfYWNjZXNzKCQxLCQyLCdTdGFnaW5nIG1pZ3JhdGlvbiAwMzIgZml4dHVyZScpIiwgW2NvdXJzZSwgYWRkcmVzc10pCmNvbnN0IGNoZWNrb3V0ID0gYXN5bmMgKGNvdXJzZSwgbGVzc29uID0gbnVsbCkgPT4KICAoYXdhaXQgZGIucXVlcnkoJ3NlbGVjdCBwdWJsaWMuc3RhcnRfY2hlY2tvdXQoJDEsJDIsbnVsbCkgYXMgaWQnLCBbY291cnNlLCBsZXNzb25dKSkucm93c1swXS5pZApjb25zdCBiYW5rRXZlbnQgPSAob3JkZXIsIGtpbmQsIGFtb3VudCwgcmVmZXJlbmNlKSA9PiBkYi5xdWVyeSgKICAic2VsZWN0IHB1YmxpYy5yZWNvcmRfZGF0ZWRfYmFua19ldmVudCgkMSwkMiwkMywkNCwnU3RhZ2luZyBmaXh0dXJlIGNyZWRpdCcsKG5vdygpIGF0IHRpbWUgem9uZSAnQXNpYS9Lb2xrYXRhJyk6OmRhdGUsbnVsbDo6dXVpZCkiLAogIFtvcmRlciwga2luZCwgYW1vdW50LCAnQVVEMDMyLScgKyBzdWZmaXggKyAnLScgKyByZWZlcmVuY2VdKQpjb25zdCBhcHByb3ZlT3JkZXIgPSBvcmRlciA9PiBkYi5xdWVyeSgnc2VsZWN0IHB1YmxpYy5hcHByb3ZlX3BhaWRfY291cnNlKCQxKScsIFtvcmRlcl0pCgpjb25zdCB0ZXN0U291cmNlID0gYXdhaXQgcmVhZEZpbGUoJ3Rlc3RzL2NvdXJzZXMudGVzdC5tanMnLCAndXRmOCcpCmNvbnN0IGZpcnN0ID0gdGVzdFNvdXJjZS5pbmRleE9mKCJ0ZXN0KCdBdWRpdCBBOiIpCmlmIChmaXJzdCA8IDApIHRocm93IG5ldyBFcnJvcignVGhlIGF1ZGl0ZWQgRHJpdmUgdGVzdCBpcyB1bmF2YWlsYWJsZScpCmxldCBzdGFnZWRUZXN0cyA9IHRlc3RTb3VyY2Uuc2xpY2UoZmlyc3QpCmZvciAoY29uc3QgbmFtZSBvZiBbJ2xlYXJuZXInLCAnc3RyYW5nZXInLCAnYXVkaXQtbGF0ZScsICdhdWRpdC1jb3Vyc2Utb25seSddKSB7CiAgc3RhZ2VkVGVzdHMgPSBzdGFnZWRUZXN0cy5yZXBsYWNlQWxsKG5hbWUgKyAnQGV4YW1wbGUuY29tJywgZW1haWwobmFtZSkpCn0Kc3RhZ2VkVGVzdHMgPSBzdGFnZWRUZXN0cwogIC5yZXBsYWNlKCdpbnNlcnQgaW50byBhdXRoLnVzZXJzIHZhbHVlcyAoJDEsJDIsbm93KCkpLCgkMywkNCxub3coKSknLAogICAgJ2luc2VydCBpbnRvIGF1dGgudXNlcnMoaWQsZW1haWwsZW1haWxfY29uZmlybWVkX2F0KSB2YWx1ZXMgKCQxLCQyLG5vdygpKSwoJDMsJDQsbm93KCkpJykKICAucmVwbGFjZSgiICBhd2FpdCBhcyhvd25lciwgKCkgPT4gZ3JhbnQoZmlyc3RDb3Vyc2UpKSIsCiAgICAiICBhd2FpdCBhcyhvd25lciwgKCkgPT4gZ3JhbnQoZmlyc3RDb3Vyc2UpKVxuICBhd2FpdCBkYi5xdWVyeShcInVwZGF0ZSBwdWJsaWMuY291cnNlX2Vucm9sbWVudHMgc2V0IGdyYW50ZWRfYXQ9bm93KCktaW50ZXJ2YWwgJzEgbWludXRlJyB3aGVyZSBjb3Vyc2VfaWQ9JDEgYW5kIGxlYXJuZXJfaWQ9JDJcIiwgW2ZpcnN0Q291cnNlLCBsZWFybmVyXSkiKQpjb25zdCBjYXNlcyA9IFtdCmNvbnN0IHRlc3QgPSAobmFtZSwgcnVuKSA9PiBjYXNlcy5wdXNoKHsgbmFtZSwgcnVuIH0pCm5ldyBGdW5jdGlvbigndGVzdCcsJ2Fzc2VydCcsJ2RiJywnaWQnLCdsZWFybmVyJywnc3RyYW5nZXInLCdhZG1pbicsJ293bmVyJywnYXMnLCdncmFudCcsJ2NoZWNrb3V0JywnYmFua0V2ZW50JywnYXBwcm92ZU9yZGVyJywKICBzdGFnZWRUZXN0cykodGVzdCxhc3NlcnQsZGIsaWQsbGVhcm5lcixzdHJhbmdlcixhZG1pbixvd25lcixhcyxncmFudCxjaGVja291dCxiYW5rRXZlbnQsYXBwcm92ZU9yZGVyKQppZiAoY2FzZXMubGVuZ3RoICE9PSAyKSB0aHJvdyBuZXcgRXJyb3IoJ0V4cGVjdGVkIHRoZSB0d28gYXVkaXRlZCBzdGFnaW5nIGRhdGFiYXNlIGZpeHR1cmVzJykKCmF3YWl0IGNvbm5lY3Rpb24uY29ubmVjdCgpCnRyeSB7CiAgYXdhaXQgY29ubmVjdGlvbi5xdWVyeSgnYmVnaW4nKQogIGF3YWl0IGNvbm5lY3Rpb24ucXVlcnkoInNldCBsb2NhbCBzdGF0ZW1lbnRfdGltZW91dCA9ICcyMHMnOyBzZXQgbG9jYWwgbG9ja190aW1lb3V0ID0gJzNzJzsgc2V0IGxvY2FsIGlkbGVfaW5fdHJhbnNhY3Rpb25fc2Vzc2lvbl90aW1lb3V0ID0gJzQ1cyciKQogIGZvciAoY29uc3QgW3BlcnNvbiwgbmFtZV0gb2YgW1tsZWFybmVyLCAnbGVhcm5lciddLCBbc3RyYW5nZXIsICdzdHJhbmdlciddLCBbYWRtaW4sICdhZG1pbiddLCBbb3duZXIsICdvd25lciddXSkgewogICAgYXdhaXQgZGIucXVlcnkoJ2luc2VydCBpbnRvIGF1dGgudXNlcnMoaWQsZW1haWwsZW1haWxfY29uZmlybWVkX2F0KSB2YWx1ZXMgKCQxLCQyLG5vdygpKScsW3BlcnNvbixlbWFpbChuYW1lKV0pCiAgfQogIGF3YWl0IGRiLnF1ZXJ5KCJ1cGRhdGUgcHVibGljLnByb2ZpbGVzIHNldCByb2xlPSdhZG1pbicgd2hlcmUgaWQ9JDEiLCBbYWRtaW5dKQogIGF3YWl0IGRiLnF1ZXJ5KCJ1cGRhdGUgcHVibGljLnByb2ZpbGVzIHNldCByb2xlPSdzdXBlcl9hZG1pbicgd2hlcmUgaWQ9JDEiLCBbb3duZXJdKQogIGZvciAoY29uc3QgeyBuYW1lLCBydW4gfSBvZiBjYXNlcykgewogICAgYXdhaXQgcnVuKCkKICAgIGNvbnNvbGUubG9nKCdQQVNTIGhvc3RlZCBzdGFnaW5nIOKAlCAnICsgbmFtZSkKICB9CgogIGNvbnN0IHBheW1lbnRDb3Vyc2UgPSBpZCg5NjApCiAgYXdhaXQgZGIucXVlcnkoImluc2VydCBpbnRvIHB1YmxpYy5jb3Vyc2VzKGlkLHRpdGxlLHN0YXR1cyxwcmljZV9wYWlzZSkgdmFsdWVzKCQxLCdNaWdyYXRpb24gMDMyIGlzb2xhdGVkIHBheW1lbnQgZml4dHVyZScsJ3B1Ymxpc2hlZCcsNTAwMDAwKSIsIFtwYXltZW50Q291cnNlXSkKICBjb25zdCBvcmRlciA9IGF3YWl0IGFzKGxlYXJuZXIsICgpID0+IGNoZWNrb3V0KHBheW1lbnRDb3Vyc2UpKQogIGNvbnN0IGdldFBheW1lbnQgPSAoKSA9PiBhcyhsZWFybmVyLCBhc3luYyAoKSA9PiAoYXdhaXQgZGIucXVlcnkoCiAgICAnc2VsZWN0IGFtb3VudF9wYWlzZSxyZWNlaXZlZF9wYWlzZSxyZWZ1bmRlZF9wYWlzZSxwYWlkX2F0LHN0YXR1cyBmcm9tIHB1YmxpYy5jb3Vyc2Vfb3JkZXJzIHdoZXJlIGlkPSQxJywgW29yZGVyXQogICkpLnJvd3NbMF0pCiAgYXdhaXQgYXMob3duZXIsICgpID0+IGJhbmtFdmVudChvcmRlciwncGF5bWVudCcsMTAwMDAwLCdGSVJTVC0xMDAwJykpCiAgY29uc3QgcGFydGlhbCA9IGF3YWl0IGdldFBheW1lbnQoKQogIGFzc2VydC5lcXVhbChOdW1iZXIocGFydGlhbC5yZWNlaXZlZF9wYWlzZSksIDEwMDAwMCkKICBhc3NlcnQuZXF1YWwodW5kZXJwYXltZW50QmFsYW5jZShwYXJ0aWFsKSwgNDAwMDAwKQogIGFzc2VydC5lcXVhbChvcmRlckRpc3BsYXlTdGF0dXMocGFydGlhbCksICdQYXJ0aWFsbHkgcGFpZCcpCiAgYXdhaXQgYXMob3duZXIsICgpID0+IGJhbmtFdmVudChvcmRlciwncGF5bWVudCcsNDAwMDAwLCdTRUNPTkQtNDAwMCcpKQogIGNvbnN0IGNvbXBsZXRlID0gYXdhaXQgZ2V0UGF5bWVudCgpCiAgYXNzZXJ0LmVxdWFsKE51bWJlcihjb21wbGV0ZS5yZWNlaXZlZF9wYWlzZSksIDUwMDAwMCkKICBhc3NlcnQuZXF1YWwodW5kZXJwYXltZW50QmFsYW5jZShjb21wbGV0ZSksIDApCiAgYXNzZXJ0LmVxdWFsKG9yZGVyRGlzcGxheVN0YXR1cyhjb21wbGV0ZSksICdQYWlkIMK3IGF3YWl0aW5nIGFwcHJvdmFsJykKICBjb25zb2xlLmxvZygnUEFTUyBob3N0ZWQgc3RhZ2luZyDigJQgQXVkaXQgQjogdmVyaWZpZWQg4oK5MSwwMDAgYW5kIOKCuTQsMDAwIGNyZWRpdHMsIOKCuTQsMDAwIGJhbGFuY2UsIHRoZW4gYXdhaXRpbmcgYXBwcm92YWwnKQp9IGZpbmFsbHkgewogIGF3YWl0IGNvbm5lY3Rpb24ucXVlcnkoJ3JvbGxiYWNrJykKICBhd2FpdCBjb25uZWN0aW9uLmVuZCgpCiAgY29uc29sZS5sb2coJ0hvc3RlZCBzdGFnaW5nIGZpeHR1cmVzIHdlcmUgcm9sbGVkIGJhY2suJykKfQo=
-          BASE64
-          node "$RUNNER_TEMP/worxana-audit-032/check.mjs"
-
-  isolated-app-fixtures:
-    if: github.ref == 'refs/heads/codex/worxana-backup-setup'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 13
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      SUPABASE_URL: http://127.0.0.1:1
-      SUPABASE_PUBLISHABLE_KEY: sb_publishable_local_fixture
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          ref: 4f34e37e1380bab782a2c984af9c0f64a87a020a
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - run: npm ci --no-audit
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - name: Run order page and quiz clock regression fixtures on the release SHA
-        run: node --test --test-concurrency=1 --test-name-pattern '^Audit [BD]:' tests/catalogue.test.mjs tests/quiz-browser.test.mjs
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
+      - name: Check for the named staging Super Admin account
+        env:
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: system
+        run: |
+          set -euo pipefail
+          : "${BACKUP_DB_CA:?Configure the Supabase CA certificate}"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-postgres-ca.pem"
+          printf '%s\n' "$BACKUP_DB_CA" > "$PGSSLROOTCERT"
+          psql --no-psqlrc --dbname=postgres --set=ON_ERROR_STOP=1 --command="select case when not exists (select from auth.users where lower(email) = 'info@worxanatech.com') then 'missing' when exists (select from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = 'info@worxanatech.com' and u.email_confirmed_at is not null and u.last_sign_in_at is not null and p.deactivated_at is null and coalesce(u.banned_until, '-infinity'::timestamptz) <= now()) then 'verified and active' else 'unverified or inactive' end as worxana_owner_account"
+      - name: Install locked Node dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Back up the staging database and private files to Google Drive
+        run: bash scripts/backup-to-drive.sh
+        env:
+          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_STAGING_BACKUP_SUPABASE_URL }}
+          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_STAGING_BACKUP_SUPABASE_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
+          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_STAGING_BACKUP_DRIVE_FOLDER }}
+          BACKUP_DRIVE_OWNER: info@worxanatech.com
+          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
+          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
+          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
