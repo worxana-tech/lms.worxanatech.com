@@ -11,7 +11,7 @@ export default function ManualRecoveryPage() {
     started.current = true
     const token = window.location.hash.slice(1)
     window.history.replaceState(null, '', window.location.pathname)
-    if (!/^[0-9a-f]{64}$/i.test(token)) {
+    if (!/^(?:[0-9a-f]{56}|[0-9a-f]{64})$/i.test(token)) {
       setError(true)
       return
     }

@@ -16,9 +16,24 @@ const accounts = []
 let server
 let browser
 function sql(query) {
-  execFileSync('psql', ['-X', '--dbname=postgres', '--set=ON_ERROR_STOP=1', '--command', query], { stdio: 'pipe' })
+  return execFileSync('psql', ['-X', '-A', '-t', '--dbname=postgres', '--set=ON_ERROR_STOP=1', '--command', query], { encoding: 'utf8' }).trim()
+}
+async function cleanup(ids) {
+  if (!ids.length) return
+  for (const id of ids) assert.match(id, /^[0-9a-f-]{36}$/i)
+  const list = ids.map(id => `'${id}'::uuid`).join(',')
+  sql(`update public.profiles set role = 'learner' where id in (${list}) and role <> 'learner'`)
+  sql(`delete from public.staff_audit_log where actor_id in (${list}) or subject_id in (${list})`)
+  sql(`delete from public.profiles where id in (${list})`)
+  sql(`delete from public.staff_audit_log where subject_id in (${list})`)
+  for (const id of ids) {
+    const { error } = await admin.auth.admin.deleteUser(id)
+    if (error) throw error
+  }
 }
 try {
+  const old = sql("select id from auth.users where email ~ '^manual-recovery-[0-9a-f]{16}-(owner|learner|staff)@example[.]test$'")
+  await cleanup(old ? old.split('\n') : [])
   for (const name of ['owner', 'learner', 'staff']) {
     const email = `manual-recovery-${suffix}-${name}@example.test`
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: 'Recovery test' } })
@@ -54,7 +69,7 @@ try {
   const linkField = form.getByLabel('Password reset link')
   await linkField.waitFor()
   const link = await linkField.inputValue()
-  assert.match(link, /^http:\/\/127\.0\.0\.1:3101\/account\/manual-recovery#[0-9a-f]{64}$/)
+  assert.ok(/^http:\/\/127\.0\.0\.1:3101\/account\/manual-recovery#(?:[0-9a-f]{56}|[0-9a-f]{64})$/.test(link), 'The recovery link has the expected origin and token format')
   const student = await browser.newContext()
   const studentPage = await student.newPage()
   await studentPage.goto(link)
@@ -75,15 +90,7 @@ try {
   await browser?.close()
   server?.kill()
   if (accounts.length) {
-    const ids = accounts.map(account => `'${account.id}'::uuid`).join(',')
-    sql(`update public.profiles set role = 'learner' where id in (${ids}) and role <> 'learner'`)
-    sql(`delete from public.staff_audit_log where actor_id in (${ids}) or subject_id in (${ids})`)
-    for (const account of accounts) {
-      const { error } = await admin.auth.admin.deleteUser(account.id)
-      if (error) {
-        console.error('Failed to remove a disposable staging account:', account.name, error.message)
-        process.exitCode = 1
-      }
-    }
+    try { await cleanup(accounts.map(account => account.id)) }
+    catch (error) { console.error('Failed to remove disposable staging accounts:', error.message); process.exitCode = 1 }
   }
 }
