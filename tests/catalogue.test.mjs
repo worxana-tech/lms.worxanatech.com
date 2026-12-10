@@ -9,6 +9,7 @@ import { createServer } from 'node:http'
 const publishableKey = 'sb_publishable_local_fixture'
 let passwordRequests = 0
 let orderAudit = null
+let financeAudit = null
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
 const fixturePerson = '00000000-0000-4000-8000-000000000043'
@@ -89,7 +90,7 @@ function authenticatedFixture({ pathname, searchParams }, session, args) {
     case '/rest/v1/bank_payment_events': return finance && searchParams.get('order_id') === `eq.${checkoutOrders.paid}` ? fixtureCredits : []
     case '/rest/v1/rpc/order_payment_activity': return fixtureCredits.map(({ id, kind, amount_paise, occurred_on, recorded_at }) => ({ id, kind, amount_paise, occurred_on, recorded_at }))
     case '/rest/v1/staff_audit_log': return []
-    case '/rest/v1/rpc/finance_checkout_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
+    case '/rest/v1/rpc/finance_checkout_orders': return finance && financeAudit ? [financeAudit] : finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
       learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
       refunded_paise: 0, placed_at: '2026-12-09T03:00:00Z' }] : []
     case '/rest/v1/rpc/finance_checkout_summary': return finance ? { gross: 1000000, refunds: 500000, successful: 1,
@@ -606,3 +607,64 @@ test('Audit B: learners see a verified underpayment and the remaining balance on
     await db.close()
   }
 })
+
+async function financeJourney(kind) {
+  const [, owner, learner] = [...fixtureSessions.values()]
+  const db = new PGlite()
+  const as = async (account, run) => {
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [account.user.id])
+    await db.exec('set role authenticated')
+    try { return await run() } finally { await db.exec('reset role') }
+  }
+  const page = async (path, account) => {
+    const result = await fetch(configured + path, { headers: { Cookie: account.cookie }, signal: AbortSignal.timeout(10000) })
+    assert.equal(result.status,200)
+    return (await result.text()).replaceAll('<!-- -->','')
+  }
+  try {
+    await applyLearningMigrations(db)
+    await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now()),($3,$4,now())', [owner.user.id,owner.user.email,learner.user.id,learner.user.email])
+    await db.query("update public.profiles set role='super_admin' where id=$1",[owner.user.id])
+    await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Audit finance course','published',500000)",[fixtureCourse])
+    const order=(await as(learner,()=>db.query('select public.start_checkout($1,null,null) as id',[fixtureCourse]))).rows[0].id
+    const bank=(type,amount,reference,credit=null)=>as(owner,()=>db.query("select public.record_dated_bank_event($1,$2,$3,$4,'Audit bank event',(now() at time zone 'Asia/Kolkata')::date,$5)",[order,type,amount,reference,credit]))
+    const snapshot=async()=>{
+      orderAudit={...(await db.query('select * from public.course_orders where id=$1',[order])).rows[0],courses:{title:'Audit finance course',default_access_days:60}}
+      financeAudit=(await as(owner,()=>db.query('select * from public.finance_checkout_orders(null,null,null,null,null,null,null) where id=$1',[order]))).rows[0]
+      assert.ok(financeAudit,'The finance list must receive the actual database function result')
+      const [detail,learnerList,financeList]=await Promise.all([page('/dashboard/orders/'+order,learner),page('/dashboard/orders',learner),page('/dashboard/orders',owner)])
+      return {detail,learnerList,financeList}
+    }
+    if(kind==='under') {
+      await bank('payment',100000,'FINANCE-PARTIAL-ONE')
+      const partial=await snapshot()
+      assert.match(partial.financeList,/Partially paid/)
+      assert.match(partial.financeList,/Outstanding balance ₹4,000\.00/)
+      await bank('payment',400000,'FINANCE-PARTIAL-TWO')
+      const paid=await snapshot()
+      assert.match(paid.financeList,/Paid · awaiting approval/)
+      assert.doesNotMatch(paid.financeList,/Outstanding balance/)
+    } else {
+      await bank('payment',600000,'FINANCE-EXCESS-ONE')
+      const excess=await snapshot()
+      for(const html of [excess.detail,excess.learnerList,excess.financeList]) {
+        assert.match(html,/Reconciliation required/)
+        assert.match(html,/Excess (?:received )?(?:<strong>)?₹1,000\.00/)
+      }
+      assert.doesNotMatch(excess.detail,/Pay ₹[\d,]+\.\d{2} by UPI/)
+      await as(owner,()=>assert.rejects(db.query('select public.approve_paid_course($1)',[order])))
+      const credit=(await db.query("select id from public.bank_payment_events where order_id=$1 and kind='payment'",[order])).rows[0].id
+      await bank('refund',100000,'FINANCE-EXCESS-REFUND',credit)
+      const settled=await snapshot()
+      for(const html of [settled.detail,settled.learnerList,settled.financeList]) {
+        assert.match(html,/Paid · awaiting approval/)
+        assert.doesNotMatch(html,/Excess received/)
+      }
+      await as(owner,()=>db.query('select public.approve_paid_course($1)',[order]))
+      assert.equal((await db.query('select status from public.course_orders where id=$1',[order])).rows[0].status,'approved')
+    }
+  } finally { orderAudit=null; financeAudit=null; await db.close() }
+}
+
+test('Audit follow-up: finance list reflects real partial and completed bank credits', async () => financeJourney('under'))
+test('Audit follow-up: excess receipts require reconciliation until the refund', async () => financeJourney('over'))
