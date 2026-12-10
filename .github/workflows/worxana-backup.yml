@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          ref: 4d47b4e20a50e5c6ded2155244b68aa9056f0349
+          ref: 498857e0705120c21af432ed52608a34bec8c05c
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
           test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
-          test "$(git rev-parse HEAD)" = 4d47b4e20a50e5c6ded2155244b68aa9056f0349
+          test "$(git rev-parse HEAD)" = 498857e0705120c21af432ed52608a34bec8c05c
           export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
           printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
           node tests/manual-recovery-hosted.mjs
