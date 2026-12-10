@@ -7,18 +7,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: worxana-staging-google-sign-in
+  group: worxana-production-google-sign-in
   cancel-in-progress: false
 
 jobs:
-  staging-migration:
+  production-migration:
     if: github.ref == 'refs/heads/codex/worxana-backup-setup'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      PGHOST: ${{ vars.WORXANA_STAGING_DB_HOST }}
-      PGUSER: ${{ vars.WORXANA_STAGING_DB_USER }}
-      PGPASSWORD: ${{ secrets.WORXANA_STAGING_DB_PASSWORD }}
+      PGHOST: ${{ vars.WORXANA_DB_HOST }}
+      PGUSER: ${{ vars.WORXANA_DB_USER }}
+      PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
       BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
       PGDATABASE: postgres
       PGCONNECT_TIMEOUT: '15'
@@ -35,12 +35,12 @@ jobs:
           echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-client-18
-      - name: Apply and verify migration 031 on Worxana staging
+      - name: Apply and verify migration 031 on the live Worxana LMS
         run: |
           set -euo pipefail
-          test "$PGHOST" = aws-1-ap-northeast-1.pooler.supabase.com
-          test "$PGUSER" = postgres.nmbrixsegncvnjnrqqik
-          : "${PGPASSWORD:?Configure the staging database password}"
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          : "${PGPASSWORD:?Configure the production database password}"
           : "${BACKUP_DB_CA:?Configure the Supabase database certificate}"
           export PGSSLROOTCERT="$RUNNER_TEMP/worxana-postgres-ca.pem"
           printf '%s\n' "$BACKUP_DB_CA" > "$PGSSLROOTCERT"
@@ -58,4 +58,32 @@ jobs:
           esac
           test "$(check_state)" = '2|t'
           psql -X --set=ON_ERROR_STOP=1 --command="notify pgrst, 'reload schema'"
-          echo 'Verified migration 031 on worxana-lms-staging.'
+          echo 'Verified migration 031 on Worxana production.'
+      - name: Grant Super Admin if the named owner has verified their account
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-postgres-ca.pem"
+          psql -X --set=ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          select pg_advisory_xact_lock(271216005);
+          update public.profiles p
+          set role = 'super_admin'
+          from auth.users u
+          where p.id = u.id and u.email = 'info@worxanatech.com'
+            and u.email_confirmed_at is not null and u.last_sign_in_at is not null
+            and p.deactivated_at is null
+            and coalesce(u.banned_until, '-infinity'::timestamptz) <= now()
+            and p.role <> 'super_admin';
+          select case when exists (
+            select from public.profiles p join auth.users u on u.id = p.id
+            where u.email = 'info@worxanatech.com' and p.role = 'super_admin'
+              and u.email_confirmed_at is not null and u.last_sign_in_at is not null
+              and p.deactivated_at is null
+              and coalesce(u.banned_until, '-infinity'::timestamptz) <= now()
+          ) then 'Super Admin assigned and verified'
+            else 'Owner needs their first verified live sign-in'
+          end as owner_status;
+          commit;
+          SQL
