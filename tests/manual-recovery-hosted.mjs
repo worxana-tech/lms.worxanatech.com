@@ -24,6 +24,7 @@ async function cleanup(ids) {
   const list = ids.map(id => `'${id}'::uuid`).join(',')
   sql(`update public.profiles set role = 'learner' where id in (${list}) and role <> 'learner'`)
   sql(`delete from public.staff_audit_log where actor_id in (${list}) or subject_id in (${list})`)
+  sql(`delete from public.learner_notifications where learner_id in (${list})`)
   sql(`delete from public.profiles where id in (${list})`)
   sql(`delete from public.staff_audit_log where subject_id in (${list})`)
   for (const id of ids) {
