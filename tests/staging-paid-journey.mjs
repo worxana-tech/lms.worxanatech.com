@@ -72,5 +72,13 @@ try {
   console.log('PASS staging: receipt, lesson completion, quiz pass, certificate issue and holder verification')
   console.log(`STAGING FIXTURES: course ${course}, order ${order}; clearly labelled synthetic records retained for audit`)
 } catch(error) { console.error('Staging journey failed:',error.message); process.exitCode=1 }
-finally { await browser?.close(); server?.kill() }
+finally {
+  await browser?.close(); server?.kill()
+  try {
+    sql(`update public.courses set status='archived' where title='STAGING ONLY Dummy Paid Journey';
+      update public.profiles set role='learner', deactivated_at=now() where id in
+      (select id from auth.users where email ~ '^paid-journey-[0-9a-f]{16}-(owner|learner|stranger)@example[.]test$');`)
+    console.log('Staging-only dummy courses archived and synthetic accounts deactivated.')
+  } catch (error) { console.error('Staging cleanup failed:', error.message); process.exitCode=1 }
+}
 
