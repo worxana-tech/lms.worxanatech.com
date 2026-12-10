@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { quizDeadline, quizSecondsLeft, submitExpiredQuiz } from '../../../../lib/quiz-clock'
 
-export function QuizTimer({ expiresAt }) {
+export function QuizTimer({ expiresAt, children }) {
   const display = useRef(null)
   const submitted = useRef(false)
   const [seconds, setSeconds] = useState(null)
@@ -34,7 +34,8 @@ export function QuizTimer({ expiresAt }) {
         if (!response.ok) throw new Error('Quiz clock unavailable')
         const { now } = await response.json()
         if (lifecycle.signal.aborted) return
-        deadline = quizDeadline(expiresAt, now, sentAt, receivedAt)
+        const sample = quizDeadline(expiresAt, now, sentAt, receivedAt)
+        deadline = Math.min(deadline ?? sample, sample)
         setClockUnavailable(false)
         update()
       } catch {
@@ -67,7 +68,10 @@ export function QuizTimer({ expiresAt }) {
   return <>
     <p ref={display} role="timer" aria-live="off">{seconds === null ? 'Checking time remaining…' : seconds === 0 ? 'Time is up' :
       `Time remaining ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</p>
-    {clockUnavailable && <p role="status">The timer is reconnecting. You can still submit your answers.</p>}
+    {clockUnavailable && <p role="status">The timer is reconnecting. Answers unlock when the clock is available.</p>}
     {seconds === 0 && <p role="status">Submitting your selected answers…</p>}
+    <fieldset className="timed-quiz-answers" aria-label="Quiz answers" disabled={seconds === null || seconds === 0}>
+      {children}
+    </fieldset>
   </>
 }

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
-import { formatInr, orderDisplayStatus, orderPayments, orderStatus } from '../../../../lib/money'
+import { formatInr, orderDisplayStatus, orderPayments, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../../lib/money'
 import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
 import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
@@ -35,12 +35,16 @@ export default async function OrderPage({ params, searchParams }) {
   const courseAccess = data.learner_id === user.id && data.status === 'approved'
     ? (await (data.lesson_id ? client.rpc('has_lesson_access', { course: data.course_id, lesson: data.lesson_id })
       : client.rpc('has_course_access', { course: data.course_id }))).data : null
+  const balance = underpaymentBalance(data)
+  const excess = overpaymentBalance(data)
   const pending = data.status === 'pending'
-  const paymentOpen = pending && !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
+  const windowOpen = !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
+  const paymentOpen = pending && windowOpen
   const ownsOrder = role === 'learner' && data.learner_id === user.id
-  const lessonTerms = ownsOrder && pending && data.lesson_id
+  const lessonTerms = ownsOrder && (pending || balance > 0) && data.lesson_id
     ? await client.rpc('learner_lesson_outline', { course: data.course_id }).eq('id', data.lesson_id).maybeSingle() : null
-  const canPay = ownsOrder && paymentOpen && !data.paid_at && data.amount_paise > 0 && (!data.lesson_id || lessonTerms?.data)
+  const payable = pending && !data.paid_at ? data.amount_paise : balance
+  const canPay = ownsOrder && windowOpen && payable > 0 && (!data.lesson_id || lessonTerms?.data)
   const replaced = data.status === 'cancelled' &&
     ['Payment window lapsed, order re-priced', 'Earlier order payment verified'].includes(data.close_reason)
   const earlierTotals = [...new Set(history?.data?.filter(event => event.changes.state === 'Coupon applied to unpaid order')
@@ -70,6 +74,8 @@ export default async function OrderPage({ params, searchParams }) {
       {data.amount_paise === 0 && <p>No payment required.</p>}
       {data.paid_at && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}
       {refunded > 0 && <p>Refunded {formatInr(refunded)} · Net received {formatInr(held)}</p>}
+      {balance > 0 && <p>Outstanding balance <strong>{formatInr(balance)}</strong></p>}
+      {excess > 0 && <p>Excess received <strong>{formatInr(excess)}</strong>. Contact Worxana to reconcile this payment.</p>}
       {data.paid_at && <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>}
       {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
       {courseAccess && <Link href={accessLink}>{data.lesson_id ? 'Open lesson' : 'Open course'}</Link>}
@@ -87,17 +93,20 @@ export default async function OrderPage({ params, searchParams }) {
       {status === 'course-inactive' && <p className="notice" role="status">The learner needs active course access before the lesson can be unlocked.</p>}
       {status === 'special-access-error' && <p className="notice" role="status">The date must fit within the learner’s course access period.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
-      {!finance && paymentOpen && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
+      {!finance && (paymentOpen || (balance > 0 && windowOpen)) && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
       {pending && <PurchaseAccess days={data.lesson_id ? lessonTerms?.data?.special_access_days : data.courses?.default_access_days}
         special={Boolean(data.lesson_id)} courseExpiry={lessonTerms?.data?.course_expires_at} />}
-      {ownsOrder && paymentOpen && data.lesson_id && !lessonTerms?.data && <p className="notice">
+      {ownsOrder && windowOpen && payable > 0 && data.lesson_id && !lessonTerms?.data && <p className="notice">
         {lessonTerms?.error ? 'The lesson access terms could not be loaded. Refresh before paying.' : 'Active course access is required before paying for this special lesson.'}
       </p>}
       {!finance && (pending || replaced) && !data.paid_at && <p className="notice">
         Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">Worxana</Link>.
       </p>}
-      {canPay && <OrderCouponForm order={order} />}
-      {canPay && <PaymentInstructions amount={data.amount_paise} />}
+      {canPay && pending && <OrderCouponForm order={order} />}
+      {canPay && <PaymentInstructions amount={payable} />}
+      {ownsOrder && balance > 0 && !canPay && <p className="notice">
+        Share your order and payment references with <Link href="/contact">Worxana</Link> to confirm how to pay the balance.
+      </p>}
       {!finance && pending && !paymentOpen && !data.cancellation_requested_at && data.learner_id === user.id &&
         <form action={reopen}><button className="button">Reopen payment window</button></form>}
       {data.cancellation_requested_at && <p>Cancellation requested · {data.cancellation_request_reason}</p>}
