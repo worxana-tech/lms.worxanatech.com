@@ -1,22 +1,61 @@
 name: Worxana encrypted backup
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: worxana-drive-backup
+  cancel-in-progress: false
+
 jobs:
-  key-dependency-check:
+  staging-backup:
     if: github.ref == 'refs/heads/codex/worxana-backup-setup'
     runs-on: ubuntu-24.04
+    timeout-minutes: 18
     env:
-      BACKUP_KEY: ${{ secrets.WORXANA_BACKUP_SUPABASE_KEY }}
+      PGHOST: ${{ vars.WORXANA_STAGING_DB_HOST }}
+      PGUSER: ${{ vars.WORXANA_STAGING_DB_USER }}
+      PGPASSWORD: ${{ secrets.WORXANA_STAGING_DB_PASSWORD }}
+      PGCONNECT_TIMEOUT: '15'
+      BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
     steps:
-      - name: Compare backup key without exposing it
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install PostgreSQL client and age
         run: |
           set -euo pipefail
-          test -n "$BACKUP_KEY"
-          hash="$(printf '%s' "$BACKUP_KEY" | sha256sum | cut -d' ' -f1)"
-          if [ "$hash" = 'c3d84b7ce25c6d91dceb5d081dead1c38df0123d686336271caf56e3f4afd285' ]; then
-            echo 'Backup uses the earlier key'
-          else
-            echo 'Backup uses a different key'
-          fi
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
+      - name: Check for the named staging Super Admin account
+        env:
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: system
+        run: |
+          set -euo pipefail
+          : "${BACKUP_DB_CA:?Configure the Supabase CA certificate}"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-postgres-ca.pem"
+          printf '%s\n' "$BACKUP_DB_CA" > "$PGSSLROOTCERT"
+          psql --no-psqlrc --dbname=postgres --set=ON_ERROR_STOP=1 --command="select case when not exists (select from auth.users where lower(email) = 'info@worxanatech.com') then 'missing' when exists (select from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = 'info@worxanatech.com' and u.email_confirmed_at is not null and u.last_sign_in_at is not null and p.deactivated_at is null and coalesce(u.banned_until, '-infinity'::timestamptz) <= now()) then 'verified and active' else 'unverified or inactive' end as worxana_owner_account"
+      - name: Install locked Node dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Back up the staging database and private files to Google Drive
+        run: bash scripts/backup-to-drive.sh
+        env:
+          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_STAGING_BACKUP_SUPABASE_URL }}
+          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_STAGING_BACKUP_SUPABASE_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
+          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_STAGING_BACKUP_DRIVE_FOLDER }}
+          BACKUP_DRIVE_OWNER: info@worxanatech.com
+          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
+          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
+          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
