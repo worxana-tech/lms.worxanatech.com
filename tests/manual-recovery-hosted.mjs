@@ -6,9 +6,13 @@ import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 
 const url = process.env.SUPABASE_URL
-if (url !== 'https://nmbrixsegncvnjnrqqik.supabase.co' || process.env.PGUSER !== 'postgres.nmbrixsegncvnjnrqqik') {
-  throw new Error('This test is restricted to the isolated Worxana staging project.')
+const live = process.env.RUN_LIVE_SYNTHETIC_TESTS === 'yes'
+const stagingTarget = url === 'https://nmbrixsegncvnjnrqqik.supabase.co' && process.env.PGUSER === 'postgres.nmbrixsegncvnjnrqqik'
+const liveTarget = live && url === 'https://kfrkmucazlgpdzsssjqf.supabase.co' && process.env.PGUSER === 'postgres.kfrkmucazlgpdzsssjqf'
+if (!stagingTarget && !liveTarget) {
+  throw new Error('The Supabase project does not match the selected test environment.')
 }
+const appOrigin = live ? 'https://lms-worxanatech-com.vercel.app' : 'http://127.0.0.1:3101'
 const admin = createClient(url, process.env.SUPABASE_RECOVERY_SECRET, { auth: { persistSession: false } })
 const suffix = randomBytes(8).toString('hex')
 const password = randomBytes(18).toString('base64url')
@@ -33,8 +37,10 @@ async function cleanup(ids) {
   }
 }
 try {
-  const old = sql("select id from auth.users where email ~ '^manual-recovery-[0-9a-f]{16}-(owner|learner|staff)@example[.]test$'")
-  await cleanup(old ? old.split('\n') : [])
+  if (!live) {
+    const old = sql("select id from auth.users where email ~ '^manual-recovery-[0-9a-f]{16}-(owner|learner|staff)@example[.]test$'")
+    await cleanup(old ? old.split('\n') : [])
+  }
   for (const name of ['owner', 'learner', 'staff']) {
     const email = `manual-recovery-${suffix}-${name}@example.test`
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: 'Recovery test' } })
@@ -45,23 +51,25 @@ try {
   const learner = accounts[1]
   const staff = accounts[2]
   sql(`update public.profiles set role = case id when '${owner.id}'::uuid then 'super_admin' when '${staff.id}'::uuid then 'admin' else role end where id in ('${owner.id}'::uuid, '${staff.id}'::uuid)`)
-  server = spawn('node', ['node_modules/next/dist/bin/next', 'start', '-p', '3101'], {
-    env: { ...process.env, APP_URL: 'http://127.0.0.1:3101', AUTH_CAPTCHA: 'off', VERCEL_ENV: '' }, stdio: 'ignore',
-  })
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try { if ((await fetch('http://127.0.0.1:3101/account')).ok) break } catch {}
-    await delay(1000)
-    if (attempt === 29) throw new Error('Application failed to start')
+  if (!live) {
+    server = spawn('node', ['node_modules/next/dist/bin/next', 'start', '-p', '3101'], {
+      env: { ...process.env, APP_URL: appOrigin, AUTH_CAPTCHA: 'off', VERCEL_ENV: '' }, stdio: 'ignore',
+    })
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try { if ((await fetch(`${appOrigin}/account`)).ok) break } catch {}
+      await delay(1000)
+      if (attempt === 29) throw new Error('Application failed to start')
+    }
   }
   browser = await chromium.launch({ headless: true })
   const context = await browser.newContext()
   const page = await context.newPage()
-  await page.goto('http://127.0.0.1:3101/account')
+  await page.goto(`${appOrigin}/account`)
   await page.getByLabel('Email address').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL('**/dashboard')
-  await page.goto('http://127.0.0.1:3101/dashboard/access')
+  await page.goto(`${appOrigin}/dashboard/access`)
   const form = page.locator('form').filter({ hasText: 'Manual password recovery' })
   await form.getByLabel('Learner email').fill(learner.email)
   await form.getByLabel('Verification note').fill('Verified on a test phone call')
@@ -70,7 +78,10 @@ try {
   const linkField = form.getByLabel('Password reset link')
   await linkField.waitFor()
   const link = await linkField.inputValue()
-  assert.ok(/^http:\/\/127\.0\.0\.1:3101\/account\/manual-recovery#(?:[0-9a-f]{56}|[0-9a-f]{64})$/.test(link), 'The recovery link has the expected origin and token format')
+  const linkUrl = new URL(link)
+  assert.equal(linkUrl.origin, appOrigin)
+  assert.equal(linkUrl.pathname, '/account/manual-recovery')
+  assert.ok(/^#(?:[0-9a-f]{56}|[0-9a-f]{64})$/.test(linkUrl.hash), 'The recovery link has the expected token format')
   const student = await browser.newContext()
   const studentPage = await student.newPage()
   await studentPage.goto(link)
@@ -83,7 +94,7 @@ try {
   assert.equal((await login.auth.signInWithPassword({ email: learner.email, password: newPassword })).error, null)
   await studentPage.goto(link)
   await studentPage.waitForURL('**/account?mode=forgot&status=link-error')
-  console.log('PASS: recovery link, password change, new login and single-use rejection on staging')
+  console.log(`PASS: recovery link, password change, new login and single-use rejection on ${live ? 'production' : 'staging'}`)
 } catch (error) {
   console.error('Recovery verification failed:', error.message)
   process.exitCode = 1
