@@ -1347,6 +1347,58 @@ test('Audit A: archived and replaced Drive links count once until the last publi
   })
 })
 
+test('Audit follow-up: archiving the last course queues Drive removal once', async () => {
+  const first = id(970), second = id(971), sole = id(972), firstLesson = id(973), secondLesson = id(974), soleLesson = id(975)
+  const a = 'https://drive.google.com/file/d/audit-course-shared/view'
+  const b = 'https://drive.google.com/file/d/audit-course-new/view'
+  const only = 'https://drive.google.com/file/d/audit-course-sole/view'
+  await db.query("insert into public.courses(id,title,status) values($1,'First','published'),($2,'Second','published'),($3,'Sole','published')", [first,second,sole])
+  await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$4,'First',$7,true),($2,$5,'Second',$7,true),($3,$6,'Sole',$8,true)", [firstLesson,secondLesson,soleLesson,first,second,sole,a,only])
+  await as(owner, async () => { await grant(first); await grant(second); await grant(sole) })
+  await as(admin, async () => {
+    for (const [c,l,u] of [[first,firstLesson,a],[second,secondLesson,a],[sole,soleLesson,only]]) await db.query('select public.confirm_restricted_drive($1,$2,$3)',[c,l,u])
+    await db.query('update public.lessons set drive_url=$2 where id=$1',[firstLesson,b])
+    await db.query('select public.confirm_restricted_drive($1,$2,$3)',[first,firstLesson,b])
+  })
+  const pending = () => db.query('select recording_url,recording_key,ended_at from public.drive_sharing_to_remove() where learner_id=$1 and recording_url=any($2::text[])',[learner,[a,b,only]])
+  await as(owner, async () => assert.equal((await pending()).rows.length,0))
+  await as(admin, () => db.query("update public.courses set status='archived' where id=any($1::uuid[])",[[second,sole]]))
+  await as(learner, async () => assert.equal((await db.query('select public.has_course_access($1) as allowed',[second])).rows[0].allowed,false))
+  await as(owner, async () => {
+    const rows=(await pending()).rows
+    assert.deepEqual(rows.map(r=>r.recording_url).sort(),[a,only].sort())
+    for(const row of rows) {
+      await db.query('select public.mark_drive_sharing_removed($1,$2,$3)',[learner,row.recording_key,row.ended_at])
+      await db.query('select public.mark_drive_sharing_removed($1,$2,$3)',[learner,row.recording_key,row.ended_at])
+    }
+    assert.equal((await pending()).rows.length,0)
+  })
+})
+
+test('Audit follow-up: acknowledged course removal stays cleared until access resumes', async () => {
+  const course=id(980), lesson=id(981), url='https://drive.google.com/file/d/audit-ack-continuity/view'
+  await db.query("insert into public.courses(id,title,status) values($1,'Acknowledgement continuity','published')",[course])
+  await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$2,'Recording',$3,true)",[lesson,course,url])
+  await as(owner,()=>grant(course))
+  await as(admin,()=>db.query('select public.confirm_restricted_drive($1,$2,$3)',[course,lesson,url]))
+  const queue=()=>db.query('select recording_key,ended_at::text from public.drive_sharing_to_remove() where learner_id=$1 and recording_url=$2',[learner,url])
+  const acknowledge=async row=>db.query('select public.mark_drive_sharing_removed($1,$2,$3)',[learner,row.recording_key,row.ended_at])
+  await as(admin,()=>db.query("update public.courses set status='archived' where id=$1",[course]))
+  let first
+  await as(owner,async()=>{ const rows=(await queue()).rows; assert.equal(rows.length,1); first=rows[0]; await acknowledge(first); assert.equal((await queue()).rows.length,0) })
+  await as(admin,()=>db.query('update public.lessons set published=false where id=$1',[lesson]))
+  await as(owner,async()=>assert.equal((await queue()).rows.length,0,'Lesson archival must not requeue an acknowledged removal'))
+  await as(admin,async()=>{
+    await db.query("update public.courses set status='published' where id=$1",[course])
+    await db.query('update public.lessons set published=true where id=$1',[lesson])
+    await db.query('select public.confirm_restricted_drive($1,$2,$3)',[course,lesson,url])
+  })
+  await as(learner,async()=>assert.equal((await db.query('select public.has_lesson_access($1,$2) as allowed',[course,lesson])).rows[0].allowed,true))
+  await as(owner,async()=>assert.equal((await queue()).rows.length,0))
+  await as(admin,()=>db.query("update public.courses set status='archived' where id=$1",[course]))
+  await as(owner,async()=>{ const rows=(await queue()).rows; assert.equal(rows.length,1); assert.notEqual(String(rows[0].ended_at),String(first.ended_at)); await acknowledge(rows[0]); assert.equal((await queue()).rows.length,0) })
+})
+
 test('Audit C: staff can first mark special attendance after a post-session course revocation', async () => {
   const offer = id(950), special = id(951), lateLearner = id(952), courseOnly = id(953)
   const learnerCases = [[learner, 'learner@example.com'], [stranger, 'stranger@example.com'],

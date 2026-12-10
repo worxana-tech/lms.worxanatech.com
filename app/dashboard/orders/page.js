@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { formatInr, orderDisplayStatus, orderStatus, underpaymentBalance } from '../../../lib/money'
+import { formatInr, orderDisplayStatus, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../lib/money'
 import { financeFilters } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
@@ -84,12 +84,14 @@ export default async function OrdersPage({ searchParams }) {
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
       records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => {
         const balance = underpaymentBalance(order)
+        const excess = overpaymentBalance(order)
         return <li key={order.id}>
           <h2><Link href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
           {order.lesson_id && <p>Special lesson in {order.course_title || order.courses?.title}</p>}
           {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
           <p>{orderDisplayStatus(order)} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
           {balance > 0 && <p>Outstanding balance {formatInr(balance)}</p>}
+          {excess > 0 && <p>Excess received {formatInr(excess)}</p>}
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
         </li>
       })}</ul> : !invalid && <p className="notice">No matching orders.</p>}

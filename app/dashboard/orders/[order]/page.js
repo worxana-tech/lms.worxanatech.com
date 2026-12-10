@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
-import { formatInr, orderDisplayStatus, orderPayments, orderStatus, underpaymentBalance } from '../../../../lib/money'
+import { formatInr, orderDisplayStatus, orderPayments, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../../lib/money'
 import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
 import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
@@ -36,6 +36,7 @@ export default async function OrderPage({ params, searchParams }) {
     ? (await (data.lesson_id ? client.rpc('has_lesson_access', { course: data.course_id, lesson: data.lesson_id })
       : client.rpc('has_course_access', { course: data.course_id }))).data : null
   const balance = underpaymentBalance(data)
+  const excess = overpaymentBalance(data)
   const pending = data.status === 'pending'
   const windowOpen = !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
   const paymentOpen = pending && windowOpen
@@ -74,6 +75,7 @@ export default async function OrderPage({ params, searchParams }) {
       {data.paid_at && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}
       {refunded > 0 && <p>Refunded {formatInr(refunded)} · Net received {formatInr(held)}</p>}
       {balance > 0 && <p>Outstanding balance <strong>{formatInr(balance)}</strong></p>}
+      {excess > 0 && <p>Excess received <strong>{formatInr(excess)}</strong>. Contact Worxana to reconcile this payment.</p>}
       {data.paid_at && <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>}
       {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
       {courseAccess && <Link href={accessLink}>{data.lesson_id ? 'Open lesson' : 'Open course'}</Link>}
