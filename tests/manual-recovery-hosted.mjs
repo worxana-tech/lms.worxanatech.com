@@ -76,7 +76,7 @@ try {
   await studentPage.goto(link)
   await studentPage.waitForURL('**/account?mode=reset')
   const newPassword = randomBytes(18).toString('base64url')
-  await studentPage.getByLabel('New password').fill(newPassword)
+  await studentPage.getByLabel('New password', { exact: true }).fill(newPassword)
   await studentPage.getByRole('button', { name: 'Save password' }).click()
   await studentPage.waitForURL('**/dashboard')
   const login = createClient(url, process.env.SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } })
