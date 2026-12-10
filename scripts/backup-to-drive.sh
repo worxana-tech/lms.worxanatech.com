@@ -20,6 +20,7 @@ fi
 mkdir "$stage/data"
 node scripts/backup-archive.mjs export "$stage/data"
 pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=auth --file="$stage/data/database.dump"
+node scripts/backup-archive.mjs verify-archive "$stage/data"
 
 backup_day=$(TZ=Asia/Kolkata date +%F)
 archive="$stage/worxana-$backup_day.tar.gz.age"

@@ -34,7 +34,7 @@ export default async function AttendanceRegister({ params, searchParams }) {
         return <li key={row.learner_id}>
           <Link href={`/dashboard/learners/${row.learner_id}`}>{person?.full_name || person?.email || 'Learner record'}</Link>
           <p>{row.present == null ? 'Not marked' : `${row.present ? 'Present' : 'Absent'} · Marked ${dateTimeInIndia(row.marked_at)} IST`}</p>
-          {canMark && !person?.deactivated_at && <form action={saveAttendance.bind(null, course, lesson, row.learner_id)}>
+          {canMark && <form action={saveAttendance.bind(null, course, lesson, row.learner_id)}>
             <label>Attendance<select name="attendance" required defaultValue={row.present == null ? '' : row.present ? 'present' : 'absent'}>
               <option value="" disabled>Select attendance</option><option value="present">Present</option><option value="absent">Absent</option>
             </select></label>

@@ -10,7 +10,7 @@ export async function GET(request) {
   if (invalid) return new Response('Check the export filters.', { status: 400 })
   const columns = ['id', 'order_id', 'course_id', 'course_title', 'learner_id', 'learner_name', 'learner_email',
     'kind', 'bank_reference', 'amount_inr', 'occurred_on', 'recorded_at', 'recorded_by_name', 'recorded_by', 'reason',
-    'purchase_type', 'item_title', 'lesson_id']
+    'purchase_type', 'item_title', 'lesson_id', 'refund_of_reference']
   const entries = []
   const size = 500
   for (let offset = 0; ; offset += size) {

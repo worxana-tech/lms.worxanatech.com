@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { createReadStream, openAsBlob } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { createClient } from '@supabase/supabase-js'
 
 function required(key) {
@@ -28,6 +31,59 @@ async function checksum(file) {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(file)) hash.update(chunk)
   return hash.digest('hex')
+}
+
+export async function referencedHandouts(lines) {
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+  const paths = new Set()
+  let columns
+  let complete = false
+  for await (const line of lines) {
+    if (!columns) {
+      const header = /^COPY (?:"public"|public)\.(?:"lessons"|lessons) \(([^()]+)\) FROM stdin;$/.exec(line)
+      if (!header) continue
+      columns = header[1].split(',').map(name => name.trim().replace(/^"|"$/g, ''))
+      if (!['id', 'course_id', 'has_handout'].every(name => columns.includes(name))) {
+        throw new Error('The lessons data is missing handout reference columns')
+      }
+      continue
+    }
+    if (line === '\\.') {
+      complete = true
+      break
+    }
+    const fields = line.split('\t')
+    const value = column => fields[columns.indexOf(column)]
+    if (fields.length !== columns.length || !['t', 'f'].includes(value('has_handout'))) {
+      throw new Error('A lesson row in the database dump is malformed')
+    }
+    if (value('has_handout') === 'f') continue
+    const version = value('handout_version') ?? '\\N'
+    const lesson = value('id')
+    const course = value('course_id')
+    if (!uuid.test(course) || !uuid.test(lesson) || (version !== '\\N' && !uuid.test(version))) {
+      throw new Error('A lesson in the database dump has an invalid handout reference')
+    }
+    paths.add(course + '/' + lesson + '/' + (version === '\\N' ? 'handout' : version) + '.pdf')
+  }
+  if (!complete) throw new Error('Could not read the complete public.lessons data from the database dump')
+  return paths
+}
+
+async function dumpHandouts(file) {
+  const dump = spawn('pg_restore', ['--exit-on-error', '--data-only', '--schema=public', '--table=lessons', '--file=-', file],
+    { stdio: ['ignore', 'pipe', 'ignore'] })
+  const finished = once(dump, 'close').then(([code]) => {
+    if (code !== 0) throw new Error('pg_restore could not read the archived lessons table')
+  })
+  const lines = createInterface({ input: dump.stdout, crlfDelay: Infinity })
+  try {
+    const [paths] = await Promise.all([referencedHandouts(lines), finished])
+    return paths
+  } finally {
+    lines.close()
+    if (dump.exitCode === null) dump.kill()
+  }
 }
 
 function checked({ data, error }, action) {
@@ -74,17 +130,38 @@ async function exportStorage(directory) {
   console.log(`Archived ${manifest.objects.length} private Storage objects.`)
 }
 
+export async function validateArchiveFiles(directory, manifest, handouts) {
+  if (manifest.format !== 1 || !Array.isArray(manifest.buckets) || !Array.isArray(manifest.objects)) {
+    throw new Error('Invalid Storage archive manifest')
+  }
+  const buckets = new Set(manifest.buckets.map(bucket => bucket.id))
+  const archived = new Set()
+  for (const [index, entry] of manifest.objects.entries()) {
+    const path = entry.bucket + '/' + entry.key
+    if (entry.file !== String(index) || !buckets.has(entry.bucket) || typeof entry.key !== 'string'
+      || archived.has(path) || await checksum(join(directory, 'objects', entry.file)) !== entry.sha256) {
+      throw new Error('An archive object failed checksum validation')
+    }
+    archived.add(path)
+  }
+  for (const handout of handouts) {
+    if (!archived.has('course-handouts/' + handout)) {
+      throw new Error('Database dump references a handout missing from the archive: ' + handout)
+    }
+  }
+}
+
+async function verifyArchive(directory, manifest) {
+  await validateArchiveFiles(directory, manifest, await dumpHandouts(join(directory, 'database.dump')))
+}
+
 async function verifyRestore(directory) {
   const manifest = JSON.parse(await readFile(join(directory, 'storage.json'), 'utf8'))
   const target = projectRef(required('RESTORE_SUPABASE_URL'))
-  if (manifest.format !== 1 || manifest.source === target || !databaseMatches(target)) {
+  if (manifest.source === target || !databaseMatches(target)) {
     throw new Error('Supply a separate Supabase project and its matching database connection')
   }
-  for (const [index, entry] of manifest.objects.entries()) {
-    if (entry.file !== String(index) || await checksum(join(directory, 'objects', entry.file)) !== entry.sha256) {
-      throw new Error('An archive object failed checksum validation')
-    }
-  }
+  await verifyArchive(directory, manifest)
   return manifest
 }
 
@@ -170,6 +247,7 @@ async function main() {
   const [command, input] = process.argv.slice(2)
   if (!input) throw new Error('Supply an archive path or a staging directory')
   if (command === 'export') await exportStorage(input)
+  else if (command === 'verify-archive') await verifyArchive(input, JSON.parse(await readFile(join(input, 'storage.json'), 'utf8')))
   else if (command === 'upload') await uploadDrive(input)
   else if (command === 'verify-restore') await verifyRestore(input)
   else if (command === 'restore') await restoreStorage(input)

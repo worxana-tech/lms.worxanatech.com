@@ -8,6 +8,7 @@ import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
 import { claimCertificate } from './quiz/actions'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
+import { PurchaseAccess } from '../../purchase-access'
 
 function CheckoutForm({ action, label }) {
   return <form action={action} className="checkout-form">
@@ -23,7 +24,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!client) notFound()
 
   const { data: record, error } = await client.from('courses')
-    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
@@ -93,9 +94,12 @@ export default async function CoursePage({ params, searchParams }) {
     {record.description && <p className="course-copy">{record.description}</p>}
     {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
     {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
-    {!enrolment && record.price_paise && <p>{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
-      {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
-    </p>}
+    {!enrolment && record.price_paise && <>
+      <p>{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
+        {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
+      </p>
+      <PurchaseAccess days={record.default_access_days} />
+    </>}
     {!enrolment && outline.data?.length > 0 && <section className="panel editor-panel">
       <h2>Course outline</h2>
       <ol>{outline.data.map((lesson, index) => <li key={index}>
@@ -129,9 +133,11 @@ export default async function CoursePage({ params, searchParams }) {
           {lesson.is_special && <p className="hint">{lesson.locked ? 'Locked special lesson' :
             `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
           {!lesson.locked && completed.has(lesson.id) && <p className="hint">Completed</p>}
-          {lesson.locked ? lesson.special_price_paise ?
+          {lesson.locked ? lesson.special_price_paise ? <>
+            <PurchaseAccess days={lesson.special_access_days} special courseExpiry={lesson.course_expires_at} />
             <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
               label={`Unlock lesson · ${formatInr(lesson.special_price_paise + checkoutTax(lesson.special_price_paise, taxRate))}`} />
+            </>
             : <p>Worxana has not opened this lesson for purchase yet.</p>
             : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
             <button type="submit" className="button">Open lesson</button>

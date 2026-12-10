@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
-import { formatInr, orderDisplayStatus, orderStatus } from '../../../../lib/money'
+import { formatInr, orderDisplayStatus, orderPayments, orderStatus } from '../../../../lib/money'
 import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
-import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
+import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
+import { PurchaseAccess } from '../../../purchase-access'
 
 const paymentQr = {
   vpa: 'vyapar.176686389336@hdfcbank',
@@ -17,7 +18,7 @@ export default async function OrderPage({ params, searchParams }) {
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
   const entry = await client.from('course_orders')
-    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title)')
+    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title,default_access_days)')
     .eq('id', order).maybeSingle()
   if (entry.error) throw new Error('Order could not load')
   if (!entry.data) notFound()
@@ -25,7 +26,7 @@ export default async function OrderPage({ params, searchParams }) {
   const finance = role === 'super_admin'
   const { status } = await searchParams
   const [ledger, people, history, specialAccess] = finance ? await Promise.all([
-    client.from('bank_payment_events').select('id,kind,reference,amount_paise,recorded_at,reason,occurred_on').eq('order_id', order).order('occurred_on').order('recorded_at'),
+    readBankLedger(client, order),
     client.rpc('staff_people', { ids: [data.learner_id] }),
     client.from('staff_audit_log').select('id,recorded_at,changes').eq('resource', 'course_orders').eq('subject_id', order).order('recorded_at'),
     data.lesson_id ? client.from('special_lesson_access').select('expires_at,revoked_at').eq('order_id', order).maybeSingle() : null,
@@ -36,16 +37,17 @@ export default async function OrderPage({ params, searchParams }) {
       : client.rpc('has_course_access', { course: data.course_id }))).data : null
   const pending = data.status === 'pending'
   const paymentOpen = pending && !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
-  const canPay = role === 'learner' && data.learner_id === user.id && paymentOpen && !data.paid_at && data.amount_paise > 0
+  const ownsOrder = role === 'learner' && data.learner_id === user.id
+  const lessonTerms = ownsOrder && pending && data.lesson_id
+    ? await client.rpc('learner_lesson_outline', { course: data.course_id }).eq('id', data.lesson_id).maybeSingle() : null
+  const canPay = ownsOrder && paymentOpen && !data.paid_at && data.amount_paise > 0 && (!data.lesson_id || lessonTerms?.data)
   const replaced = data.status === 'cancelled' &&
     ['Payment window lapsed, order re-priced', 'Earlier order payment verified'].includes(data.close_reason)
   const earlierTotals = [...new Set(history?.data?.filter(event => event.changes.state === 'Coupon applied to unpaid order')
     .map(event => event.changes.before?.amount_paise).filter(total => Number.isInteger(total) && total > 0 && total !== data.amount_paise))]
-  const canRecordPayment = !data.paid_at && (pending || replaced || (data.status === 'approved' && data.amount_paise === 0 && earlierTotals.length > 0))
-  const received = data.paid_at ? (data.received_paise ?? data.amount_paise) : 0
-  const refundable = received - data.refunded_paise
-  const difference = data.status === 'cancelled' ? refundable : refundable - data.amount_paise
-  const needsReconciliation = data.status === 'paid' && received !== data.amount_paise && difference !== 0
+  const { received, refunded, held } = orderPayments(data)
+  const difference = held - data.amount_paise
+  const needsReconciliation = data.status === 'paid' && difference !== 0
   const reopen = reopenOrder.bind(null, order, data.course_id, data.lesson_id)
   const accessLink = data.lesson_id ? `/courses/${data.course_id}/lessons/${data.lesson_id}` : `/courses/${data.course_id}`
   return <main id="main" className="shell">
@@ -66,9 +68,9 @@ export default async function OrderPage({ params, searchParams }) {
       <p>Total {formatInr(data.amount_paise)}</p>
       {data.subtotal_paise == null && data.tax_paise > 0 && <p>Price {formatInr(data.amount_paise - data.tax_paise)} · Tax {formatInr(data.tax_paise)}</p>}
       {data.amount_paise === 0 && <p>No payment required.</p>}
-      {data.paid_at && received !== data.amount_paise && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}
-      {data.refunded_paise > 0 && <p>Refunded {formatInr(data.refunded_paise)}</p>}
-      {data.paid_at && <p>Payment confirmed <time dateTime={data.paid_at}>{data.paid_at.slice(0, 10)}</time></p>}
+      {data.paid_at && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}
+      {refunded > 0 && <p>Refunded {formatInr(refunded)} · Net received {formatInr(held)}</p>}
+      {data.paid_at && <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>}
       {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
       {courseAccess && <Link href={accessLink}>{data.lesson_id ? 'Open lesson' : 'Open course'}</Link>}
       {!finance && data.status === 'approved' && !courseAccess && <p>Access has ended. <Link href={`/courses/${data.course_id}`}>Check your options on the course page</Link>.</p>}
@@ -78,12 +80,19 @@ export default async function OrderPage({ params, searchParams }) {
       {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the new total before paying. If you already sent money, share your bank and original order references with <Link href="/contact">Worxana</Link>.</p>}
       {status === 'requested' && <p className="notice" role="status">Worxana will check for payment before closing this order.</p>}
       {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
-      {status === 'bank-amount' && <p className="notice" role="status">The verified amount must match the current total or an earlier total listed below.</p>}
+      {status === 'bank-reference' && <p className="notice" role="status">That bank reference is already recorded. Check the statement and ledger for the correct transaction.</p>}
+      {status === 'refund-credit' && <p className="notice" role="status">Choose the original bank credit below to record a refund.</p>}
+      {status === 'refund-amount' && <p className="notice" role="status">Check the selected credit, its remaining balance and the refund date on the bank statement.</p>}
       {status === 'reconciliation' && <p className="notice" role="status">Reconcile the verified amount before approving access.</p>}
       {status === 'course-inactive' && <p className="notice" role="status">The learner needs active course access before the lesson can be unlocked.</p>}
       {status === 'special-access-error' && <p className="notice" role="status">The date must fit within the learner’s course access period.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
       {!finance && paymentOpen && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
+      {pending && <PurchaseAccess days={data.lesson_id ? lessonTerms?.data?.special_access_days : data.courses?.default_access_days}
+        special={Boolean(data.lesson_id)} courseExpiry={lessonTerms?.data?.course_expires_at} />}
+      {ownsOrder && paymentOpen && data.lesson_id && !lessonTerms?.data && <p className="notice">
+        {lessonTerms?.error ? 'The lesson access terms could not be loaded. Refresh before paying.' : 'Active course access is required before paying for this special lesson.'}
+      </p>}
       {!finance && (pending || replaced) && !data.paid_at && <p className="notice">
         Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">Worxana</Link>.
       </p>}
@@ -108,21 +117,22 @@ export default async function OrderPage({ params, searchParams }) {
     </section>
     {finance && <section className="panel editor-panel">
       <h2>Bank reconciliation</h2>
-      {canRecordPayment && <>
+      <details open={pending || undefined} className="subsection">
+        <summary>{received > 0 ? 'Record another bank credit' : 'Record a bank credit'}</summary>
         {replaced && <p className="notice">Use this order if the bank credit quotes this reference. Recording it can close the unpaid replacement.</p>}
-        {earlierTotals.length > 0 && <p className="hint">Earlier totals for this order {earlierTotals.map(total => formatInr(total)).join(', ')}. Enter the amount on the bank statement.</p>}
-        <BankForm order={order} kind="payment" amount={data.amount_paise || undefined} placedAt={data.placed_at} />
-      </>}
-      {data.paid_at && difference > 0 && (received !== data.amount_paise || data.status === 'cancelled') &&
-        <p className="notice">Received {formatInr(received)} against an order total of {formatInr(data.amount_paise)}.
-          {' '}Refund {formatInr(difference)} through the bank and record it below{needsReconciliation ? ' before approving access' : ''}.</p>}
-      {needsReconciliation && difference < 0 && <p className="notice">The order total is {formatInr(data.amount_paise)} and the amount held is {formatInr(refundable)}.
-        Record a full refund before the learner places a new order at the current total.</p>}
+        <p className="hint">Enter the actual amount and unique reference from the bank statement.</p>
+        {earlierTotals.length > 0 && <p className="hint">Earlier totals for this order {earlierTotals.map(total => formatInr(total)).join(', ')}.</p>}
+        <BankForm order={order} kind="payment" amount={received === 0 ? data.amount_paise : undefined} earliestDate={indiaLocalInput(data.placed_at).slice(0, 10)} />
+      </details>
+      {needsReconciliation && difference > 0 && <p className="notice">
+        Net received {formatInr(held)} exceeds the order total by {formatInr(difference)}. Record any excess refund against the original credit before approving access.
+      </p>}
+      {needsReconciliation && difference < 0 && <p className="notice">
+        The order is short by {formatInr(-difference)}. Record a verified balance payment or record a refund of an incorrect transfer.
+      </p>}
       {data.status === 'paid' && !needsReconciliation && <form className="subsection" action={changeOrder.bind(null, order, 'approve')}>
         <button className="button">{data.lesson_id ? 'Approve lesson access' : 'Approve course access'}</button>
       </form>}
-      {refundable > 0 && ['paid', 'approved', 'cancelled'].includes(data.status) &&
-        <BankForm order={order} kind="refund" amount={refundable} placedAt={data.placed_at} />}
       {specialAccess?.data && !specialAccess.data.revoked_at && <details className="subsection"><summary>Manage special lesson access</summary>
         <form action={changeSpecialAccess.bind(null, order, false)}>
           <label>Last day of access (IST)<input type="date" name="expiry" required
@@ -136,10 +146,7 @@ export default async function OrderPage({ params, searchParams }) {
         </form>
       </details>}
       {ledger.error && <p className="notice">Ledger entries could not be loaded.</p>}
-      {ledger.data?.length > 0 && <ul>{ledger.data.map(event =>
-        <li key={event.id}><strong>{event.kind === 'payment' ? 'Payment' : 'Refund'}</strong><p>{formatInr(event.amount_paise)} · {event.reference} · Bank date {event.occurred_on}</p>
-          <p className="hint">Recorded {dateTimeInIndia(event.recorded_at)} IST</p>
-          {event.reason && <p>{event.reason}</p>}</li>)}</ul>}
+      {ledger.data?.length > 0 && <BankLedger order={order} events={ledger.data} approved={data.status === 'approved'} />}
       {history.data?.length > 0 && <details><summary>Order status history</summary><ol>{history.data.map(event =>
         <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {event.changes.state || orderStatus[event.changes.after] || 'Order updated'}</li>)}</ol></details>}
     </section>}
@@ -171,14 +178,51 @@ function PaymentInstructions({ amount }) {
     : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>
 }
 
-function BankForm({ order, kind, amount, placedAt }) {
+async function readBankLedger(client, order) {
+  const data = []
+  const size = 500
+  for (let offset = 0; ; offset += size) {
+    const page = await client.from('bank_payment_events').select('id,kind,reference,amount_paise,recorded_at,reason,occurred_on,refund_of,funds_access')
+      .eq('order_id', order).order('occurred_on').order('recorded_at').order('id').range(offset, offset + size - 1)
+    if (page.error) return page
+    data.push(...page.data)
+    if (page.data.length < size) return { data }
+  }
+}
+
+function BankLedger({ order, events, approved }) {
+  const byId = new Map(events.map(event => [event.id, event]))
+  const refunded = new Map()
+  for (const event of events) {
+    if (event.refund_of) refunded.set(event.refund_of, (refunded.get(event.refund_of) ?? 0) + event.amount_paise)
+  }
+  return <ul className="record-list">{events.map(event => {
+    const payment = event.kind === 'payment'
+    const balance = event.amount_paise - (refunded.get(event.id) ?? 0)
+    return <li key={event.id}>
+      <strong>{payment ? 'Payment' : 'Refund'} · {formatInr(event.amount_paise)}</strong>
+      <p>{event.reference} · Bank statement date {dateInIndia(event.occurred_on)}</p>
+      <p className="hint">Recorded {dateTimeInIndia(event.recorded_at)} IST</p>
+      {event.refund_of && <p>Refund of {byId.get(event.refund_of)?.reference}</p>}
+      {payment && approved && <p>{event.funds_access ? 'Funds this access' : 'Additional credit'}</p>}
+      {event.reason && <p>{event.reason}</p>}
+      {payment && balance > 0 && <details className="subsection">
+        <summary>Record refund for {event.reference} · {formatInr(balance)} remaining</summary>
+        <BankForm order={order} kind="refund" amount={balance} earliestDate={event.occurred_on} refundCredit={event.id} />
+      </details>}
+    </li>
+  })}</ul>
+}
+
+function BankForm({ order, kind, amount, earliestDate, refundCredit }) {
   return <form className="subsection" action={changeOrder.bind(null, order, kind)}>
+    {refundCredit && <input type="hidden" name="refundCredit" value={refundCredit} />}
     <label>{kind === 'payment' ? 'Verified amount received' : 'Amount already refunded'} in INR
       <input name="amount" type="number" min="0.01" step="0.01" max={kind === 'refund' ? amount / 100 : undefined}
         defaultValue={kind === 'payment' && amount ? amount / 100 : undefined} required />
     </label>
     <label>Bank transaction reference<input name="reference" required minLength={6} maxLength={80} /></label>
-    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min={indiaLocalInput(placedAt).slice(0, 10)}
+    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min={earliestDate}
       max={indiaLocalInput(new Date()).slice(0, 10)} /></label>
     <label>Verification or refund reason<textarea name="reason" rows={2} required maxLength={500} /></label>
     <button className="button">{kind === 'payment' ? 'Record verified payment' : 'Record refund'}</button>

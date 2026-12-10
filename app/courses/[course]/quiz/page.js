@@ -35,7 +35,7 @@ export default async function CourseQuiz({ params, searchParams }) {
     </form>}
     {quiz.questions.length > 0 && (quiz.sitting_id || (!quiz.time_limit_minutes && canStart)) &&
       <form className="panel" action={submitQuiz.bind(null, course, quiz.sitting_id ?? randomUUID())}>
-        {quiz.sitting_id && <QuizTimer key={quiz.sitting_id} remainingMs={quiz.remaining_ms} />}
+        {quiz.sitting_id && <QuizTimer key={quiz.sitting_id} expiresAt={quiz.expires_at} />}
         {quiz.questions.map((question, index) => <fieldset key={question.id}>
           <legend>{index + 1}. {question.prompt}</legend>
           {question.choices.map((choice, choiceIndex) => <label className="inline-check" key={choiceIndex}>

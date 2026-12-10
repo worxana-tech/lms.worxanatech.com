@@ -19,6 +19,7 @@ fi
 mkdir "$stage/data"
 age --decrypt --identity "$RESTORE_AGE_IDENTITY" --output "$stage/backup.tar.gz" "$1"
 tar -xzf "$stage/backup.tar.gz" -C "$stage/data" --no-same-owner --no-same-permissions
+# Compare the captured lesson references and archived PDF checksums before any writes.
 node scripts/backup-archive.mjs verify-restore "$stage/data"
 
 pg_restore --list "$stage/data/database.dump" | awk '/ TABLE DATA public | SEQUENCE SET public | TABLE DATA auth (users|identities) /' > "$stage/restore-list"

@@ -1,40 +1,73 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { quizDeadline, quizSecondsLeft, submitExpiredQuiz } from '../../../../lib/quiz-clock'
 
-export function QuizTimer({ remainingMs }) {
+export function QuizTimer({ expiresAt }) {
   const display = useRef(null)
+  const submitted = useRef(false)
   const [seconds, setSeconds] = useState(null)
+  const [clockUnavailable, setClockUnavailable] = useState(false)
   useEffect(() => {
     const form = display.current?.closest('form')
-    if (!form || !Number.isFinite(remainingMs)) return
-    const end = performance.now() + remainingMs
-    let submitted = false
-    let interval
-    const markSubmitted = () => { submitted = true }
+    if (!form || !Number.isFinite(Date.parse(expiresAt))) return
+    const lifecycle = new AbortController()
+    let deadline = null
+    let syncing = false
+    let retryAt = 0
+    const markSubmitted = () => { submitted.current = true }
     form.addEventListener('submit', markSubmitted)
     const update = () => {
-      const left = Math.max(0, Math.ceil((end - performance.now()) / 1000))
+      if (submitted.current || deadline === null) return
+      const left = quizSecondsLeft(deadline, performance.now())
       setSeconds(left)
-      if (left > 0) return
-      clearInterval(interval)
-      if (!submitted) form.requestSubmit()
-      // Form submission must capture the selected values before its controls are disabled.
-      for (const field of form.querySelectorAll('fieldset')) field.disabled = true
-      for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = true
+      if (left === 0) submitExpiredQuiz(form, submitted)
     }
-    interval = setInterval(update, 200)
-    update()
-    document.addEventListener('visibilitychange', update)
+    async function sync() {
+      if (syncing || submitted.current) return
+      syncing = true
+      const sentAt = performance.now()
+      try {
+        const response = await fetch('/api/quiz-clock', { cache: 'no-store',
+          signal: AbortSignal.any([lifecycle.signal, AbortSignal.timeout(5000)]) })
+        const receivedAt = performance.now()
+        if (!response.ok) throw new Error('Quiz clock unavailable')
+        const { now } = await response.json()
+        if (lifecycle.signal.aborted) return
+        deadline = quizDeadline(expiresAt, now, sentAt, receivedAt)
+        setClockUnavailable(false)
+        update()
+      } catch {
+        if (!lifecycle.signal.aborted && deadline === null) setClockUnavailable(true)
+        retryAt = performance.now() + 2000
+      } finally {
+        syncing = false
+      }
+    }
+    const interval = setInterval(() => {
+      update()
+      if (deadline === null && performance.now() >= retryAt) sync()
+    }, 200)
+    const resume = () => {
+      if (document.visibilityState !== 'visible') return
+      update()
+      sync()
+    }
+    sync()
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', resume)
     return () => {
+      lifecycle.abort()
       clearInterval(interval)
       form.removeEventListener('submit', markSubmitted)
-      document.removeEventListener('visibilitychange', update)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('pageshow', resume)
     }
-  }, [remainingMs])
+  }, [expiresAt])
   return <>
-    <p ref={display} role="timer" aria-live="off">{seconds === null ? 'Timing started' : seconds === 0 ? 'Time is up' :
+    <p ref={display} role="timer" aria-live="off">{seconds === null ? 'Checking time remaining…' : seconds === 0 ? 'Time is up' :
       `Time remaining ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</p>
+    {clockUnavailable && <p role="status">The timer is reconnecting. You can still submit your answers.</p>}
     {seconds === 0 && <p role="status">Submitting your selected answers…</p>}
   </>
 }

@@ -9,12 +9,23 @@ let passwordRequests = 0
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
 const fixturePerson = '00000000-0000-4000-8000-000000000043'
+const fixtureSpecialCourse = '00000000-0000-4000-8000-000000000007'
+const fixtureLesson = '00000000-0000-4000-8000-000000000008'
+const fixtureVerified = '2026-12-09T19:30:00Z'
 const checkoutOrders = {
   open: fixtureOrder,
   expired: '00000000-0000-4000-8000-000000000044',
   cancelRequested: '00000000-0000-4000-8000-000000000045',
   paid: '00000000-0000-4000-8000-000000000046',
+  special: '00000000-0000-4000-8000-000000000047',
 }
+const fixtureCredits = [
+  { id: 'bank-original', kind: 'payment', reference: 'FIXTURE-123', amount_paise: 500000, occurred_on: '2026-12-09', recorded_at: fixtureVerified, funds_access: true },
+  { id: 'bank-duplicate', kind: 'payment', reference: 'FIXTURE-DUP', amount_paise: 500000, occurred_on: '2026-12-10', recorded_at: '2026-12-10T03:00:00Z' },
+  { id: 'bank-refund', kind: 'refund', reference: 'FIXTURE-RETURN', amount_paise: 500000, occurred_on: '2026-12-10', recorded_at: '2026-12-10T04:00:00Z', refund_of: 'bank-duplicate' },
+]
+const fixtureSpecial = { id: fixtureLesson, title: 'Private fixture session', is_special: true, locked: true,
+  special_price_paise: 500000, special_access_days: 30, course_expires_at: '2026-12-12T04:00:00Z' }
 const fixtureRoles = ['admin', 'super_admin', 'learner']
 const fixtureSessions = new Map()
 for (const [index, role] of fixtureRoles.entries()) {
@@ -27,35 +38,49 @@ for (const [index, role] of fixtureRoles.entries()) {
   fixtureSessions.set(access_token, { role, user, cookie })
 }
 
-function authenticatedFixture({ pathname, searchParams }, { role, user }) {
+function authenticatedFixture({ pathname, searchParams }, { role, user }, args) {
   const finance = role === 'super_admin'
   switch (pathname) {
     case '/auth/v1/user': return user
     case '/rest/v1/profiles': return { role, deactivated_at: null }
     case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
     case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
-    case '/rest/v1/courses': return [{ id: fixtureCourse, title: 'Fixture course' }]
+    case '/rest/v1/courses': {
+      const special = searchParams.get('id') === `eq.${fixtureSpecialCourse}`
+      return [{ id: special ? fixtureSpecialCourse : fixtureCourse, title: 'Fixture course', price_paise: 500000, default_access_days: 60 }]
+    }
+    case '/rest/v1/rpc/has_course_access': return args?.course === fixtureSpecialCourse
+    case '/rest/v1/rpc/learner_lesson_outline': return [fixtureSpecial]
+    case '/rest/v1/rpc/can_take_quiz': return false
+    case '/rest/v1/lesson_progress':
+    case '/rest/v1/course_enrolments': return []
     case '/rest/v1/course_orders': {
       const id = searchParams.get('id')?.slice(3)
       if (!Object.values(checkoutOrders).includes(id) || (role !== 'learner' && !finance)) return []
       const learner = [...fixtureSessions.values()].find(session => session.role === 'learner').user
-      return { id, learner_id: learner.id, course_id: fixtureCourse, item_title: 'Fixture course', lesson_id: null,
-        status: id === checkoutOrders.paid ? 'paid' : 'pending', amount_paise: 500000, tax_paise: 0, refunded_paise: 0,
+      const paid = id === checkoutOrders.paid
+      const special = id === checkoutOrders.special
+      return { id, learner_id: learner.id, course_id: special ? fixtureSpecialCourse : fixtureCourse,
+        item_title: special ? fixtureSpecial.title : 'Fixture course', lesson_id: special ? fixtureLesson : null,
+        status: paid ? 'approved' : 'pending', amount_paise: 500000, tax_paise: 0,
+        received_paise: paid ? 1000000 : null, refunded_paise: paid ? 500000 : 0,
+        courses: { title: 'Fixture course', default_access_days: 60 },
         placed_at: '2026-12-09T03:00:00Z', payment_due_at: new Date(Date.now() + (id === checkoutOrders.expired ? -1 : 1) * 3600000).toISOString(),
-        paid_at: id === checkoutOrders.paid ? '2026-12-09T03:30:00Z' : null,
+        paid_at: paid ? fixtureVerified : null,
         cancellation_requested_at: id === checkoutOrders.cancelRequested ? '2026-12-09T03:30:00Z' : null }
     }
-    case '/rest/v1/bank_payment_events':
+    case '/rest/v1/bank_payment_events': return finance && searchParams.get('order_id') === `eq.${checkoutOrders.paid}` ? fixtureCredits : []
+    case '/rest/v1/rpc/order_payment_activity': return fixtureCredits.map(({ id, kind, amount_paise, occurred_on, recorded_at }) => ({ id, kind, amount_paise, occurred_on, recorded_at }))
     case '/rest/v1/staff_audit_log': return []
     case '/rest/v1/rpc/finance_checkout_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
       learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
       refunded_paise: 0, placed_at: '2026-12-09T03:00:00Z' }] : []
-    case '/rest/v1/rpc/finance_checkout_summary': return finance ? { gross: 500000, refunds: 0, successful: 1,
+    case '/rest/v1/rpc/finance_checkout_summary': return finance ? { gross: 1000000, refunds: 500000, successful: 1,
       pending: 0, failed: 0, cancelled: 0, courses: [], days: [] } : null
-    case '/rest/v1/rpc/finance_checkout_ledger': return finance ? [{ id: fixtureOrder, order_id: fixtureOrder, course_id: fixtureCourse,
+    case '/rest/v1/rpc/finance_checkout_ledger': return finance ? fixtureCredits.map(credit => ({ ...credit, order_id: checkoutOrders.paid, course_id: fixtureCourse,
       course_title: 'Fixture course', learner_id: fixturePerson, learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid',
-      kind: 'payment', bank_reference: 'FIXTURE-123', amount_paise: 500000, recorded_at: '2026-12-09T03:30:00Z', recorded_by: user.id,
-      item_title: 'Fixture special lesson', lesson_id: fixturePerson }] : []
+      bank_reference: credit.reference, recorded_by: user.id, refund_of_reference: credit.refund_of ? 'FIXTURE-DUP' : null,
+      item_title: 'Fixture special lesson', lesson_id: fixturePerson })) : []
     default: return undefined
   }
 }
@@ -95,7 +120,9 @@ const api = createServer(async (incoming, outgoing) => {
   }
   const session = fixtureSessions.get(incoming.headers.authorization?.replace(/^Bearer /, ''))
   if (session) {
-    const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1'), session)
+    let body = ''
+    for await (const chunk of incoming) body += chunk
+    const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1'), session, body ? JSON.parse(body) : null)
     outgoing.writeHead(data === undefined ? 404 : 200, { 'Content-Type': 'application/json' })
     outgoing.end(JSON.stringify(data ?? null))
     return
@@ -339,8 +366,9 @@ test('staff can see the learner directory and only Super Admin can view finance 
   assert.match(csv, /"Fixture course","[^"]+","Pilot Learner","learner@example\.invalid"/)
   assert.match(csv, /amount_inr,occurred_on,recorded_at,recorded_by_name,recorded_by/)
   assert.match(csv, /"5000\.00",.*"Bank Reviewer"/)
-  assert.match(csv, /"2026-12-09T09:00:00\.000\+05:30"/)
+  assert.match(csv, /"2026-12-10T01:00:00\.000\+05:30"/)
   assert.match(csv, /"Special lesson","Fixture special lesson"/)
+  assert.match(csv, /"refund","FIXTURE-RETURN","5000\.00"[^\n]*"FIXTURE-DUP"/)
 })
 
 test('the approved QR and exact order total appear only on the learner’s payable order', async () => {
@@ -365,6 +393,58 @@ test('the approved QR and exact order total appear only on the learner’s payab
   }
   assert.ok(!(await order(checkoutOrders.open, owner)).includes(qr))
   assert.equal((await fetch(url(checkoutOrders.open), { redirect: 'manual' })).status, 307)
+})
+
+test('course and special lesson checkout show their access terms before payment', async () => {
+  const learner = [...fixtureSessions.values()].find(({ role }) => role === 'learner')
+  const get = path => fetch(configured + path, { headers: { Cookie: learner.cookie } })
+  for (const path of ['/courses/' + fixtureCourse, '/dashboard/orders/' + checkoutOrders.open]) {
+    const page = await get(path)
+    assert.equal(page.status, 200)
+    assert.match((await page.text()).replaceAll('<!-- -->', ''), /60 days of access from approval/)
+  }
+  for (const path of ['/courses/' + fixtureSpecialCourse, '/dashboard/orders/' + checkoutOrders.special]) {
+    const page = await get(path)
+    assert.equal(page.status, 200)
+    const text = (await page.text()).replaceAll('<!-- -->', '')
+    assert.match(text, /Up to 30 days of access from approval/)
+    assert.ok(text.includes(fixtureSpecial.course_expires_at) && text.includes('if that comes first'))
+    assert.match(text, /₹5,000\.00/)
+  }
+})
+
+test('paid order, printable receipt, finance totals and CSV report the same bank movements in IST', async () => {
+  const [, owner, learner] = [...fixtureSessions.values()]
+  const path = '/dashboard/orders/' + checkoutOrders.paid
+  const get = (route, session) => fetch(configured + route, { headers: { Cookie: session.cookie } })
+  for (const [route, session] of [[path, owner], [path + '/receipt', learner]]) {
+    const page = await get(route, session)
+    assert.equal(page.status, 200)
+    const text = (await page.text()).replace(/<[^>]*>/g, '')
+    assert.match(text, /amount received ₹10,000\.00/i)
+    assert.match(text, /Refunded ₹5,000\.00 · Net received ₹5,000\.00/)
+    assert.match(text, /First payment verified on 10 December 2026/)
+    assert.match(text, /Bank statement date 9 December 2026/)
+  }
+  const finance = await get('/dashboard/orders', owner)
+  assert.equal(finance.status, 200)
+  const summary = (await finance.text()).replace(/<[^>]*>/g, '')
+  assert.match(summary, /Gross collections₹10,000\.00/)
+  assert.match(summary, /Refunds₹5,000\.00/)
+  assert.match(summary, /Net collections₹5,000\.00/)
+  const exported = await get('/dashboard/orders/export', owner)
+  const csv = await exported.text()
+  assert.match(csv, /"payment","FIXTURE-DUP","5000\.00"/)
+  assert.match(csv, /"refund","FIXTURE-RETURN","5000\.00","2026-12-10"[^\n]*"FIXTURE-DUP"/)
+})
+
+test('the quiz clock returns a fresh server time without caching', async () => {
+  const before = Date.now()
+  const response = await fetch(configured + '/api/quiz-clock')
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const { now } = await response.json()
+  assert.ok(now >= before && now <= Date.now())
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {

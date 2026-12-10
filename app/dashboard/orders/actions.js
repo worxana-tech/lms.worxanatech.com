@@ -19,7 +19,8 @@ const checkoutErrors = {
 
 const reconciliationErrors = {
   'Bank transaction date must be on or after the order date': 'bank-date',
-  'Payment must match the current or an earlier order total': 'bank-amount',
+  'Choose the payment to refund': 'refund-credit',
+  'Invalid refund amount, date or order stage': 'refund-amount',
   'Reconcile the verified amount before approving access': 'reconciliation',
   'The learner needs active course access for this lesson': 'course-inactive',
 }
@@ -70,13 +71,15 @@ export async function changeOrder(order, action, form) {
     const bankReference = String(form.get('reference') ?? '').trim()
     const reason = String(form.get('reason') ?? '').trim()
     const bank_date = form.get('bankDate')
-    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference) || !reason || reason.length > 500 || !isIsoDate(bank_date)) redirect(`${path}?status=invalid`)
+    const refundCredit = action === 'refund' ? form.get('refundCredit') : null
+    if (!amount || !/^[A-Z0-9][A-Z0-9-]{5,79}$/i.test(bankReference) || !reason || reason.length > 500 || !isIsoDate(bank_date)
+      || (action === 'refund' && !isRecordId(refundCredit))) redirect(`${path}?status=invalid`)
     result = await client.rpc('record_dated_bank_event', {
-      order_reference: order, kind: action, bank_reference: bankReference, amount, reason, bank_date,
+      order_reference: order, kind: action, bank_reference: bankReference, amount, reason, bank_date, refund_credit: refundCredit,
     })
   }
   const status = Object.hasOwn(reconciliationErrors, result.error?.message)
-    ? reconciliationErrors[result.error.message] : result.error ? 'error' : 'saved'
+    ? reconciliationErrors[result.error.message] : result.error?.code === '23505' ? 'bank-reference' : result.error ? 'error' : 'saved'
   redirect(`${path}?status=${status}`)
 }
 
