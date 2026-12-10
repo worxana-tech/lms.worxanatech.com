@@ -25,7 +25,7 @@ export function CaseQuestion({ item, next }) {
       <strong>{correct ? 'Good call.' : 'Consider another approach.'}</strong>
       <p>{item.choices[checked][1]}</p>
       {correct && next && <Link href={`/practice/${next.slug}`}>Try the next case →</Link>}
-      {correct && !next && <Link href="/#practice">Back to the practice desk →</Link>}
+      {correct && !next && <Link href="/practice">Back to the practice desk →</Link>}
       {!correct && <p>Choose another answer and check it again.</p>}
     </div>}</div>
   </form>

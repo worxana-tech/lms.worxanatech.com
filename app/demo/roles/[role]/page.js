@@ -104,6 +104,7 @@ function AdminView() {
   return <>
     <section className="role-panel" id="courses">
       <h2>Manage courses</h2>
+      <p><Link href="/demo/quiz">Manage assessment · Word quiz upload →</Link></p>
       <CourseQueue courses={demoCourses} />
     </section>
     <section className="role-panel" id="activity">
@@ -116,6 +117,7 @@ function AdminView() {
 
 function SuperAdminView() {
   return <>
+    <p><Link href="/demo/quiz">Manage assessment · Word quiz upload →</Link></p>
     <section className="role-panel" id="approvals">
       <h2>Approval queue</h2>
       <AccessQueue orders={orders} />

@@ -25,6 +25,7 @@ test('guests can discover a case, retry a decision and continue through all thre
     const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
     await page.goto(app)
     await page.getByRole('link', { name: 'Try a free case' }).click()
+    await page.getByRole('link', { name: /Triage an email outage/ }).click()
     for (const [title, answer] of [['Triage an email outage', 1], ['Route a laptop request', 0], ['Plan a service update', 2]]) {
       await page.getByRole('heading', { name: title }).waitFor()
       const check = page.getByRole('button', { name: 'Check my decision' })
@@ -41,13 +42,13 @@ test('guests can discover a case, retry a decision and continue through all thre
       }
     }
     await page.getByRole('link', { name: 'Back to the practice desk' }).click()
-    await page.waitForURL(app + '/#practice')
+    await page.waitForURL(app + '/practice')
     assert.equal(await page.locator('.case-card').count(), 3)
     assert.equal((await page.request.get(app + '/practice/unknown')).status(), 404)
 
     courses = [{ id: 'fixture', title: 'Service operations', summary: 'A published fixture.' }]
     await page.goto(app)
-    await page.getByRole('link', { name: 'Explore courses', exact: true }).click()
+    await page.getByRole('link', { name: 'Explore courses', exact: true }).first().click()
     await page.getByRole('searchbox', { name: 'Search courses' }).fill('no match')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await page.getByRole('link', { name: 'Service operations', exact: true }).waitFor()

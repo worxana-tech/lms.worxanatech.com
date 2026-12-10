@@ -84,7 +84,7 @@ export default async function AccountPage({ searchParams }) {
     <aside className="auth-art account-practice" aria-label="Free practice">
       <p className="auth-headline">New to the service desk?</p>
       <p>Try a short case and get feedback before creating an account.</p>
-      <Link href="/#practice">Explore free cases →</Link>
+      <Link href="/practice">Explore free cases →</Link>
     </aside>
   </main>
 }

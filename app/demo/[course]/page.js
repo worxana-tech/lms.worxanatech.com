@@ -13,7 +13,7 @@ export default async function DemoCourse({ params }) {
   return <main id="main" className="demo-course">
     <section className="course-banner">
       <div className="shell">
-        <p><Link href="/#catalogue">← Back to catalogue</Link></p>
+        <p><Link href="/catalogue">← Back to catalogue</Link></p>
         <p className="eyebrow">Demo course · {path.title}</p>
         <h1>{course.title}</h1>
         <p className="course-blurb">{course.summary}</p>

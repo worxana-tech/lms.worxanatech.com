@@ -6,7 +6,8 @@ export function LessonPreview({ course }) {
   const [lessonIndex, setLessonIndex] = useState(0)
   const [choice, setChoice] = useState(null)
   const [checked, setChecked] = useState(false)
-  const [title, body] = course.lessons[lessonIndex]
+  const [title, body, handout] = course.lessons[lessonIndex]
+  const sampleRecording = 'https://drive.google.com/file/d/1v7T9tGRQznTzXe2TMceW2TA3lni8JZTe'
   return <div className="preview-layout">
     <aside aria-label="Course outline" className="outline-panel">
       <h2>Course outline</h2>
@@ -22,6 +23,16 @@ export function LessonPreview({ course }) {
         <h2>{title}</h2>
         <p>{body}</p>
       </section>
+      {handout && <section className="demo-materials" aria-labelledby="materials-title">
+        <h3 id="materials-title">Lesson materials</h3>
+        <p className="hint">Sample video for checking the player and a demo PDF handout.</p>
+        <iframe className="lesson-video" src={`${sampleRecording}/preview`}
+          title={`Sample recording for ${title}`} loading="lazy" referrerPolicy="no-referrer" allowFullScreen />
+        <div className="account-links">
+          <a href={`${sampleRecording}/view`} target="_blank" rel="noreferrer">Open sample in Google Drive ↗</a>
+          <a href={`/demo/materials/${handout}`} download>Download sample PDF ↓</a>
+        </div>
+      </section>}
       <form className="knowledge-check" onSubmit={event => { event.preventDefault(); setChecked(true) }}>
         <h3>Try a knowledge check</h3>
         <fieldset>

@@ -80,7 +80,7 @@ export default async function CoursePage({ params, searchParams }) {
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
   return <main id="main" className="shell course-detail">
-    <Link className="back-link" href="/#catalogue">← Course catalogue</Link>
+    <Link className="back-link" href="/catalogue">← Course catalogue</Link>
     <section className="course-intro" aria-labelledby="course-title">
       <h1 id="course-title">{record.title}</h1>
       {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"

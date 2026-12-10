@@ -19,7 +19,7 @@ export default async function PracticeCase({ params }) {
   if (index === -1) notFound()
   const item = practiceCases[index]
   return <main id="main" className="shell case-page">
-    <Link className="back-link" href="/#practice">← All practice cases</Link>
+    <Link className="back-link" href="/practice">← All practice cases</Link>
     <div className="case-workspace">
       <section className="case-brief">
         <CaseArt slug={slug} />
@@ -29,6 +29,6 @@ export default async function PracticeCase({ params }) {
       </section>
       <CaseQuestion key={slug} item={item} next={practiceCases[index + 1] ?? null} />
     </div>
-    <p className="case-footnote">Free, ungraded practice. <Link href="/#catalogue">Explore the course catalogue</Link></p>
+    <p className="case-footnote">Free, ungraded practice. <Link href="/catalogue">Explore the course catalogue</Link></p>
   </main>
 }

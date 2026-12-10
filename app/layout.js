@@ -3,6 +3,9 @@ import './aqua.css'
 import './learning.css'
 import Link from 'next/link'
 import { demoModeEnabled } from '../lib/demo-courses'
+import { accountCaptcha } from '../lib/account-captcha'
+import { googleSignInEnabled } from '../lib/transport'
+import { LoginDialog } from './account/login-dialog'
 
 export const metadata = {
   title: 'Worxana Technologies | ServiceNow training',
@@ -20,11 +23,11 @@ export default function Layout({ children }) {
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
           <div className="site-sections">
-            <Link href="/#practice">Practice desk</Link>
-            <Link href="/#catalogue">Courses</Link>
-            <Link href={demoModeEnabled() ? '/#paths' : '/learning-paths'}>Learning paths</Link>
+            <Link href="/practice">Practice desk</Link>
+            <Link href="/catalogue">Courses</Link>
+            <Link href="/learning-paths">Learning paths</Link>
           </div>
-          <Link href={demoModeEnabled() ? '/demo/roles' : '/dashboard'} className="nav-account">My account</Link>
+          <LoginDialog demo={demoModeEnabled()} google={googleSignInEnabled()} siteKey={accountCaptcha().siteKey} />
         </nav>
       </div>
     </header>

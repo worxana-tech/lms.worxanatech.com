@@ -199,7 +199,7 @@ async function html(url = configured) {
 }
 
 test('missing connection settings display a setup notice', async () => {
-  assert.match(await html(setup), /course catalogue is awaiting setup/)
+  assert.match(await html(setup + '/catalogue'), /course catalogue is awaiting setup/)
 })
 
 test('the public site uses the Worxana wordmark and serves only the current policy pages', async () => {
@@ -223,7 +223,7 @@ test('catalogue requests only public fields and published status, and renders te
     { id: 'a', title: 'ServiceNow ⚙', summary: '<script>fixture()</script>' },
     { id: 'b', title: 'Workflow Basics', summary: '' },
   ] }
-  const page = await html()
+  const page = await html(configured + '/catalogue')
   assert.match(page, /ServiceNow ⚙/)
   assert.match(page, /Workflow Basics/)
   assert.match(page, /&lt;script&gt;fixture\(\)&lt;\/script&gt;/)
@@ -238,7 +238,7 @@ test('catalogue requests only public fields and published status, and renders te
 
 test('an empty successful response displays the empty catalogue', async () => {
   response = { status: 200, body: [] }
-  assert.match(await html(), /Courses will appear here as they are published/)
+  assert.match(await html(configured + '/catalogue'), /Courses will appear here as they are published/)
 })
 
 test('API errors and unexpected successful payloads display the error message', async () => {
@@ -247,7 +247,7 @@ test('API errors and unexpected successful payloads display the error message', 
     { status: 200, body: { message: 'private fixture database error' } },
   ]) {
     response = fixture
-    const page = await html()
+    const page = await html(configured + '/catalogue')
     assert.match(page, /catalogue is temporarily unavailable/)
     assert.doesNotMatch(page, /private fixture database error/)
   }
@@ -255,7 +255,7 @@ test('API errors and unexpected successful payloads display the error message', 
 
 test('a stalled API request times out and displays the error message', async () => {
   response = { hang: true }
-  assert.match(await html(), /catalogue is temporarily unavailable/)
+  assert.match(await html(configured + '/catalogue'), /catalogue is temporarily unavailable/)
 })
 
 test('account forms distinguish sign-in, registration, and recovery', async () => {
@@ -267,7 +267,7 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.match(signup, /autoComplete="new-password"/i)
   const forgot = await html(`${configured}/account?mode=forgot`)
   assert.match(forgot, /Send a reset link/)
-  assert.doesNotMatch(forgot, /name="password"/)
+  assert.doesNotMatch(forgot.split('<main')[1].split('</main>')[0], /name="password"/)
 })
 
 async function accountForm(origin, { path = '/account', cookie, button } = {}) {
@@ -331,7 +331,8 @@ test('explicit no-CAPTCHA mode signs in without forwarding a challenge token', a
 test('Google sign-in uses the server-chosen callback and a PKCE cookie', async () => {
   assert.doesNotMatch(await html(`${setup}/account`), /Continue with Google/)
   assert.match(await html(`${configured}/account?mode=signup`), /Continue with Google/)
-  assert.doesNotMatch(await html(`${configured}/account?mode=forgot`), /Continue with Google/)
+  const recovery = await html(`${configured}/account?mode=forgot`)
+  assert.doesNotMatch(recovery.split('<main')[1].split('</main>')[0], /Continue with Google/)
   const body = await accountForm(configured, { button: 'Continue with Google' })
   body.set('next', 'https://example.invalid/elsewhere')
   const response = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
@@ -531,8 +532,8 @@ test('demo routes and sample courses are available only in a demo environment', 
     startApp({ ...settings, VERCEL_ENV: 'production' }),
     startApp({ ...settings, VERCEL_ENV: '', WORXANA_HOSTED: '1' }),
   ])
-  const landing = await html(demo)
-  assert.match(landing, /Explore learning paths/)
+  const landing = await html(demo + '/catalogue')
+  assert.match(landing, /Course catalogue/)
   assert.match(landing, /6<!-- --> <!-- -->courses/)
   const course = await html(`${demo}/demo/platform-essentials`)
   assert.match(course, /Course outline/)
@@ -551,7 +552,7 @@ test('demo routes and sample courses are available only in a demo environment', 
   for (const origin of production) {
     const publicLanding = await html(origin)
     assert.doesNotMatch(publicLanding, /ServiceNow Platform Essentials/)
-    for (const path of ['/demo/platform-essentials', '/demo/roles', '/demo/roles/super-admin']) {
+    for (const path of ['/demo/platform-essentials', '/demo/roles', '/demo/roles/super-admin', '/demo/quiz', '/demo/materials/navigation']) {
       const response = await fetch(new URL(path, origin), { redirect: 'manual' })
       assert.equal(response.status, 404)
     }

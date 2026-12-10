@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { importWordQuiz, previewWordQuiz } from './actions'
 
-export function WordQuizImport({ course, published }) {
+export function WordQuizImport({ course, published, demoPreview, demoImport }) {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [result, setResult] = useState(null)
@@ -21,16 +21,16 @@ export function WordQuizImport({ course, published }) {
       setResult(null)
       try {
         if (action === 'preview') {
-          setPreview(await previewWordQuiz(course, data))
+          setPreview(await (demoPreview || previewWordQuiz)(course, data))
         } else {
           data.set('importMode', mode)
           data.set('requestId', preview.requestId)
           data.set('digest', preview.digest)
-          const saved = await importWordQuiz(course, data)
+          const saved = await (demoImport || importWordQuiz)(course, data)
           setResult(saved)
           if (saved.imported) {
             setPreview(null)
-            router.refresh()
+            if (!demoImport) router.refresh()
           }
         }
       } catch {
@@ -57,6 +57,12 @@ export function WordQuizImport({ course, published }) {
         {preview.warnings.map(warning => <li key={warning}>{warning}</li>)}
       </ul>}
     </div>
+    {result?.questions?.length > 0 && <div><h3>Imported demo questions</h3>
+      <ol>{result.questions.map(question => <li key={question.number}>{question.prompt}
+        <ul>{question.choices.map((choice, index) => <li key={index}>{choice}
+          {question.correct_choices.includes(index + 1) && ' (Correct)'}</li>)}</ul>
+      </li>)}</ol>
+    </div>}
     {preview?.questions?.length > 0 && <>
       <h3>Questions in {preview.name}</h3>
       <ol className="word-questions">{preview.questions.map(question => <li key={question.number} value={question.number}>
