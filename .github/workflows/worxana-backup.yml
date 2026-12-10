@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           test "$PGHOST" = aws-1-ap-northeast-1.pooler.supabase.com
           test "$PGUSER" = postgres.nmbrixsegncvnjnrqqik
-          test "$(git rev-parse HEAD)" = 49f555b324427404f2dd140f4d4dc27b63c233cd
+          test "$(git rev-parse HEAD)" = 4c7422c6776317a91e39971d4921124ebf3a4ce2
           export PGSSLROOTCERT="$RUNNER_TEMP/worxana-staging-ca.pem"
           printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
           node tests/manual-recovery-hosted.mjs
