@@ -99,6 +99,23 @@ nav a:hover { text-decoration: underline; }
 .policy-page address { font-style: normal; }
 .word-questions > li { margin-block: 1rem; }
 .checkout-form { max-width: 28rem; }
+.order-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .75rem 1.5rem;
+  margin-block: 1.25rem;
+  padding-block: 1.25rem;
+  border-block: 1px solid var(--border);
+}
+.order-payment > div { flex: 1 1 20rem; min-width: 0; }
+.order-payment h3 { margin: 0; font-size: 1.18rem; }
+.order-payment p { line-height: 1.55; }
+.order-payment-qr { width: min(100%, 17rem); margin: 0; }
+.order-payment-qr a { display: inline-flex; align-items: center; min-height: 44px; }
+.order-payment-qr-frame { position: relative; aspect-ratio: 1; overflow: hidden; background: #fff; }
+/* Frame the square scan area with its white margin. The download is the full bank image. */
+.order-payment-qr-frame img { position: absolute; top: -120.89%; left: -44%; width: 188.22%; max-width: none; height: auto; }
 .training-home, .demo-course { padding: 0; }
 .training-hero { background: #102f28; color: #f9fdf8; overflow: hidden; }
 .hero-inner { display: grid; grid-template-columns: 1.04fr 1fr; position: relative; min-height: 28rem; align-items: center; }

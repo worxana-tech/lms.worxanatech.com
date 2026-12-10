@@ -6,6 +6,12 @@ import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../ac
 import { dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
 
+const paymentQr = {
+  vpa: 'vyapar.176686389336@hdfcbank',
+  payee: 'Worxana Technologies LLP',
+  image: '/payments/worxana-hdfc-qr.jpg',
+}
+
 export default async function OrderPage({ params, searchParams }) {
   const { order } = await params
   if (!isRecordId(order)) notFound()
@@ -28,11 +34,9 @@ export default async function OrderPage({ params, searchParams }) {
   const courseAccess = data.learner_id === user.id && data.status === 'approved'
     ? (await (data.lesson_id ? client.rpc('has_lesson_access', { course: data.course_id, lesson: data.lesson_id })
       : client.rpc('has_course_access', { course: data.course_id }))).data : null
-  const vpa = process.env.UPI_PAYEE_VPA
-  const payee = process.env.UPI_PAYEE_NAME?.trim()
-  const showVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
   const pending = data.status === 'pending'
   const paymentOpen = pending && !data.cancellation_requested_at && Date.parse(data.payment_due_at) > Date.now()
+  const canPay = role === 'learner' && data.learner_id === user.id && paymentOpen && !data.paid_at && data.amount_paise > 0
   const replaced = data.status === 'cancelled' &&
     ['Payment window lapsed, order re-priced', 'Earlier order payment verified'].includes(data.close_reason)
   const earlierTotals = [...new Set(history?.data?.filter(event => event.changes.state === 'Coupon applied to unpaid order')
@@ -83,10 +87,8 @@ export default async function OrderPage({ params, searchParams }) {
       {!finance && (pending || replaced) && !data.paid_at && <p className="notice">
         Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">Worxana</Link>.
       </p>}
-      {role === 'learner' && data.learner_id === user.id && paymentOpen && <OrderCouponForm order={order} />}
-      {!finance && paymentOpen && <p className="notice">{showVpa
-        ? <>Pay exactly {formatInr(data.amount_paise)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
-        : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>}
+      {canPay && <OrderCouponForm order={order} />}
+      {canPay && <PaymentInstructions amount={data.amount_paise} />}
       {!finance && pending && !paymentOpen && !data.cancellation_requested_at && data.learner_id === user.id &&
         <form action={reopen}><button className="button">Reopen payment window</button></form>}
       {data.cancellation_requested_at && <p>Cancellation requested · {data.cancellation_request_reason}</p>}
@@ -142,6 +144,31 @@ export default async function OrderPage({ params, searchParams }) {
         <li key={event.id}>{dateTimeInIndia(event.recorded_at)} IST · {event.changes.state || orderStatus[event.changes.after] || 'Order updated'}</li>)}</ol></details>}
     </section>}
   </main>
+}
+
+function PaymentInstructions({ amount }) {
+  const vpa = process.env.UPI_PAYEE_VPA?.trim()
+  const payee = process.env.UPI_PAYEE_NAME?.trim()
+  if (vpa?.toLowerCase() === paymentQr.vpa) {
+    return <section className="order-payment" aria-labelledby="upi-payment-heading">
+      <div>
+        <h3 id="upi-payment-heading">Pay {formatInr(amount)} by UPI</h3>
+        <p>Scan the QR in your UPI app, check that the payee is <strong>{paymentQr.payee}</strong>, and enter the exact amount above.</p>
+        <p className="hint">UPI ID <code>{paymentQr.vpa}</code></p>
+        <p>After paying, <Link href="/contact">send Worxana</Link> your UPI transaction reference (UTR) and the order reference above. Worxana verifies the payment before approving access.</p>
+      </div>
+      <figure className="order-payment-qr">
+        <div className="order-payment-qr-frame">
+          <img src={paymentQr.image} width={847} height={1600} alt="HDFC payment QR for Worxana Technologies LLP" />
+        </div>
+        <a href={paymentQr.image} download>Save QR image</a>
+      </figure>
+    </section>
+  }
+  const validVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
+  return <p className="notice">{validVpa
+    ? <>Pay exactly {formatInr(amount)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
+    : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>
 }
 
 function BankForm({ order, kind, amount, placedAt }) {

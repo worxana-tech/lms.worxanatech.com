@@ -9,7 +9,13 @@ let passwordRequests = 0
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
 const fixturePerson = '00000000-0000-4000-8000-000000000043'
-const fixtureRoles = ['admin', 'super_admin']
+const checkoutOrders = {
+  open: fixtureOrder,
+  expired: '00000000-0000-4000-8000-000000000044',
+  cancelRequested: '00000000-0000-4000-8000-000000000045',
+  paid: '00000000-0000-4000-8000-000000000046',
+}
+const fixtureRoles = ['admin', 'super_admin', 'learner']
 const fixtureSessions = new Map()
 for (const [index, role] of fixtureRoles.entries()) {
   const id = `00000000-0000-4000-8000-00000000005${index}`
@@ -21,14 +27,26 @@ for (const [index, role] of fixtureRoles.entries()) {
   fixtureSessions.set(access_token, { role, user, cookie })
 }
 
-function authenticatedFixture(path, { role, user }) {
+function authenticatedFixture({ pathname, searchParams }, { role, user }) {
   const finance = role === 'super_admin'
-  switch (path) {
+  switch (pathname) {
     case '/auth/v1/user': return user
     case '/rest/v1/profiles': return { role, deactivated_at: null }
     case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
     case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
     case '/rest/v1/courses': return [{ id: fixtureCourse, title: 'Fixture course' }]
+    case '/rest/v1/course_orders': {
+      const id = searchParams.get('id')?.slice(3)
+      if (!Object.values(checkoutOrders).includes(id) || (role !== 'learner' && !finance)) return []
+      const learner = [...fixtureSessions.values()].find(session => session.role === 'learner').user
+      return { id, learner_id: learner.id, course_id: fixtureCourse, item_title: 'Fixture course', lesson_id: null,
+        status: id === checkoutOrders.paid ? 'paid' : 'pending', amount_paise: 500000, tax_paise: 0, refunded_paise: 0,
+        placed_at: '2026-12-09T03:00:00Z', payment_due_at: new Date(Date.now() + (id === checkoutOrders.expired ? -1 : 1) * 3600000).toISOString(),
+        paid_at: id === checkoutOrders.paid ? '2026-12-09T03:30:00Z' : null,
+        cancellation_requested_at: id === checkoutOrders.cancelRequested ? '2026-12-09T03:30:00Z' : null }
+    }
+    case '/rest/v1/bank_payment_events':
+    case '/rest/v1/staff_audit_log': return []
     case '/rest/v1/rpc/finance_checkout_orders': return finance ? [{ id: fixtureOrder, course_title: 'Fixture course', status: 'paid',
       learner_name: 'Pilot Learner', learner_email: 'learner@example.invalid', amount_paise: 500000,
       refunded_paise: 0, placed_at: '2026-12-09T03:00:00Z' }] : []
@@ -77,7 +95,7 @@ const api = createServer(async (incoming, outgoing) => {
   }
   const session = fixtureSessions.get(incoming.headers.authorization?.replace(/^Bearer /, ''))
   if (session) {
-    const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1').pathname, session)
+    const data = authenticatedFixture(new URL(incoming.url, 'http://127.0.0.1'), session)
     outgoing.writeHead(data === undefined ? 404 : 200, { 'Content-Type': 'application/json' })
     outgoing.end(JSON.stringify(data ?? null))
     return
@@ -124,7 +142,8 @@ before(async () => {
   await once(api, 'listening')
   const apiUrl = `http://127.0.0.1:${api.address().port}`
   configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
-    AUTH_CAPTCHA: 'turnstile', TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0' })
+    AUTH_CAPTCHA: 'turnstile', TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0',
+    UPI_PAYEE_VPA: 'vyapar.176686389336@hdfcbank' })
   setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0' })
 })
 
@@ -322,6 +341,30 @@ test('staff can see the learner directory and only Super Admin can view finance 
   assert.match(csv, /"5000\.00",.*"Bank Reviewer"/)
   assert.match(csv, /"2026-12-09T09:00:00\.000\+05:30"/)
   assert.match(csv, /"Special lesson","Fixture special lesson"/)
+})
+
+test('the approved QR and exact order total appear only on the learner’s payable order', async () => {
+  const [ , owner, learner] = [...fixtureSessions.values()]
+  const url = id => `${configured}/dashboard/orders/${id}`
+  const order = async (id, session) => {
+    const page = await fetch(url(id), { headers: { Cookie: session.cookie } })
+    assert.equal(page.status, 200)
+    return page.text()
+  }
+  const qr = '/payments/worxana-hdfc-qr.jpg'
+  const payable = await order(checkoutOrders.open, learner)
+  assert.match(payable, /HDFC payment QR for Worxana Technologies LLP/)
+  assert.match(payable, /Pay <!-- -->₹5,000\.00<!-- --> by UPI/)
+  assert.match(payable, /transaction reference \(UTR\)/)
+  assert.ok(payable.includes(qr))
+  const image = await fetch(`${configured}${qr}`)
+  assert.equal(image.status, 200)
+  assert.equal(image.headers.get('content-type'), 'image/jpeg')
+  for (const id of [checkoutOrders.expired, checkoutOrders.cancelRequested, checkoutOrders.paid]) {
+    assert.ok(!(await order(id, learner)).includes(qr))
+  }
+  assert.ok(!(await order(checkoutOrders.open, owner)).includes(qr))
+  assert.equal((await fetch(url(checkoutOrders.open), { redirect: 'manual' })).status, 307)
 })
 
 test('demo routes and sample courses are available only in a demo environment', async () => {
