@@ -1,42 +1,51 @@
-name: Worxana staging paid journey
+name: Worxana encrypted backup
+
 on:
+  schedule:
+    - cron: '47 20 * * *'
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: worxana-drive-backup
+  cancel-in-progress: false
+
 jobs:
-  staging-journey:
-    if: github.ref == 'refs/heads/codex/staging-paid-journey'
+  backup:
+    if: vars.WORXANA_BACKUP_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      SUPABASE_URL: https://nmbrixsegncvnjnrqqik.supabase.co
-      SUPABASE_PUBLISHABLE_KEY: sb_publishable_j6FTJHg--gPVP4AD3Dp_bA_2_Qk926x
-      SUPABASE_RECOVERY_SECRET: ${{ secrets.WORXANA_STAGING_BACKUP_SUPABASE_KEY }}
-      PGHOST: ${{ vars.WORXANA_STAGING_DB_HOST }}
-      PGUSER: ${{ vars.WORXANA_STAGING_DB_USER }}
-      PGPASSWORD: ${{ secrets.WORXANA_STAGING_DB_PASSWORD }}
-      DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
-      PGSSLMODE: verify-full
-      PGCONNECT_TIMEOUT: '15'
-      APP_URL: http://127.0.0.1:3101
-      AUTH_CAPTCHA: 'off'
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: npm ci --no-audit
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - name: Test dummy paid journey on staging
+      - name: Install PostgreSQL client and age
         run: |
           set -euo pipefail
-          test "$PGHOST" = aws-1-ap-northeast-1.pooler.supabase.com
-          test "$PGUSER" = postgres.nmbrixsegncvnjnrqqik
-          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-staging-ca.pem"
-          printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
-          node tests/staging-paid-journey.mjs
-
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
+      - name: Install locked Node dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Back up database and private files to Google Drive
+        run: bash scripts/backup-to-drive.sh
+        env:
+          PGHOST: ${{ vars.WORXANA_DB_HOST }}
+          PGUSER: ${{ vars.WORXANA_DB_USER }}
+          PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
+          BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
+          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_BACKUP_SUPABASE_URL }}
+          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_BACKUP_SUPABASE_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
+          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_BACKUP_DRIVE_FOLDER }}
+          BACKUP_DRIVE_OWNER: info@worxanatech.com
+          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
+          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
+          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
