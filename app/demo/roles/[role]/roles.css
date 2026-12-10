@@ -51,3 +51,18 @@
   .role-progress { grid-template-columns: 1fr; }
   .role-progress a { justify-self: start; }
 }
+
+/* The role switcher is demo-only; its surfaces mirror the real aqua workspace. */
+.role-demo { background:transparent; padding-top:2rem; }
+.role-toolbar { margin-bottom:1.8rem; }
+.role-toolbar > a { color:#086a6a; }
+.role-switch { padding:.35rem; border:1px solid #fff; border-radius:3rem; background:#ffffffa8; box-shadow:0 10px 26px #328d871a; backdrop-filter:blur(12px); }
+.role-switch a { border-radius:3rem; padding:.65rem 1rem; color:#285b59; }
+.role-switch a[aria-current="page"] { background:var(--action); color:white; box-shadow:0 6px 14px #128e8b36,inset 0 1px #fff8; }
+.role-sidebar,.role-panel,.role-metrics > div { border:1px solid #fff; border-radius:1.25rem; background:linear-gradient(145deg,#ffffffdf,#effffab8); box-shadow:0 18px 40px #2d88851c,inset 0 1px #fff; backdrop-filter:blur(12px); }
+.role-sidebar { padding:1.35rem; }.role-avatar { background:linear-gradient(145deg,#98ece0,#cef9ef); color:#075f5e; border-radius:.85rem; }
+.role-sidebar nav a { border-radius:.7rem; }.role-sidebar nav a:hover { background:#d9f8f0; }
+.role-content > .eyebrow { color:#008b88; letter-spacing:.15em; }.role-content h1 { color:#092f32; letter-spacing:-.055em; }
+.role-metrics > div { padding:1.3rem; }.role-metrics dd { color:#007b7c; }.role-panel { padding:1.4rem; }
+.demo-action { color:#075d5b; background:#dbf7ef; }.demo-action:hover { background:#c4f2e7; }
+@media (max-width:480px) { .role-metrics > div { padding:.75rem; }.role-switch a { padding:.6rem .7rem; font-size:.8rem; } }

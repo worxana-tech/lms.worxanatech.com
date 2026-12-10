@@ -202,6 +202,15 @@ test('missing connection settings display a setup notice', async () => {
   assert.match(await html(setup), /course catalogue is awaiting setup/)
 })
 
+test('the public site uses the Worxana wordmark and serves only the current policy pages', async () => {
+  for (const path of ['/', '/account', '/terms', '/privacy', '/contact']) {
+    const page = await html(setup + path)
+    assert.match(page, /<span>Worxana<span class="brand-product">Learning Centre<\/span>/)
+    assert.doesNotMatch(page, /href="\/refunds\/?"/)
+  }
+  assert.equal((await fetch(setup + '/refunds')).status, 404)
+})
+
 test('responses include frame, MIME type and referrer protections', async () => {
   const response = await fetch(setup)
   assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/)

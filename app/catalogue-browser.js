@@ -12,7 +12,7 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo })
 
   return <section id="catalogue" className="catalogue-section" aria-labelledby="catalogue-title">
     <div className="section-title catalogue-heading">
-      <div><p className="eyebrow">Find your next course</p><h2 id="catalogue-title">Course catalogue</h2></div>
+      <h2 id="catalogue-title">Course catalogue</h2>
       {courses.length > 0 && <label className="catalogue-search">
         <span className="sr-only">Search courses</span>
         <input type="search" placeholder="Search courses" value={query} onChange={event => setQuery(event.target.value)} />

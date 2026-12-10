@@ -31,10 +31,14 @@ export default async function Dashboard() {
 
   return <main id="main" className="shell workspace-page">
     <section className="workspace-banner" aria-labelledby="dashboard-title">
-      <p className="eyebrow">Worxana workspace</p>
-      <h1 id="dashboard-title">{title || 'Your account'}</h1>
-      <p className="workspace-identity">{name || user.email}</p>
-      <div className="account-links">
+      <div className="workspace-heading">
+        <div>
+          <h1 id="dashboard-title">{title || 'Your account'}</h1>
+          <p className="workspace-identity">{name || user.email}</p>
+        </div>
+        <form action={signOut}><button type="submit" className="workspace-signout">Sign out</button></form>
+      </div>
+      <nav className="account-links" aria-label="Dashboard tools">
         <Link href="/">Browse courses</Link>
         <Link href="/dashboard/profile">Edit profile</Link>
         {role === 'learner' && <Link href="/dashboard/orders">My orders</Link>}
@@ -45,8 +49,7 @@ export default async function Dashboard() {
           <Link href="/dashboard/drive-sharing">Drive sharing to remove</Link>
         </>}
         {staff && <><Link href="/dashboard/courses">Manage courses</Link><Link href="/dashboard/paths">Manage learning paths</Link><Link href="/dashboard/learners">Manage learners</Link></>}
-        <form action={signOut}><button type="submit" className="button">Sign out</button></form>
-      </div>
+      </nav>
     </section>
     {staff && <dl className="workspace-metrics">
       <Metric label="Published courses" value={published.count ?? 'Unavailable'} />

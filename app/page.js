@@ -35,15 +35,17 @@ export default async function Catalogue({ searchParams }) {
     <section className="training-hero" aria-labelledby="hero-title">
       <div className="shell hero-inner">
         <div className="hero-copy">
-          <p className="eyebrow">Worxana Learning Centre</p>
-          <h1 id="hero-title">Build skills for<br className="desktop-break" /> <span>what’s next.</span></h1>
-          <p>Learn ServiceNow through practical courses, hands-on exercises, and paths for the role you want to grow into.</p>
+          <h1 id="hero-title">Build your <span>ServiceNow skills.</span></h1>
+          <p>Follow a learning path or choose a course. Work through lessons at your own pace and check your understanding with quizzes.</p>
           <div className="hero-actions">
             <a className="button hero-primary" href="#catalogue">Explore courses <span aria-hidden="true">→</span></a>
-            {demo && <a className="hero-secondary" href="#paths">Browse learning paths</a>}
+            <Link className="hero-secondary" href={demo ? '#paths' : '/learning-paths'}>View learning paths</Link>
           </div>
         </div>
-        <div className="hero-art" aria-hidden="true" />
+        <div className="hero-art" aria-hidden="true">
+          <div className="aqua-orbit" />
+          <div className="aqua-orb"><span className="aqua-orb-inner">W</span></div>
+        </div>
       </div>
     </section>
     <div className="shell training-content">
