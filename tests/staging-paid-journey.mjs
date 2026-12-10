@@ -68,7 +68,7 @@ try {
   await learnerPage.getByRole('link',{name:'Verify this certificate'}).click()
   await learnerPage.getByLabel(/holder/i).fill('Test learner')
   await learnerPage.getByRole('button',{name:'Verify certificate'}).click()
-  assert.match(await learnerPage.locator('body').innerText(),/Test learner/)
+  await learnerPage.getByRole('heading',{name:'Certificate verified for Test learner'}).waitFor()
   console.log('PASS staging: receipt, lesson completion, quiz pass, certificate issue and holder verification')
   console.log(`STAGING FIXTURES: course ${course}, order ${order}; clearly labelled synthetic records retained for audit`)
 } catch(error) { console.error('Staging journey failed:',error.message); process.exitCode=1 }
