@@ -1,12 +1,14 @@
 # Worxana training LMS
 
+For the current Vercel deployment, authentication, backup and handover instructions, use [RELEASE.md](RELEASE.md). The delivery-phase notes below are historical and should not be used as the current deployment checklist.
+
 ## Pilot decisions, 9 December 2026
 
-Build for about 20 students and five initial courses, growing to ten by March and eventually around 20–30. Deploy on Netlify Free at `lms.worxanatech.com`. Worxana’s vendor manages DNS. This plan updates the hosting, domain, pilot content and access decisions in the earlier budget PDF.
+Build for about 20 students and five initial courses, growing to ten by March and eventually around 20–30. The current site runs on Vercel at `https://lms-worxanatech-com.vercel.app`. The intended custom domain is `lms.worxanatech.com`. Worxana’s vendor manages DNS. This plan updates the hosting, domain, pilot content and access decisions in the earlier budget PDF.
 
 | Service | What it does |
 |---|---|
-| Next.js on Netlify | Serves the website and runs trusted server-side actions on Worxana’s Netlify team. |
+| Next.js on Vercel | Serves the website and runs trusted server-side actions on Worxana’s Vercel team. |
 | Supabase Auth and Postgres | Handles sign-in and stores accounts, lessons, enrolments, quiz choices, progress, orders and approval history. |
 | Private Supabase Storage | Holds PDF handouts. Before returning a short-lived download link, check the learner’s enrolment. Certificate records live in Postgres and render as printable pages. |
 | Google Drive and Meet | Drive hosts recorded lessons. Meet links appear on scheduled sessions. Restricted recordings also need permission in Drive. |
@@ -20,7 +22,7 @@ Build for about 20 students and five initial courses, growing to ten by March an
 3. **One complete course.** Give Admins course and lesson editing, publishing, ordering and archival. Add private PDFs, Drive lessons, Meet sessions, progress and resume. Demonstrate that an enrolled learner can resume a lesson and download its PDF and that an unenrolled learner is denied. Confirm the Drive sharing rule for paid videos.
 4. **Payment and manual access.** Create an order before checkout, persist attempts and verify success, merchant, amount and order reference server-side. Send the payment acknowledgement once. Keep “paid” and “course access approved” separate. Nagesh approves the enrolment and the system records who approved it and when. Test duplicate callbacks, two equal-value orders, retries, failure, refunds and bank-verified manual payments. Give Super Admin reconciliation and CSV export. The client’s manual approval replaces immediate automatic enrolment for the pilot.
 5. **Learning and communications.** Build multiple-choice assessments including server-side scoring, pass rules and attempt history. Add completion certificates, learner and staff dashboards, attendance where used, and the agreed messages. Pilot assessments use selectable answers. Written assignments, learner file submissions and manual grading from the original PRD are deferred for client review.
-6. **Launch and handover.** Load the initial five courses, test a simultaneous quiz with about 20 learners, review keyboard/mobile access and test purchase through approval and certification. Schedule daily off-site database exports and separate private PDF backups, and restore both in a clean environment. Deploy on Worxana’s Netlify team, attach the hostname and share the required DNS record with the vendor. Verify HTTPS and production email delivery. Hand over account ownership, billing, restore instructions and support contacts.
+6. **Launch and handover.** Load the initial five courses, test a simultaneous quiz with about 20 learners, review keyboard/mobile access and test purchase through approval and certification. Schedule daily off-site database exports and separate private PDF backups, and restore both in a clean environment. Deploy on Worxana’s Vercel team, attach the hostname and share the required DNS record with the vendor. Verify HTTPS and production email delivery. Hand over account ownership, billing, restore instructions and support contacts.
 
 ## Running the starter
 
@@ -62,7 +64,7 @@ Apply `202612090005_staff_audit.sql` for **Account access and audit log**, free 
 
 Apply migrations `006` through `008` for the pilot operations pages. Course Admins share an operational scope across courses they manage. They can view learner learning histories and grant access to courses without a price. Super Admins can also grant paid course access, see all finance records, deactivate accounts, and reconcile bank payments. Revoking an enrolment preserves its learning history. Course certificate rules cover published lesson completion, quiz requirements and attendance. The learner dashboard includes in-app notifications, progress and scheduled Meet sessions.
 
-Migrations `009` through `015` add the later pilot updates. Public course pages show published lesson titles. A published quiz stays part of certificate eligibility during editing, and timed attempts keep their original deadline. Staff can manage ordered learning paths, lesson revisions, attendance corrections and enrolment expiry. Worxana must confirm Drive sharing and any checkout tax rates before enabling them for learners. Production sign-in requires Turnstile in Supabase and its site key in Vercel.
+Migrations `009` through `015` add the later pilot updates. Public course pages show published lesson titles. A published quiz stays part of certificate eligibility during editing, and timed attempts keep their original deadline. Staff can manage ordered learning paths, lesson revisions, attendance corrections and enrolment expiry. Worxana must confirm Drive sharing and any checkout tax rates before enabling them for learners. The current production decision is CAPTCHA off. See RELEASE.md for the Vercel firewall rule and shared-network test.
 
 The application requires HTTPS for hosted Supabase connections and sets HttpOnly session cookies with Secure flags in hosted environments. Vercel Production sends HSTS. Supabase encrypts its managed data at rest. Application servers read authorised records to grade quizzes, reconcile payments and deliver lessons. These server-side workflows use TLS and access controls, so they do not provide client-only end-to-end encryption.
 

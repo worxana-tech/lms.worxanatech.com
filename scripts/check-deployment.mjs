@@ -13,7 +13,7 @@ async function request(path) {
 
 async function catalogue() {
   const start = performance.now()
-  const response = await request('/')
+  const response = await request('/catalogue')
   assert.equal(response.status, 200, 'Catalogue should be public')
   const html = await response.text()
   assert.match(html, /Course catalogue/)
