@@ -68,15 +68,22 @@ try {
   await studentPage.goto(link)
   await studentPage.waitForURL('**/account?mode=forgot&status=link-error')
   console.log('PASS: recovery link, password change, new login and single-use rejection on staging')
+} catch (error) {
+  console.error('Recovery verification failed:', error.message)
+  process.exitCode = 1
 } finally {
   await browser?.close()
   server?.kill()
   if (accounts.length) {
     const ids = accounts.map(account => `'${account.id}'::uuid`).join(',')
+    sql(`update public.profiles set role = 'learner' where id in (${ids}) and role <> 'learner'`)
     sql(`delete from public.staff_audit_log where actor_id in (${ids}) or subject_id in (${ids})`)
     for (const account of accounts) {
       const { error } = await admin.auth.admin.deleteUser(account.id)
-      if (error) throw error
+      if (error) {
+        console.error('Failed to remove a disposable staging account:', account.name, error.message)
+        process.exitCode = 1
+      }
     }
   }
 }
