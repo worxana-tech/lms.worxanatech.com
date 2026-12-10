@@ -51,6 +51,7 @@ export default async function AccountPage({ searchParams }) {
     <section className="panel auth-panel" aria-labelledby="account-title">
       <h1 id="account-title">{form.title}</h1>
       {message && <p role="status" className="notice">{message}</p>}
+      {mode === 'forgot' && <p className="notice">If you do not receive an email, contact Worxana for help. After verifying you by phone, staff can send a reset link privately on WhatsApp. <Link href="/contact">Contact Worxana</Link></p>}
       <form action={acceptingTerms ? acceptAccountPolicies : submitAccount.bind(null, mode)}>
         {mode === 'signup' && <label>Full name
           <input name="fullName" autoComplete="name" required maxLength={120} />

@@ -5,6 +5,7 @@ import { updateAccountRole, updateAccountStatus } from './actions'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
 import { formatInr } from '../../../lib/money'
+import { ManualRecovery } from './manual-recovery'
 
 const messages = {
   saved: 'Account role saved.',
@@ -33,6 +34,7 @@ const resources = {
   course_tax: 'Checkout tax rate (%)',
   learning_paths: 'Learning path',
   drive_sharing_removals: 'Drive sharing removal',
+  manual_recovery: 'Manual password recovery',
 }
 const operations = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Removed' }
 
@@ -49,7 +51,7 @@ export default async function AccessDesk({ searchParams }) {
     .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25)
   const ids = [...new Set(data?.flatMap(event => [event.actor_id,
     event.changes.learner,
-    ...(['profiles', 'account_status', 'course_enrolments', 'course_attendance'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
+    ...(['profiles', 'account_status', 'course_enrolments', 'course_attendance', 'manual_recovery'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
   const { data: people } = ids.length ? await client.rpc('staff_people', { ids }) : { data: [] }
   const names = new Map(people?.map(person => [person.id, person.full_name || person.email]))
   return <main id="main" className="shell workspace-page">
@@ -79,6 +81,7 @@ export default async function AccessDesk({ searchParams }) {
           <label>Reason<textarea name="reason" required rows={2} maxLength={500} /></label>
           <button className="button">Save account status</button>
         </form>
+        <ManualRecovery />
       </section>
       <section className="panel">
         <h2>Recent activity</h2>

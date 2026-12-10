@@ -51,6 +51,21 @@ const bankEvent = (order, kind, amount, reference, refundCredit = null) => db.qu
   [order, kind, amount, reference, refundCredit])
 const approveOrder = order => db.query('select public.approve_paid_course($1)', [order])
 
+test('manual recovery is restricted to Super Admin and active learners and records the verification note', async () => {
+  const recovery = () => db.query('select public.record_manual_recovery($1,$2) as email', ['learner@example.com', 'Verified by phone'])
+  for (const user of [null, learner, admin]) await as(user, () => assert.rejects(recovery(), { code: '42501' }))
+  await as(owner, async () => {
+    await assert.rejects(db.query('select public.record_manual_recovery($1,$2)', ['owner@example.com', 'Verified']), { code: 'P0002' })
+    await assert.rejects(db.query('select public.record_manual_recovery($1,$2)', ['learner@example.com', ' ']), { code: '22023' })
+    assert.equal((await recovery()).rows[0].email, 'learner@example.com')
+    const audit = await db.query("select actor_id, subject_id, changes from public.staff_audit_log where resource='manual_recovery'")
+    assert.equal(audit.rows.length, 1)
+    assert.equal(audit.rows[0].actor_id, owner)
+    assert.equal(audit.rows[0].subject_id, learner)
+    assert.equal(audit.rows[0].changes.reason, 'Verified by phone')
+  })
+})
+
 test('staff can edit courses and lessons, while learners cannot change either', async () => {
   await as(admin, async () => {
     assert.equal((await db.query('select id from public.courses')).rows.length, 2)
