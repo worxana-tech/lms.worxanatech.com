@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { formatInr, orderDisplayStatus, orderStatus } from '../../../lib/money'
+import { formatInr, orderDisplayStatus, orderStatus, underpaymentBalance } from '../../../lib/money'
 import { financeFilters } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
@@ -52,7 +52,7 @@ export default async function OrdersPage({ searchParams }) {
   const { values, args, invalid } = financeFilters(query)
   const filters = finance ? values : { status: values.status }
   let orders = finance ? client.rpc('finance_checkout_orders', args)
-    : client.from('course_orders').select('id,lesson_id,item_title,status,amount_paise,refunded_paise,placed_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
+    : client.from('course_orders').select('id,lesson_id,item_title,status,amount_paise,received_paise,refunded_paise,placed_at,paid_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
   if (!finance && values.status) orders = orders.eq('status', values.status)
   const [records, report, courses] = await Promise.all([
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
@@ -82,13 +82,17 @@ export default async function OrdersPage({ searchParams }) {
     {finance && !invalid && <><FinanceSummary report={report} />
       <p><a href={paginationLink('/dashboard/orders/export', values, 1)}>Download filtered bank ledger CSV</a></p></>}
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
-      records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => <li key={order.id}>
-        <h2><Link href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
-        {order.lesson_id && <p>Special lesson in {order.course_title || order.courses?.title}</p>}
-        {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
-        <p>{orderDisplayStatus(order)} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
-        {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
-      </li>)}</ul> : !invalid && <p className="notice">No matching orders.</p>}
+      records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => {
+        const balance = underpaymentBalance(order)
+        return <li key={order.id}>
+          <h2><Link href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
+          {order.lesson_id && <p>Special lesson in {order.course_title || order.courses?.title}</p>}
+          {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
+          <p>{orderDisplayStatus(order)} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
+          {balance > 0 && <p>Outstanding balance {formatInr(balance)}</p>}
+          {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
+        </li>
+      })}</ul> : !invalid && <p className="notice">No matching orders.</p>}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
   </main>
 }

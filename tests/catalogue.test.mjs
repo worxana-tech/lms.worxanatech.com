@@ -1,11 +1,14 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { PGlite } from '@electric-sql/pglite'
+import { applyLearningMigrations } from './helpers/learning-schema.mjs'
+import { startNextFixture, stopNextFixtures } from './helpers/next-fixture.mjs'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 
 const publishableKey = 'sb_publishable_local_fixture'
 let passwordRequests = 0
+let orderAudit = null
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
 const fixtureOrder = '00000000-0000-4000-8000-000000000042'
 const fixturePerson = '00000000-0000-4000-8000-000000000043'
@@ -65,6 +68,11 @@ function authenticatedFixture({ pathname, searchParams }, session, args) {
     case '/rest/v1/course_enrolments': return []
     case '/rest/v1/course_orders': {
       const id = searchParams.get('id')?.slice(3)
+      if (orderAudit && role === 'learner' && (!id || id === orderAudit.id)) {
+        const columns = searchParams.get('select').replace(/\([^)]*\)/g, '').split(',')
+        const projected = Object.fromEntries(Object.entries(orderAudit).filter(([name]) => columns.includes(name)))
+        return id ? projected : [projected]
+      }
       if (!Object.values(checkoutOrders).includes(id) || (role !== 'learner' && !finance)) return []
       const learner = [...fixtureSessions.values()].find(session => session.role === 'learner').user
       const paid = id === checkoutOrders.paid
@@ -165,33 +173,7 @@ let setup
 let demo
 const googleCallbackOrigin = 'http://127.0.0.1:8988'
 
-async function startApp(env) {
-  const child = spawn(process.execPath, [
-    'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '0',
-  ], { env: { ...process.env, ...env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
-  apps.push(child)
-  return new Promise((resolve, reject) => {
-    let output = ''
-    const timeout = setTimeout(() => reject(new Error('Next.js did not start. Run npm run build first.\n' + output)), 15000)
-    child.once('error', error => {
-      clearTimeout(timeout)
-      reject(error)
-    })
-    child.once('exit', code => {
-      clearTimeout(timeout)
-      reject(new Error(`Next.js stopped (${code}).\n${output}`))
-    })
-    child.stderr.on('data', chunk => { output += chunk })
-    child.stdout.on('data', chunk => {
-      output += chunk
-      const url = output.match(/Local:\s+(http:\/\/127\.0\.0\.1:\d+)/)?.[1]
-      if (url && output.includes('Ready')) {
-        clearTimeout(timeout)
-        resolve(url)
-      }
-    })
-  })
-}
+const startApp = env => startNextFixture(env, apps)
 
 before(async () => {
   api.listen(0, '127.0.0.1')
@@ -204,12 +186,7 @@ before(async () => {
 })
 
 after(async () => {
-  await Promise.all(apps.map(async child => {
-    if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return
-    const ended = once(child, 'exit')
-    child.kill()
-    await ended
-  }))
+  await stopNextFixtures(apps)
   api.closeAllConnections()
   await new Promise(resolve => api.close(resolve))
 })
@@ -560,5 +537,72 @@ test('demo routes and sample courses are available only in a demo environment', 
     }
     const callback = await fetch(new URL('/auth/callback', origin), { redirect: 'manual' })
     assert.equal(callback.status, 503, 'Hosted auth must use a configured HTTPS origin')
+  }
+})
+
+test('Audit B: learners see a verified underpayment and the remaining balance on both order pages', async () => {
+  const [, owner, learner] = [...fixtureSessions.values()]
+  const db = new PGlite()
+  const asAccount = async (account, action) => {
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [account.user.id])
+    await db.exec('set role authenticated')
+    try { return await action() } finally { await db.exec('reset role') }
+  }
+  const credit = (order, amount, reference) => asAccount(owner, () => db.query(
+    "select public.record_dated_bank_event($1,'payment',$2,$3,'Audit fixture verified credit',(now() at time zone 'Asia/Kolkata')::date,null)",
+    [order, amount, reference]
+  ))
+  const readPage = async path => {
+    const page = await fetch(configured + path, { headers: { Cookie: learner.cookie }, signal: AbortSignal.timeout(10000) })
+    assert.equal(page.status, 200)
+    return (await page.text()).replaceAll('<!-- -->', '')
+  }
+  const snapshot = async (order, readOrder) => {
+    orderAudit = { ...(await readOrder()), courses: { title: 'Underpayment fixture', default_access_days: 60 } }
+    const [detail, list] = await Promise.all([readPage('/dashboard/orders/' + order), readPage('/dashboard/orders')])
+    const record = list.match(/<ul class="record-list">([\s\S]*?)<\/ul>/)?.[1]
+    assert.ok(record?.includes(order), 'The learner’s order must be returned in the list')
+    return {
+      storedStatus: orderAudit.status,
+      netReceived: orderAudit.received_paise - orderAudit.refunded_paise,
+      detailStatus: detail.match(/<h2>([^<]+)<\/h2>/)?.[1],
+      listStatus: record.match(/<p>([^<]+?) · ₹5,000\.00/)?.[1],
+      showsVerifiedCredit: /Verified amount received <strong>₹1,000\.00<\/strong>/.test(detail),
+      detailBalance: detail.match(/Outstanding balance <strong>([^<]+)<\/strong>/)?.[1] ?? null,
+      listBalance: record.match(/Outstanding balance (₹[^<]+)/)?.[1] ?? null,
+      paymentInstruction: detail.match(/Pay (₹[0-9,.]+) by UPI/)?.[1] ?? null,
+    }
+  }
+
+  try {
+    await applyLearningMigrations(db)
+    await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now()),($3,$4,now())',
+      [owner.user.id, owner.user.email, learner.user.id, learner.user.email])
+    await db.query("update public.profiles set role='super_admin' where id=$1", [owner.user.id])
+    await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Underpayment fixture','published',500000)", [fixtureCourse])
+    const { rows: [{ id: order }] } = await asAccount(learner, () =>
+      db.query('select public.start_checkout($1,null,null) as id', [fixtureCourse]))
+    const readOrder = async () => (await db.query(
+      'select *,received_paise::int,refunded_paise::int from public.course_orders where id=$1', [order]
+    )).rows[0]
+
+    await credit(order, 100000, 'AUDIT-UNDERPAY-FIRST')
+    const partial = await snapshot(order, readOrder)
+    await credit(order, 400000, 'AUDIT-UNDERPAY-BALANCE')
+    const complete = await snapshot(order, readOrder)
+
+    assert.deepEqual({ partial, complete }, {
+      partial: {
+        storedStatus: 'paid', netReceived: 100000, detailStatus: 'Partially paid', listStatus: 'Partially paid',
+        showsVerifiedCredit: true, detailBalance: '₹4,000.00', listBalance: '₹4,000.00', paymentInstruction: '₹4,000.00',
+      },
+      complete: {
+        storedStatus: 'paid', netReceived: 500000, detailStatus: 'Paid · awaiting approval', listStatus: 'Paid · awaiting approval',
+        showsVerifiedCredit: false, detailBalance: null, listBalance: null, paymentInstruction: null,
+      },
+    })
+  } finally {
+    orderAudit = null
+    await db.close()
   }
 })

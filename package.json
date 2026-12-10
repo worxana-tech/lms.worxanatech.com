@@ -8,6 +8,7 @@
     "start": "next start",
     "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
+    "test:quiz-browser": "node --test tests/quiz-browser.test.mjs",
     "test:supabase": "node --env-file-if-exists=.env.test.local --test tests/supabase.smoke.mjs",
     "smoke:deployment": "node scripts/check-deployment.mjs"
   },
@@ -22,6 +23,7 @@
     "yauzl": "3.4.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "playwright": "1.65.2"
   }
 }

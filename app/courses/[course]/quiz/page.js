@@ -19,6 +19,16 @@ export default async function CourseQuiz({ params, searchParams }) {
   const quiz = assessment.data
   const { status } = await searchParams
   const canStart = quiz.attempts_used < quiz.attempt_limit
+  const answerFields = <>
+    {quiz.questions.map((question, index) => <fieldset key={question.id}>
+      <legend>{index + 1}. {question.prompt}</legend>
+      {question.choices.map((choice, choiceIndex) => <label className="inline-check" key={choiceIndex}>
+        <input name={question.id} type={question.multiple ? 'checkbox' : 'radio'} value={choiceIndex + 1} />
+        {choice}
+      </label>)}
+    </fieldset>)}
+    <button type="submit" className="button">Submit answers</button>
+  </>
   return <main id="main" className="shell">
     <p><Link href={`/courses/${course}`}>Back to course</Link></p>
     <h1>{quiz.title}</h1>
@@ -35,15 +45,9 @@ export default async function CourseQuiz({ params, searchParams }) {
     </form>}
     {quiz.questions.length > 0 && (quiz.sitting_id || (!quiz.time_limit_minutes && canStart)) &&
       <form className="panel" action={submitQuiz.bind(null, course, quiz.sitting_id ?? randomUUID())}>
-        {quiz.sitting_id && <QuizTimer key={quiz.sitting_id} expiresAt={quiz.expires_at} />}
-        {quiz.questions.map((question, index) => <fieldset key={question.id}>
-          <legend>{index + 1}. {question.prompt}</legend>
-          {question.choices.map((choice, choiceIndex) => <label className="inline-check" key={choiceIndex}>
-            <input name={question.id} type={question.multiple ? 'checkbox' : 'radio'} value={choiceIndex + 1} />
-            {choice}
-          </label>)}
-        </fieldset>)}
-        <button type="submit" className="button">Submit answers</button>
+        {quiz.sitting_id
+          ? <QuizTimer key={quiz.sitting_id} expiresAt={quiz.expires_at}>{answerFields}</QuizTimer>
+          : answerFields}
       </form>}
     {!quiz.sitting_id && !quiz.grace_pending && !canStart && <p className="notice">No attempts remain.</p>}
     {!quiz.time_limit_minutes && quiz.questions.length === 0 && <p className="notice">Questions will appear when Worxana adds them.</p>}
