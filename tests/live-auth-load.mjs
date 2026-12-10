@@ -11,6 +11,7 @@ if (process.env.SUPABASE_URL !== project || process.env.PGUSER !== 'postgres.kfr
 }
 const admin = createClient(project, process.env.SUPABASE_RECOVERY_SECRET, { auth: { persistSession: false } })
 const suffix = randomBytes(8).toString('hex')
+console.log(`Disposable authentication test batch: ${suffix}`)
 const accounts = []
 let browser
 const sql = query => execFileSync('psql', ['-X', '-A', '-t', '--dbname=postgres', '--set=ON_ERROR_STOP=1', '--command', query], { encoding: 'utf8' }).trim()
