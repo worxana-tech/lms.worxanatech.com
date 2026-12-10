@@ -80,3 +80,46 @@ jobs:
             console.log(`Verified private ${environment} folder ${folder.id}`)
           }
           NODE
+
+  encrypted-round-trip:
+    needs: prepare-drive
+    if: vars.WORXANA_STAGING_BACKUP_DRIVE_FOLDER != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install age and the locked runtime dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+          npm ci --omit=dev --ignore-scripts
+      - name: Upload, download and decrypt a synthetic archive
+        env:
+          BACKUP_DRIVE_OWNER: info@worxanatech.com
+          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_STAGING_BACKUP_DRIVE_FOLDER }}
+          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
+          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
+          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/source" "$scratch/restored"
+          printf 'Worxana synthetic encrypted backup fixture\n' > "$scratch/source/fixture.txt"
+          age-keygen -o "$scratch/identity" 2>/dev/null
+          recipient=$(age-keygen -y "$scratch/identity")
+          day=$(TZ=Asia/Kolkata date +%F)
+          archive="$scratch/worxana-$day.tar.gz.age"
+          tar -czf - -C "$scratch/source" . | age --encrypt --recipient "$recipient" --output "$archive"
+          node scripts/verify-drive-backup.mjs "$archive" "$scratch/download.age"
+          age --decrypt --identity "$scratch/identity" --output "$scratch/download.tar.gz" "$scratch/download.age"
+          tar -xzf "$scratch/download.tar.gz" -C "$scratch/restored"
+          cmp "$scratch/source/fixture.txt" "$scratch/restored/fixture.txt"
+          echo 'Verified the encrypted Drive upload, private download and restored fixture bytes.'
