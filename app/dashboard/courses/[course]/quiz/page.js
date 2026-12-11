@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { CourseEditorHeader } from '../editor-header'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
 import { saveQuestion, saveQuiz } from './actions'
@@ -7,10 +7,10 @@ import { WordQuizImport } from './word-import'
 export default async function QuizEditor({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
-  const { client } = await requireCourseStaff()
+  const { client, role } = await requireCourseStaff()
   const { status } = await searchParams
   const [record, quiz, questions] = await Promise.all([
-    client.from('courses').select('title').eq('id', course).maybeSingle(),
+    client.from('courses').select('title,status').eq('id', course).maybeSingle(),
     client.from('course_quizzes').select('*').eq('course_id', course).maybeSingle(),
     client.from('quiz_questions').select('*').eq('course_id', course).order('position').order('id'),
   ])
@@ -18,8 +18,7 @@ export default async function QuizEditor({ params, searchParams }) {
   if (!record.data) notFound()
   const settings = quiz.data
   return <main id="main" className="shell">
-    <p className="crumbs"><Link href={`/dashboard/courses/${course}`}>Back to {record.data.title}</Link></p>
-    <h1>Manage assessment</h1>
+    <CourseEditorHeader course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
     {status === 'saved' && <p className="notice" role="status">Changes saved.</p>}
     {status === 'empty' && <p className="notice" role="status">Add an active question before publishing the quiz.</p>}
     {(status === 'invalid' || status === 'error') && <p className="notice" role="status">Check the settings, choices and correct answers and try again.</p>}

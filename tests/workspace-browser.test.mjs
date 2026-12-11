@@ -30,7 +30,17 @@ const paid = { id: order, learner_id: pending.session.user.id, course_id: course
   item_title: courseTitle, amount_paise: 499900, received_paise: 499900, refunded_paise: 0, status: 'paid', placed_at: placed, paid_at: placed, courses: { title: courseTitle } }
 
 function fixtureApi() {
+  let managedLesson = { id: lesson, title: lessonTitle, position: 1, published: true, meet_url: 'https://meet.google.com/abc-defg-hij',
+    session_starts_at: placed, body: 'Record impact and urgency before you route the ticket.' }
+  const coupons = [{ id: record(30), code: 'PILOT15', discount_kind: 'percent', discount_value: 1500, scope: 'all',
+    valid_from: placed, valid_to: new Date(Date.now() + 24 * 3600000).toISOString(), total_limit: 25, learner_limit: 1, enabled: true }]
+  const paths = [{ id: record(31), title: 'Service desk pathway', course_ids: [course], published: true }]
   return createServer(async (request, response) => {
+    async function payload() {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      return JSON.parse(body)
+    }
     function send(data, status = 200, headers = {}) {
       response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(data))
     }
@@ -48,7 +58,8 @@ function fixtureApi() {
     if (pathname === '/auth/v1/recover') return send({})
     if (pathname === '/auth/v1/logout') return response.writeHead(204).end()
     if (pathname === '/rest/v1/courses') {
-      const rows = account && account !== admin ? [{ id: course, title: courseTitle, status: 'published' }] : []
+      if (request.method === 'PATCH') return send({ id: course })
+      const rows = account && (account !== admin || searchParams.has('id')) ? [{ id: course, title: courseTitle, status: 'published' }] : []
       if (request.method === 'HEAD') {
         const count = searchParams.get('status') === 'eq.draft' ? 0 : rows.length
         return send([], 200, { 'Content-Range': count ? '0-0/1' : '*/0' })
@@ -69,7 +80,36 @@ function fixtureApi() {
       }] : [])
       case '/rest/v1/rpc/learner_lesson_outline': return send(outline)
       case '/rest/v1/lesson_progress': return send(searchParams.has('lesson_id') ? null : [{ lesson_id: finishedLesson, completed_at: placed }])
-      case '/rest/v1/lessons': return send(searchParams.has('id') ? { title: lessonTitle, body: 'Record impact and urgency before you route the ticket.' } : [])
+      case '/rest/v1/lessons': {
+        if (request.method === 'PATCH') {
+          managedLesson = { ...managedLesson, ...await payload() }
+          return send({ id: lesson })
+        }
+        if (searchParams.get('is_special') === 'eq.true') return send([])
+        return send(searchParams.has('id') ? managedLesson : [managedLesson])
+      }
+      case '/rest/v1/checkout_coupons': return send(searchParams.has('id')
+        ? coupons.find(item => 'eq.' + item.id === searchParams.get('id')) ?? null : coupons)
+      case '/rest/v1/rpc/save_checkout_coupon': {
+        const { coupon, configuration } = await payload()
+        const item = coupons.find(row => row.id === coupon)
+        if (item) Object.assign(item, configuration)
+        else coupons.push({ id: record(32), ...configuration })
+        return send(null)
+      }
+      case '/rest/v1/learning_paths': {
+        if (request.method === 'POST') {
+          const item = { id: record(33), ...await payload() }
+          paths.push(item)
+          return send({ id: item.id })
+        }
+        if (request.method === 'PATCH') {
+          const item = paths.find(row => 'eq.' + row.id === searchParams.get('id'))
+          Object.assign(item, await payload())
+          return send({ id: item.id })
+        }
+        return send(searchParams.has('id') ? paths.find(item => 'eq.' + item.id === searchParams.get('id')) ?? null : paths)
+      }
       case '/rest/v1/rpc/has_course_access': return send(account === learner)
       case '/rest/v1/rpc/record_lesson_progress':
       case '/rest/v1/course_attendance':
@@ -284,12 +324,81 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.waitForURL(url => url.searchParams.get('from') === '2026-11-04')
     await desktop.getByRole('heading', { name: 'Payments and approvals' }).waitFor()
     await desktop.goto(app + '/dashboard/commerce')
+    await desktop.getByRole('link', { name: 'PILOT15', exact: true }).waitFor()
+    assert.equal(await desktop.getByLabel('Valid until (IST)').count(), 0)
+    assert.equal(await desktop.getByLabel('Hours to pay').count(), 0)
+    await assertFits(desktop)
+    await screenshot(desktop, 'coupons-mobile')
+    await desktop.getByRole('link', { name: 'Create coupon', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Create coupon', exact: true }).waitFor()
     await desktop.getByRole('button', { name: 'Open calendar for Valid until (IST)', exact: true }).click()
     const dateTime = desktop.getByRole('dialog', { name: 'Valid until (IST)' })
     await dateTime.getByLabel('Hour (24-hour)').selectOption('17')
     await dateTime.getByLabel('Minute', { exact: true }).selectOption('30')
     await dateTime.getByRole('button', { name: 'Use date and time' }).click()
     assert.match(await desktop.getByLabel('Valid until (IST)', { exact: true }).and(desktop.locator('input')).inputValue(), /^\d{4}-\d{2}-\d{2}T17:30$/)
+
+    await desktop.getByLabel('Code', { exact: true }).fill('WEEKEND20')
+    await desktop.getByLabel('Discount value', { exact: true }).fill('20')
+    await desktop.getByLabel('Valid until (IST)', { exact: true }).and(desktop.locator('input')).fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16))
+    await desktop.getByLabel('Reason', { exact: true }).fill('Local release test')
+    await desktop.getByRole('button', { name: 'Create coupon', exact: true }).click()
+    await desktop.getByRole('link', { name: 'WEEKEND20', exact: true }).waitFor()
+    await desktop.getByRole('link', { name: 'WEEKEND20', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Edit WEEKEND20', exact: true }).waitFor()
+    assert.equal(await desktop.getByLabel('Discount value', { exact: true }).inputValue(), '20')
+    await desktop.goto(app + '/dashboard/commerce?view=settings')
+    await desktop.getByLabel('Hours to pay').waitFor()
+
+    const editor = app + '/dashboard/courses/' + course
+    await desktop.goto(editor)
+    await desktop.getByRole('heading', { name: 'Lessons and materials', exact: true }).waitFor()
+    assert.equal(await desktop.getByLabel('Course title', { exact: true }).count(), 0)
+    assert.equal(await desktop.getByLabel('Lesson title', { exact: true }).count(), 0)
+    await assertFits(desktop)
+    await screenshot(desktop, 'course-editor-mobile')
+    await desktop.getByRole('link', { name: 'Add lesson', exact: true }).click()
+    await desktop.getByLabel('Lesson title', { exact: true }).waitFor()
+    assert.equal(await desktop.getByLabel('Order', { exact: true }).inputValue(), '2')
+    await desktop.getByRole('link', { name: 'All lessons', exact: true }).click()
+    await desktop.getByRole('link', { name: lessonTitle, exact: true }).click()
+    await desktop.getByLabel('Lesson title', { exact: true }).fill('Prioritise a major incident')
+    await desktop.getByRole('button', { name: 'Save lesson', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Prioritise a major incident', exact: true }).waitFor()
+    assert.equal(new URL(desktop.url()).searchParams.get('lesson'), lesson)
+    const sections = desktop.getByRole('navigation', { name: 'Course editor sections' })
+    await sections.getByRole('link', { name: 'Course settings', exact: true }).click()
+    await desktop.getByLabel('Course title', { exact: true }).waitFor()
+    await desktop.getByRole('button', { name: 'Save course', exact: true }).click()
+    await desktop.getByText('Changes saved.', { exact: true }).waitFor()
+    assert.equal(new URL(desktop.url()).searchParams.get('view'), 'settings')
+    await sections.getByRole('link', { name: 'Attendance', exact: true }).click()
+    await desktop.getByRole('link', { name: 'Prioritise a major incident', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Attendance register', exact: true }).waitFor()
+    await desktop.getByRole('link', { name: 'Back to attendance', exact: true }).click()
+    await sections.getByRole('link', { name: 'Assessment', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Manage assessment', exact: true }).waitFor()
+    await sections.getByRole('link', { name: 'Pricing and access', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Grant course access', exact: true }).waitFor()
+
+    await desktop.setViewportSize({ width: 1440, height: 950 })
+    await desktop.goto(editor)
+    await screenshot(desktop, 'course-editor-desktop')
+    await desktop.goto(app + '/dashboard/paths')
+    assert.equal(await desktop.getByLabel('Path name').count(), 0)
+    await desktop.getByRole('link', { name: 'Service desk pathway', exact: true }).waitFor()
+    await screenshot(desktop, 'learning-paths-desktop')
+    await desktop.getByRole('link', { name: 'Create learning path', exact: true }).click()
+    await desktop.getByLabel('Path name').fill('Practical service management')
+    await desktop.locator('input[name="course-' + course + '"]').fill('1')
+    await desktop.getByRole('button', { name: 'Create path', exact: true }).click()
+    await desktop.getByRole('link', { name: 'Practical service management', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Edit Practical service management', exact: true }).waitFor()
+    assert.equal(await desktop.locator('input[name="course-' + course + '"]').inputValue(), '1')
+    await desktop.setViewportSize({ width: 320, height: 844 })
+    await assertFits(desktop)
+    await screenshot(desktop, 'learning-path-editor-mobile')
+
 
     await desktop.setViewportSize({ width: 768, height: 1024 })
     await assertFits(desktop)
@@ -302,6 +411,8 @@ test('Home, account forms and workspace navigation work across roles and display
     await screenshot(desktop, 'after-admin-desktop')
     assert.equal(await desktop.getByRole('link', { name: 'Payments and approvals' }).count(), 0)
     assert.equal((await desktop.request.get(app + '/dashboard/orders')).status(), 404)
+    assert.equal((await desktop.request.get(editor + '?view=access')).status(), 404)
+    assert.equal((await desktop.request.get(app + '/dashboard/commerce?view=create')).status(), 404)
     assert.equal((await desktop.request.get(app + '/api/notifications')).status(), 403)
     await desktop.setViewportSize({ width: 375, height: 844 })
     await assertFits(desktop)

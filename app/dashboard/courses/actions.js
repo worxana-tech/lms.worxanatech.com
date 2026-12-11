@@ -5,9 +5,10 @@ import { randomUUID } from 'node:crypto'
 import { handoutPath, isRecordId, requireCourseStaff, requireSuperAdmin } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
 import { isIsoDate } from '../../../lib/dates'
+import { courseEditorUrl } from './editor-links'
 
-function staffPage(course, status) {
-  redirect(`/dashboard/courses${course ? `/${course}?status=` : '?view=create&status='}${status}`)
+function staffPage(course, status, options) {
+  redirect(course ? courseEditorUrl(course, { ...options, status }) : '/dashboard/courses?view=create&status=' + status)
 }
 
 const read = (form, field) => String(form.get(field) ?? '').trim()
@@ -37,13 +38,13 @@ export async function saveCourse(course, form) {
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
       !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
-      !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid')
+      !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
   if (thumbnail_url) {
     try {
       const url = new URL(thumbnail_url)
       if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
-    } catch { staffPage(course, 'invalid') }
+    } catch { staffPage(course, 'invalid', { view: 'settings' }) }
   }
   const values = { title, summary, status, description, category, level,
     duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
@@ -51,8 +52,8 @@ export async function saveCourse(course, form) {
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
   const { data, error } = await query.select('id').single()
-  if (error || !data) staffPage(course, 'error')
-  staffPage(data.id, 'saved')
+  if (error || !data) staffPage(course, 'error', { view: 'settings' })
+  staffPage(data.id, 'saved', course ? { view: 'settings' } : undefined)
 }
 
 function providerLink(value, hostname) {
@@ -69,12 +70,13 @@ function providerLink(value, hostname) {
 export async function saveLesson(course, lesson, form) {
   if (!isRecordId(course) || (lesson && !isRecordId(lesson))) staffPage(null, 'invalid')
   const { client } = await requireCourseStaff(true)
+  const target = { lesson: lesson || 'new' }
   const title = read(form, 'title')
   const module_title = read(form, 'module')
   const body = read(form, 'body')
   const position = Number(read(form, 'position'))
   if (!title || title.length > 150 || module_title.length > 150 || body.length > 20000 ||
-      !Number.isInteger(position) || position < 1 || position > 9999) staffPage(course, 'invalid')
+      !Number.isInteger(position) || position < 1 || position > 9999) staffPage(course, 'invalid', target)
 
   let links
   try {
@@ -83,14 +85,14 @@ export async function saveLesson(course, lesson, form) {
       meet_url: providerLink(read(form, 'meet'), 'meet.google.com'),
     }
   } catch {
-    staffPage(course, 'invalid-link')
+    staffPage(course, 'invalid-link', target)
   }
   const session = read(form, 'session')
   const sessionEnd = read(form, 'sessionEnd')
   const validTime = value => isIsoDate(value.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
   if ((session && (!links.meet_url || !validTime(session))) ||
       (sessionEnd && (!session || !validTime(sessionEnd) || sessionEnd <= session))) {
-    staffPage(course, 'invalid')
+    staffPage(course, 'invalid', target)
   }
   const record = { title, module_title, body, position, published: form.get('published') === 'on', is_special: form.get('special') === 'on', ...links,
     session_starts_at: session ? `${session}:00+05:30` : null,
@@ -99,32 +101,32 @@ export async function saveLesson(course, lesson, form) {
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })
   const { data, error } = await query.select('id').single()
-  if (error?.message === 'Create a new special lesson instead') staffPage(course, 'special-used')
-  if (error || !data) staffPage(course, error?.message === 'Archive a special lesson that already has an order' ? 'special-sold' : 'error')
+  if (error?.message === 'Create a new special lesson instead') staffPage(course, 'special-used', target)
+  if (error || !data) staffPage(course, error?.message === 'Archive a special lesson that already has an order' ? 'special-sold' : 'error', target)
   if (links.drive_url && form.get('driveRestricted') === 'on') {
     const confirmation = await client.rpc('confirm_restricted_drive', { course, lesson: data.id, recording: links.drive_url })
-    if (confirmation.error) staffPage(course, 'drive-confirmation-error')
+    if (confirmation.error) staffPage(course, 'drive-confirmation-error', { lesson: data.id })
   }
-  staffPage(course, 'saved')
+  staffPage(course, 'saved', { lesson: data.id })
 }
 
 export async function changeLesson(course, lesson, action, form) {
   if (!isRecordId(course) || !isRecordId(lesson) || !['archive', 'restore', 'delete'].includes(action)) staffPage(null, 'invalid')
-  if (action === 'delete' && form.get('confirm') !== 'on') staffPage(course, 'invalid')
+  if (action === 'delete' && form.get('confirm') !== 'on') staffPage(course, 'invalid', { lesson })
   const { client } = await requireCourseStaff(true)
   const { error } = await client.rpc('change_lesson_lifecycle', { course, lesson, action })
-  staffPage(course, error ? 'lesson-lifecycle-error' : 'saved')
+  staffPage(course, error ? 'lesson-lifecycle-error' : 'saved', { lesson: error || action !== 'delete' ? lesson : undefined })
 }
 
 export async function saveCourseTax(course, form) {
   if (!isRecordId(course)) staffPage(null, 'invalid')
   const { client, role } = await requireCourseStaff(true)
-  if (role !== 'super_admin') staffPage(course, 'invalid')
+  if (role !== 'super_admin') staffPage(course, 'invalid', { view: 'access' })
   const rate = read(form, 'taxRate')
   const basis_points = parseInr(rate)
-  if (basis_points === null || basis_points > 10000) staffPage(course, 'invalid')
+  if (basis_points === null || basis_points > 10000) staffPage(course, 'invalid', { view: 'access' })
   const { error } = await client.rpc('set_course_tax', { course, basis_points })
-  staffPage(course, error ? 'error' : 'saved')
+  staffPage(course, error ? 'error' : 'saved', { view: 'access' })
 }
 
 export async function saveCourseCommerce(course, form) {
@@ -142,9 +144,9 @@ export async function saveCourseCommerce(course, form) {
     ![null, 'fixed', 'percent'].includes(returning_kind) || (returning_kind && (price === null || returning_value === null ||
       (returning_kind === 'fixed' && returning_value > price) ||
       (returning_kind === 'percent' && (returning_value < 1 || returning_value > 10000)))) ||
-    !reason || reason.length > 500) staffPage(course, 'invalid')
+    !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
   const { error } = await client.rpc('set_course_commerce', { course, price, allow_free, access_days, returning_kind, returning_value, reason })
-  staffPage(course, error ? 'error' : 'saved')
+  staffPage(course, error ? 'error' : 'saved', { view: 'access' })
 }
 
 export async function saveLessonCommerce(course, lesson, form) {
@@ -154,9 +156,9 @@ export async function saveLessonCommerce(course, lesson, form) {
   const access_days = Number(read(form, 'accessDays'))
   const reason = read(form, 'reason')
   if (!price || price < 100 || price > 100000000 || !Number.isInteger(access_days) || access_days < 1 || access_days > 3650 ||
-    !reason || reason.length > 500) staffPage(course, 'invalid')
+    !reason || reason.length > 500) staffPage(course, 'invalid', { lesson })
   const { error } = await client.rpc('set_special_lesson_commerce', { course, lesson, price, access_days, reason })
-  staffPage(course, error ? 'error' : 'saved')
+  staffPage(course, error ? 'error' : 'saved', { lesson })
 }
 
 export async function saveAttendance(course, lesson, learner, form) {
@@ -175,19 +177,19 @@ export async function uploadHandout(course, lesson, form) {
   const { client } = await requireCourseStaff(true)
   const file = form.get('handout')
   if (!(file instanceof File) || file.type !== 'application/pdf' || file.size > 4194304 ||
-      await file.slice(0, 5).text() !== '%PDF-') staffPage(course, 'invalid-pdf')
+      await file.slice(0, 5).text() !== '%PDF-') staffPage(course, 'invalid-pdf', { lesson })
 
   const { data: entry } = await client.from('lessons').select('id,handout_version').eq('course_id', course).eq('id', lesson).single()
-  if (!entry) staffPage(course, 'error')
+  if (!entry) staffPage(course, 'error', { lesson })
   const version = randomUUID()
   const { error } = await client.storage.from('course-handouts')
     .upload(handoutPath(course, lesson, version), file, { contentType: 'application/pdf', cacheControl: '0, private, no-store' })
-  if (error) staffPage(course, 'error')
+  if (error) staffPage(course, 'error', { lesson })
   const change = client.from('lessons').update({ has_handout: true, handout_version: version }).eq('course_id', course).eq('id', lesson)
   const saved = await (entry.handout_version ? change.eq('handout_version', entry.handout_version) : change.is('handout_version', null))
     .select('id').single()
-  if (saved.error) staffPage(course, 'error')
-  staffPage(course, 'saved')
+  if (saved.error) staffPage(course, 'error', { lesson })
+  staffPage(course, 'saved', { lesson })
 }
 
 export async function grantAccess(course, form) {
@@ -195,18 +197,19 @@ export async function grantAccess(course, form) {
   const { client } = await requireSuperAdmin(true)
   const email = read(form, 'email')
   const reason = read(form, 'reason')
-  if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid')
+  if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
   const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason })
-  if (error?.code === 'P0002') staffPage(course, 'learner-missing')
-  if (error) staffPage(course, 'grant-error')
-  staffPage(course, 'granted')
+  if (error?.code === 'P0002') staffPage(course, 'learner-missing', { view: 'access' })
+  if (error) staffPage(course, 'grant-error', { view: 'access' })
+  staffPage(course, 'granted', { view: 'access' })
 }
 
 export async function recordAttendance(course, lesson, form) {
   if (!isRecordId(course) || !isRecordId(lesson)) staffPage(null, 'invalid')
   const { client } = await requireCourseStaff(true)
+  const path = courseEditorUrl(course) + '/attendance/' + lesson
   const email = read(form, 'email')
-  if (!email || email.length > 254) staffPage(course, 'invalid')
+  if (!email || email.length > 254) redirect(path + '?status=attendance-error')
   const { error } = await client.rpc('mark_meet_attendance', { course, lesson, learner_email: email })
-  staffPage(course, error ? 'attendance-error' : 'attendance-saved')
+  redirect(path + '?status=' + (error ? 'attendance-error' : 'attendance-saved'))
 }

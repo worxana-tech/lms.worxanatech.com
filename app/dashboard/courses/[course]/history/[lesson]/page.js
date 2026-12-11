@@ -4,6 +4,7 @@ import { dateTimeInIndia } from '../../../../../../lib/dates'
 import { isRecordId, requireCourseStaff } from '../../../../../../lib/course-access'
 import { pageNumber } from '../../../../../../lib/paging'
 import { Paging } from '../../../../paging'
+import { courseEditorUrl } from '../../../editor-links'
 
 export default async function LessonHistory({ params, searchParams }) {
   const { course, lesson } = await params
@@ -19,7 +20,7 @@ export default async function LessonHistory({ params, searchParams }) {
   const names = actorIds.length ? (await client.rpc('staff_people', { ids: actorIds })).data : []
   const actors = new Map(names?.map(actor => [actor.id, actor.full_name || actor.email]))
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href={`/dashboard/courses/${course}`}>Back to course editor</Link></p>
+    <p className="crumbs"><Link href={courseEditorUrl(course)}>Back to lessons</Link></p>
     <h1>Lesson revision history</h1>
     <ol className="record-list">{data.slice(0, 15).map(row => <li key={row.id}>
       <details><summary>{row.content.title} · {row.operation === 'DELETE' ? 'Deleted draft' : row.content.archived_at ? 'Archived' : row.content.published ? 'Published' : 'Draft'} · {dateTimeInIndia(row.recorded_at)} IST</summary>

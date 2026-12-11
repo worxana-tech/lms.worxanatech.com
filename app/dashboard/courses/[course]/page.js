@@ -1,74 +1,128 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
-import { AttendanceForm, CourseCommerceForm, CourseForm, GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
+import { dateTimeInIndia } from '../../../../lib/dates'
+import { CourseCommerceForm, CourseForm, GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
 import { changeLesson, saveCourseTax } from '../actions'
+import { CourseEditorHeader } from './editor-header'
+import { courseEditorUrl } from '../editor-links'
+
+const lessonFields = 'id,title,module_title,position,published,archived_at,is_special'
 
 export default async function EditCourse({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
-  const { status } = await searchParams
-  const [record, lessons, recordings] = await Promise.all([
-    client.from('courses').select('*').eq('id', course).maybeSingle(),
-    client.from('lessons').select('id,title,module_title,position,body,meet_url,published,has_handout,drive_restricted,session_starts_at,session_ends_at,archived_at,is_special,special_price_paise,special_access_days')
-      .eq('course_id', course).order('position').order('id'),
-    client.rpc('staff_lesson_recordings', { course }),
-  ])
-  if (record.error || lessons.error || recordings.error) throw new Error('Course editor could not load')
-  if (!record.data) notFound()
-  const lastPosition = lessons.data.at(-1)?.position ?? 0
-  const recordingByLesson = new Map(recordings.data.map(item => [item.lesson_id, item.drive_url]))
-  return <main id="main" className="shell">
-    <p className="crumbs"><Link href="/dashboard/courses">All courses</Link></p>
-    <h1>{record.data.title}</h1>
-    <p className="account-links"><Link href={`/dashboard/courses/${course}/quiz`}>Manage assessment</Link>
-      <Link href={`/dashboard/learners?course=${course}`}>Learner roster and attendance</Link></p>
-    <StudioNotice status={status} />
-    <div className="editor-grid">
-      <section className="panel editor-panel"><h2>Course details</h2><CourseForm course={record.data} /></section>
-      {role === 'super_admin' && <section className="panel editor-panel"><h2>Pricing and access period</h2>
-        <CourseCommerceForm course={record.data} />
-        {record.data.price_paise && <form className="subsection" action={saveCourseTax.bind(null, course)}>
-          <label>Approved checkout tax rate (%)<input name="taxRate" type="number" min={0} max={100} step="0.01" required
-            defaultValue={record.data.tax_basis_points / 100} /></label>
-          <button className="button">Save tax rate</button>
-        </form>}
-      </section>}
-      {role === 'super_admin' && <section className="panel editor-panel">
-        <h2>Grant course access</h2><GrantForm course={course} />
-      </section>}
-      <section className="panel editor-panel">
-        <h2>Lessons</h2>
-        {lessons.data.map(lesson => <details key={lesson.id}>
-          <summary>{lesson.position}. {lesson.title} ({lesson.archived_at ? 'Archived' : lesson.published ? 'Published' : 'Draft'})</summary>
-          <p><Link href={`/dashboard/courses/${course}/history/${lesson.id}`}>Lesson revision history</Link></p>
-          {lesson.archived_at ? <form action={changeLesson.bind(null, course, lesson.id, 'restore')}>
-            <button className="button">Restore as draft</button>
-          </form> : <>
-          <LessonForm course={course} lesson={{ ...lesson, drive_url: recordingByLesson.get(lesson.id) }} />
-          {lesson.is_special && role === 'super_admin' && <SpecialLessonCommerceForm course={course} lesson={lesson} />}
-          <HandoutForm course={course} lesson={lesson} />
-          {lesson.meet_url && <>
-            <AttendanceForm course={course} lesson={lesson.id} />
-            <p><Link href={`/dashboard/courses/${course}/attendance/${lesson.id}`}>View attendance register</Link></p>
-          </>}
-          <form className="subsection" action={changeLesson.bind(null, course, lesson.id, 'archive')}>
-            <button className="button">Archive lesson</button>
-          </form>
-          {!lesson.published && !lesson.has_handout && <details><summary>Delete unused draft</summary>
-            <form action={changeLesson.bind(null, course, lesson.id, 'delete')}>
-              <label className="inline-check"><input name="confirm" type="checkbox" required /> Permanently delete this unused lesson draft</label>
-              <button className="button">Delete draft</button>
-            </form>
-          </details>}
-          </>}
-        </details>)}
-        <details open={lessons.data.length === 0}>
-          <summary>Add a lesson</summary>
-          <LessonForm course={course} position={Math.min(lastPosition + 1, 9999)} />
-        </details>
-      </section>
-    </div>
+  const query = await searchParams
+  const view = ['settings', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
+  if (view === 'access' && role !== 'super_admin') notFound()
+  const { data: record, error } = await client.from('courses')
+    .select(view === 'settings' || view === 'access' ? '*' : 'id,title,status')
+    .eq('id', course).maybeSingle()
+  if (error) throw new Error('Course editor could not load')
+  if (!record) notFound()
+
+  return <main id="main" className="shell workspace-page">
+    <CourseEditorHeader course={course} title={record.title} role={role} active={view} status={record.status} />
+    <StudioNotice status={query.status} />
+    {view === 'settings' && <section className="panel editor-panel"><h2>Course settings</h2><CourseForm course={record} /></section>}
+    {view === 'access' && <AccessSettings course={record} />}
+    {view === 'attendance' && <Attendance client={client} course={course} />}
+    {view === 'lessons' && <Lessons client={client} course={course} role={role} selected={query.lesson} />}
   </main>
+}
+
+function AccessSettings({ course }) {
+  return <div className="editor-grid">
+    <section className="panel editor-panel"><h2>Pricing and access period</h2>
+      <CourseCommerceForm course={course} />
+      {course.price_paise > 0 && <form className="subsection" action={saveCourseTax.bind(null, course.id)}>
+        <label>Approved checkout tax rate (%)<input name="taxRate" type="number" min={0} max={100} step="0.01" required
+          defaultValue={course.tax_basis_points / 100} /></label>
+        <button className="button">Save tax rate</button>
+      </form>}
+    </section>
+    <section className="panel editor-panel"><h2>Grant course access</h2><GrantForm course={course.id} /></section>
+  </div>
+}
+
+async function Lessons({ client, course, role, selected }) {
+  if (selected === 'new') {
+    const { data, error } = await client.from('lessons').select('position').eq('course_id', course)
+      .order('position', { ascending: false }).limit(1)
+    if (error) throw new Error('The lesson order could not be loaded')
+    return <section className="panel editor-panel">
+      <div className="editor-heading"><h2>Add lesson</h2><Link href={courseEditorUrl(course)}>All lessons</Link></div>
+      <LessonForm course={course} position={Math.min((data[0]?.position ?? 0) + 1, 9999)} />
+    </section>
+  }
+  if (isRecordId(selected)) return <LessonEditor client={client} course={course} lessonId={selected} role={role} />
+
+  const { data, error } = await client.from('lessons').select(lessonFields)
+    .eq('course_id', course).order('position').order('id')
+  if (error) throw new Error('Lessons could not be loaded')
+  return <section className="panel editor-panel">
+    <div className="editor-heading">
+      <h2>Lessons and materials</h2>
+      <Link className="button" href={courseEditorUrl(course, { lesson: 'new' })}>Add lesson</Link>
+    </div>
+    {data.length ? <ul className="dashboard-list editor-records">{data.map(lesson => {
+      const status = lesson.archived_at ? 'Archived' : lesson.published ? 'Published' : 'Draft'
+      return <li key={lesson.id}>
+        <div><Link prefetch={false} href={courseEditorUrl(course, { lesson: lesson.id })}>{lesson.title}</Link>
+          <p>Lesson {lesson.position}{lesson.module_title ? ' · ' + lesson.module_title : ''}{lesson.is_special ? ' · Special lesson' : ''}</p></div>
+        <span className="course-state" data-state={status.toLowerCase()}>{status}</span>
+      </li>
+    })}</ul> : <p className="hint">Add your first lesson to start building this course.</p>}
+  </section>
+}
+
+async function LessonEditor({ client, course, lessonId, role }) {
+  const { data: lesson, error } = await client.from('lessons')
+    .select(lessonFields + ',body,meet_url,has_handout,drive_restricted,session_starts_at,session_ends_at,special_price_paise,special_access_days')
+    .eq('course_id', course).eq('id', lessonId).maybeSingle()
+  if (error) throw new Error('The lesson could not be loaded')
+  if (!lesson) notFound()
+  let recording
+  if (!lesson.archived_at) {
+    const result = await client.rpc('staff_lesson_recordings', { course }).eq('lesson_id', lessonId).maybeSingle()
+    if (result.error) throw new Error('The lesson recording could not be loaded')
+    recording = result.data?.drive_url
+  }
+  return <section className="panel editor-panel">
+    <div className="editor-heading"><h2>{lesson.title}</h2><Link href={courseEditorUrl(course)}>All lessons</Link></div>
+    <p className="editor-related"><Link href={courseEditorUrl(course) + '/history/' + lessonId}>Lesson revision history</Link>
+      {lesson.meet_url && !lesson.archived_at && <Link href={courseEditorUrl(course) + '/attendance/' + lessonId}>View attendance register</Link>}
+    </p>
+    {lesson.archived_at ? <form action={changeLesson.bind(null, course, lessonId, 'restore')}>
+      <button className="button">Restore as draft</button>
+    </form> : <>
+      <LessonForm course={course} lesson={{ ...lesson, drive_url: recording }} />
+      <HandoutForm course={course} lesson={lesson} />
+      {lesson.is_special && role === 'super_admin' && <SpecialLessonCommerceForm course={course} lesson={lesson} />}
+      <details className="subsection">
+        <summary>Archive or delete lesson</summary>
+        <form action={changeLesson.bind(null, course, lessonId, 'archive')}>
+          <button className="button">Archive lesson</button>
+        </form>
+        {!lesson.published && !lesson.has_handout && <form className="subsection" action={changeLesson.bind(null, course, lessonId, 'delete')}>
+          <label className="inline-check"><input name="confirm" type="checkbox" required /> Permanently delete this unused lesson draft</label>
+          <button className="button">Delete draft</button>
+        </form>}
+      </details>
+    </>}
+  </section>
+}
+
+async function Attendance({ client, course }) {
+  const { data, error } = await client.from('lessons').select('id,title,session_starts_at')
+    .eq('course_id', course).not('meet_url', 'is', null).is('archived_at', null).order('position').order('id')
+  if (error) throw new Error('Attendance sessions could not be loaded')
+  return <section className="panel editor-panel">
+    <div className="editor-heading"><h2>Attendance</h2><Link href={'/dashboard/learners?course=' + course}>View learner roster</Link></div>
+    {data.length ? <ul className="dashboard-list editor-records">{data.map(session => <li key={session.id}>
+      <div><Link prefetch={false} href={courseEditorUrl(course) + '/attendance/' + session.id}>{session.title}</Link>
+        <p>{session.session_starts_at ? dateTimeInIndia(session.session_starts_at) + ' IST' : 'Session time pending'}</p></div>
+    </li>)}</ul> : <p className="hint">Add a Google Meet link to a lesson to open its attendance register.</p>}
+  </section>
 }

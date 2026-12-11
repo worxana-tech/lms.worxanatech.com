@@ -267,3 +267,56 @@ h1, h2, h3 { overflow-wrap: anywhere; }
   gap: .8rem;
 }
 .finance-details.panel { margin-top: 1rem; }
+
+.staff-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  margin-top: 1rem;
+}
+.staff-section-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .48rem .9rem;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--ink-2);
+  box-shadow: var(--sheen);
+  font-size: .88rem;
+  font-weight: 620;
+  text-decoration: none;
+}
+.staff-section-nav a:hover { background: var(--glass-strong); }
+.staff-section-nav a[aria-current] {
+  color: var(--accent);
+  background: linear-gradient(155deg, #fff, #e8e3ff);
+  box-shadow: var(--sheen), var(--shadow-1);
+}
+.workspace-banner .editor-course-status {
+  display: inline-flex;
+  color: #e3e7ff;
+  background: rgb(255 255 255 / .1);
+  border: 1px solid rgb(255 255 255 / .22);
+  border-radius: 999px;
+  margin-top: .75rem;
+  padding: .18rem .62rem;
+  font-size: .8rem;
+  text-transform: capitalize;
+}
+.editor-heading, .editor-related {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem .9rem;
+}
+.editor-heading { margin-bottom: .9rem; }
+.editor-heading h2 { margin-bottom: 0; }
+.editor-related { justify-content: flex-start; }
+.editor-records li { min-height: 56px; }
+.editor-records li > div { min-width: 0; }
+.editor-records li > .course-state { flex: none; }
+.editor-heading h1 { margin-bottom: 0; }

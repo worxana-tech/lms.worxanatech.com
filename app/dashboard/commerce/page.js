@@ -1,11 +1,13 @@
 import { DateField } from '../../date-field'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { isRecordId, requireSuperAdmin } from '../../../lib/course-access'
 import { dateTimeInIndia, indiaLocalInput } from '../../../lib/dates'
 import { formatInr } from '../../../lib/money'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
 import { saveCoupon, savePaymentWindow } from './actions'
+import { commerceUrl } from './links'
 
 const messages = {
   saved: 'Changes saved.',
@@ -16,8 +18,8 @@ const messages = {
   error: 'The payment window could not be saved.',
 }
 
-function CouponForm({ coupon, courses, lessons, email }) {
-  return <form action={saveCoupon.bind(null, coupon?.id ?? null)}>
+function CouponForm({ coupon, courses, lessons, email, learner }) {
+  return <form action={saveCoupon.bind(null, coupon?.id ?? null, learner)}>
     <label>Code<input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} /></label>
     <div className="workspace-columns">
       <label>Discount type<select name="kind" defaultValue={coupon?.discount_kind ?? 'percent'}>
@@ -51,53 +53,92 @@ function CouponForm({ coupon, courses, lessons, email }) {
   </form>
 }
 
+function CouponNotice({ status }) {
+  if (typeof status !== 'string' || !Object.hasOwn(messages, status)) return null
+  return <p className="notice" role="status">{messages[status]}</p>
+}
+
 export default async function CommercePage({ searchParams }) {
   const { client } = await requireSuperAdmin()
   const query = await searchParams
+  const coupon = isRecordId(query.coupon) ? query.coupon : null
+  const learner = isRecordId(query.learner) ? query.learner : null
+
+  if (query.view === 'settings') return <PaymentWindow client={client} status={query.status} />
+  if (query.view === 'create' || coupon || learner) return <EditCoupon client={client} couponId={coupon} learner={coupon ? null : learner} status={query.status} />
+
   const page = pageNumber(query.page)
   const offset = (page - 1) * 25
-  const learner = isRecordId(query.learner) ? query.learner : null
-  const [settings, coupons, courses, lessons] = await Promise.all([
-    client.from('checkout_settings').select('payment_window_hours').single(),
-    client.from('checkout_coupons').select('*').order('code').range(offset, offset + 25),
+  const { data, error } = await client.from('checkout_coupons')
+    .select('id,code,discount_kind,discount_value,valid_from,valid_to,enabled').order('code').order('id').range(offset, offset + 25)
+  const now = Date.now()
+  return <main id="main" className="shell workspace-page">
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
+    <div className="editor-heading">
+      <h1>Coupons</h1>
+      <div className="editor-related">
+        <Link href={commerceUrl({ view: 'settings' })}>Payment window settings</Link>
+        <Link className="button" href={commerceUrl({ view: 'create' })}>Create coupon</Link>
+      </div>
+    </div>
+    <CouponNotice status={query.status} />
+    <section className="panel editor-panel">
+      <h2>Existing coupons</h2>
+      {error ? <p className="notice">Coupons could not be loaded.</p> : data.length ? <ul className="dashboard-list editor-records">
+        {data.slice(0, 25).map(coupon => {
+          const state = !coupon.enabled ? 'Disabled' : Date.parse(coupon.valid_to) <= now ? 'Expired'
+            : Date.parse(coupon.valid_from) > now ? 'Scheduled' : 'Active'
+          const discount = coupon.discount_kind === 'fixed' ? formatInr(coupon.discount_value) : (coupon.discount_value / 100) + '%'
+          return <li key={coupon.id}>
+            <div><Link prefetch={false} href={commerceUrl({ coupon: coupon.id })}>{coupon.code}</Link>
+              <p>{discount} off · {state === 'Scheduled' ? 'Starts ' + dateTimeInIndia(coupon.valid_from)
+                : 'Valid until ' + dateTimeInIndia(coupon.valid_to)} IST</p></div>
+            <span className="course-state" data-state={state === 'Active' ? 'published' : undefined}>{state}</span>
+          </li>
+        })}
+      </ul> : <p className="hint">Create a coupon to offer a discount on training.</p>}
+      <Paging path="/dashboard/commerce" page={page} hasMore={(data?.length ?? 0) > 25} />
+    </section>
+  </main>
+}
+
+async function EditCoupon({ client, couponId, learner, status }) {
+  const [existing, courses, lessons] = await Promise.all([
+    couponId && client.from('checkout_coupons').select('*').eq('id', couponId).maybeSingle(),
     client.from('courses').select('id,title').order('title'),
     client.from('lessons').select('id,title,courses(title)').eq('is_special', true).order('title'),
   ])
-  const items = coupons.data?.slice(0, 25) ?? []
-  const ids = [...new Set([learner, ...items.map(coupon => coupon.learner_id)].filter(Boolean))]
-  const people = ids.length ? await client.rpc('staff_people', { ids }) : { data: [] }
-  const emails = new Map(people.data?.map(person => [person.id, person.email]))
-  const options = { courses: courses.data ?? [], lessons: lessons.data ?? [] }
-  const message = typeof query.status === 'string' && Object.hasOwn(messages, query.status) ? messages[query.status] : null
+  if (existing?.error) throw new Error('The coupon could not be loaded')
+  const coupon = existing?.data
+  if (couponId && !coupon) notFound()
+  const accountId = coupon?.learner_id || learner
+  const person = accountId && await client.rpc('staff_people', { ids: [accountId] })
+  const email = person?.data?.[0]?.email
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <h1>Coupons and payment window</h1>
-    {message && <p className="notice" role="status">{message}</p>}
-    <div className="editor-grid">
-      <section className="panel editor-panel"><h2>Payment window</h2>
-        {settings.error ? <p className="notice">The payment window could not be loaded.</p> : <form action={savePaymentWindow}>
-          <label>Hours to pay<input name="hours" type="number" min={1} max={720} required defaultValue={settings.data.payment_window_hours} /></label>
-          <p className="hint">This applies when an order opens or a learner reopens an expired window.</p>
-          <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
-          <button className="button">Save payment window</button>
-        </form>}
-      </section>
-      <section className="panel editor-panel" id="create-coupon"><h2>{learner ? 'Create reward coupon' : 'Create coupon'}</h2>
-        {learner && !emails.has(learner) ? <p className="notice">The learner record could not be loaded.</p> :
-          (courses.error || lessons.error) ? <p className="notice">The eligible products could not be loaded.</p> :
-          <CouponForm {...options} email={emails.get(learner)} />}
-      </section>
-    </div>
-    <section className="panel editor-panel"><h2>Existing coupons</h2>
-      {coupons.error ? <p className="notice">Coupons could not be loaded.</p> : items.length ? items.map(coupon =>
-        <details key={coupon.id}>
-          <summary><strong>{coupon.code}</strong> · {coupon.discount_kind === 'fixed' ? formatInr(coupon.discount_value) : `${coupon.discount_value / 100}%`} off · {coupon.enabled ? 'Enabled' : 'Disabled'}</summary>
-          <p className="hint">Valid until {dateTimeInIndia(coupon.valid_to)} IST</p>
-          {courses.error || lessons.error || (coupon.learner_id && !emails.has(coupon.learner_id)) ?
-            <p className="notice">The coupon choices could not be loaded.</p> :
-            <CouponForm {...options} coupon={coupon} email={emails.get(coupon.learner_id)} />}
-        </details>) : <p>No coupons yet.</p>}
-      <Paging path="/dashboard/commerce" filters={{}} page={page} hasMore={(coupons.data?.length ?? 0) > 25} />
+    <p className="crumbs"><Link href={commerceUrl()}>All coupons</Link></p>
+    <h1>{coupon ? 'Edit ' + coupon.code : learner ? 'Create reward coupon' : 'Create coupon'}</h1>
+    <CouponNotice status={status} />
+    <section className="panel editor-panel" id="create-coupon" aria-label="Coupon details">
+      {accountId && !email ? <p className="notice">The learner record could not be loaded.</p>
+        : courses.error || lessons.error ? <p className="notice">The eligible products could not be loaded.</p>
+          : <CouponForm coupon={coupon} courses={courses.data} lessons={lessons.data} email={email} learner={learner} />}
+    </section>
+  </main>
+}
+
+async function PaymentWindow({ client, status }) {
+  const { data, error } = await client.from('checkout_settings').select('payment_window_hours').single()
+  return <main id="main" className="shell workspace-page">
+    <p className="crumbs"><Link href={commerceUrl()}>All coupons</Link></p>
+    <h1>Payment window settings</h1>
+    <CouponNotice status={status} />
+    <section className="panel editor-panel" aria-label="Payment window">
+      {error || !data ? <p className="notice">The payment window could not be loaded.</p> : <form action={savePaymentWindow}>
+        <label>Hours to pay<input name="hours" type="number" min={1} max={720} required defaultValue={data.payment_window_hours} /></label>
+        <p className="hint">This applies when an order opens or a learner reopens an expired window.</p>
+        <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
+        <button className="button">Save payment window</button>
+      </form>}
     </section>
   </main>
 }

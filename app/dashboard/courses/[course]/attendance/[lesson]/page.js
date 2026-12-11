@@ -5,6 +5,8 @@ import { dateTimeInIndia } from '../../../../../../lib/dates'
 import { pageNumber } from '../../../../../../lib/paging'
 import { Paging } from '../../../../paging'
 import { saveAttendance } from '../../../actions'
+import { AttendanceForm, StudioNotice } from '../../../forms'
+import { courseEditorUrl } from '../../../editor-links'
 
 export default async function AttendanceRegister({ params, searchParams }) {
   const { course, lesson } = await params
@@ -23,11 +25,15 @@ export default async function AttendanceRegister({ params, searchParams }) {
   const people = new Map(identity?.data?.map(person => [person.id, person]))
   const canMark = session.data.published && (!session.data.session_starts_at || Date.parse(session.data.session_starts_at) <= Date.now())
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href={`/dashboard/courses/${course}`}>Back to course editor</Link></p>
+    <p className="crumbs"><Link href={courseEditorUrl(course, { view: "attendance" })}>Back to attendance</Link></p>
     <h1>Attendance register</h1>
     <p>{session.data.title}{session.data.session_starts_at && <> · {dateTimeInIndia(session.data.session_starts_at)} IST</>}</p>
     {status === 'saved' && <p className="notice" role="status">Attendance saved.</p>}
     {status === 'invalid' && <p className="notice" role="status">Attendance could not be saved. Corrections require a reason and the session must have started.</p>}
+    <StudioNotice status={status === 'attendance-saved' || status === 'attendance-error' ? status : null} />
+    {canMark && <details className="panel editor-panel"><summary>Record attendance by email</summary>
+      <AttendanceForm course={course} lesson={lesson} />
+    </details>}
     {register.error ? <p className="notice">Attendance could not be loaded.</p> : rows.length ?
       <ul className="record-list">{rows.map(row => {
         const person = people.get(row.learner_id)
