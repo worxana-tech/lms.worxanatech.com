@@ -6,6 +6,7 @@ import { financeFilters } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
 import { Paging } from '../paging'
+import { Icon } from '../../icons'
 
 function StatusFilter({ value }) {
   return <label>Order stage<select name="status" defaultValue={value}>
@@ -93,6 +94,7 @@ export default async function OrdersPage({ searchParams }) {
           {balance > 0 && <p>Outstanding balance {formatInr(balance)}</p>}
           {excess > 0 && <p>Excess received {formatInr(excess)}</p>}
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
+          {order.paid_at && <p><a className="order-invoice" href={`/dashboard/orders/${order.id}/invoice`} download><Icon name="download" />Invoice PDF</a></p>}
         </li>
       })}</ul> : !invalid && <p className="notice">No matching orders.</p>}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />

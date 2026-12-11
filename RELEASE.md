@@ -36,7 +36,8 @@ This guide describes the settings observed on 10 December 2026. Check the hostin
 2. Upload PDFs through the lesson editor. Recordings need the learner's Google Drive permission as well as LMS access. Confirm restricted sharing in the lesson editor. When access ends or a recording changes, review **Drive sharing to remove**, remove the corresponding Drive permission and then mark the item removed in the LMS.
 3. The HDFC payment QR supplied by Worxana is used for the manual UPI checkout. Super Admin compares the actual bank credit and reference with the order, records the transaction and separately approves access. Refunds must be recorded against the matching credit. Verify the bank entry and the outstanding or excess amount before approval.
 4. The default payment window is 72 hours and can be changed in **Coupons and payment window**. Course and special-lesson access periods are set by the Super Admin. Confirm the current values and business policy before publishing.
-5. Run a full paid journey in isolated staging, including the correct handout, Drive permissions, Word quiz, payment reconciliation and certificate. Verify access is denied to an unenrolled learner. Do not use real bank transfers for this test.
+5. The downloadable invoice is a payment record, not a GST tax invoice. Confirm Worxana's invoicing and tax requirements before issuing tax invoices. The invoice and certificate downloads fall back to the browser print option for names or course titles their PDF fonts cannot represent.
+6. Run a full paid journey in isolated staging, including the correct handout, Drive permissions, Word quiz, payment reconciliation and certificate. Verify access is denied to an unenrolled learner. Do not use real bank transfers for this test.
 
 ## Email and domain
 

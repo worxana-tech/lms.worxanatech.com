@@ -6,6 +6,7 @@ import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../ac
 import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
 import { PurchaseAccess } from '../../../purchase-access'
+import { Icon } from '../../../icons'
 
 const paymentQr = {
   vpa: 'vyapar.176686389336@hdfcbank',
@@ -79,7 +80,9 @@ export default async function OrderPage({ params, searchParams }) {
       {balance > 0 && <p>Outstanding balance <strong>{formatInr(balance)}</strong></p>}
       {excess > 0 && <p>Excess received <strong>{formatInr(excess)}</strong>. Contact Worxana to reconcile this payment.</p>}
       {data.paid_at && <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>}
-      {data.paid_at && <p><Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
+      {data.paid_at && <p className="invoice-actions">
+        <a className="button invoice-button" href={`/dashboard/orders/${order}/invoice`} download><Icon name="download" />Download invoice (PDF)</a>
+        <Link href={`/dashboard/orders/${order}/receipt`}>View payment acknowledgement</Link></p>}
       {courseAccess && <Link href={accessLink}>{data.lesson_id ? 'Open lesson' : 'Open course'}</Link>}
       {!finance && data.status === 'approved' && !courseAccess && <p>Access has ended. <Link href={`/courses/${data.course_id}`}>Check your options on the course page</Link>.</p>}
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}

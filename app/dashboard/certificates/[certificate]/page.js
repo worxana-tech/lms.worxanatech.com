@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
 import { PrintCertificate } from './print'
+import { dateInIndia } from '../../../../lib/dates'
+import { printableName } from '../../../../lib/pdf-text'
+import { Icon } from '../../../icons'
 
 export default async function Certificate({ params }) {
   const { certificate } = await params
@@ -22,12 +25,15 @@ export default async function Certificate({ params }) {
       <p>Awarded to</p>
       <h2>{data.learner_name}</h2>
       <p>for completing {data.course_title}</p>
-      <p>Issued <time dateTime={data.issued_at}>{data.issued_at.slice(0, 10)}</time></p>
+      <p>Issued <time dateTime={data.issued_at}>{dateInIndia(data.issued_at)}</time></p>
       <p>Certificate ID <code>{data.id}</code></p>
     </article>
     <div className="account-links no-print">
-      <PrintCertificate />
+      {(printableName(data.learner_name) && printableName(data.course_title))
+        ? <a className="button invoice-button" href={`/dashboard/certificates/${data.id}/pdf`} download><Icon name="download" />Download certificate (PDF)</a>
+        : <PrintCertificate />}
       <Link href={`/certificates/${data.id}`}>Verify this certificate</Link>
     </div>
+    {!(printableName(data.learner_name) && printableName(data.course_title)) && <p className="hint no-print">Your name or course title uses characters the PDF certificate cannot show yet, so use Print or save as PDF instead.</p>}
   </main>
 }

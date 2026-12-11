@@ -4,6 +4,7 @@ import { dateTimeInIndia } from '../../lib/dates'
 import { signOut } from '../account/actions'
 import { openLesson } from '../courses/[course]/actions'
 import { Icon } from '../icons'
+import { printableName } from '../../lib/pdf-text'
 
 const titles = { learner: 'My learning', admin: 'Course administration', super_admin: 'Platform administration' }
 const staffTools = [
@@ -32,7 +33,7 @@ export default async function Dashboard() {
   ]) : []
   const [enrolments, certificates, sessions, notifications] = role === 'learner' ? await Promise.all([
     client.rpc('learner_course_overview').order('title').order('course_id'),
-    client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at'),
+    client.from('course_certificates').select('id,course_title,learner_name').eq('learner_id', user.id).order('issued_at'),
     client.rpc('dashboard_sessions'),
     client.from('learner_notifications').select('id,kind,entity_id,message,created_at').order('created_at', { ascending: false }).order('id').limit(15),
   ]) : []
@@ -122,8 +123,10 @@ export default async function Dashboard() {
     </div></>}
     {certificates?.data?.length > 0 && <section className="editor-panel">
       <h2>My certificates</h2>
-      <ul>{certificates.data.map(certificate => <li key={certificate.id}>
+      <ul className="certificate-list">{certificates.data.map(certificate => <li key={certificate.id}>
         <Link href={`/dashboard/certificates/${certificate.id}`}>{certificate.course_title}</Link>
+        {printableName(certificate.learner_name) && printableName(certificate.course_title) && <a className="order-invoice" href={`/dashboard/certificates/${certificate.id}/pdf`} download
+          aria-label={`Download the ${certificate.course_title} certificate as a PDF`}><Icon name="download" />PDF</a>}
       </li>)}</ul>
     </section>}
   </main>

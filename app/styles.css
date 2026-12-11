@@ -352,7 +352,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin-block: 1.5rem; }
 .lesson-content blockquote { margin: 1.2rem 0; padding: .3rem 1.2rem; border-left: 3px solid #818cf8; color: var(--muted); }
 .lesson-video { display: block; width: min(100%, 56rem); aspect-ratio: 16 / 9; border: 0; border-radius: var(--r-lg); background: var(--night); box-shadow: var(--shadow-2); }
 .lesson-action { margin-top: 1rem; justify-content: start; }
-.certificate { text-align: center; }
+.certificate { position: relative; overflow: hidden; text-align: center; padding-block: clamp(2.2rem, 5vw, 3.4rem); }
+.certificate::after { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--grad); pointer-events: none; }
+.certificate h2 { margin: .1rem 0 .5rem; font-family: var(--font-display); font-style: italic; font-weight: 400; font-size: clamp(2.4rem, 6vw, 3.8rem); line-height: 1.05; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.certificate h2 + p { font-size: 1.05rem; }
 
 /* Pill links in a row read as glass chips. */
 .account-links > a, .staff-filter a {
@@ -371,6 +374,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin-block: 1.5rem; }
   transition: background-color .2s, transform .2s var(--ease), color .2s;
 }
 .account-links > a:hover, .staff-filter a:hover { background: #fff; color: var(--ink); transform: translateY(-1px); }
+.account-links > a.button { min-height: 46px; padding: .72rem 1.35rem; gap: .5rem; border: 0; font-size: .95rem; font-weight: 620; color: #fff;
+  background: linear-gradient(180deg, #2a3555 0%, var(--ink) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .25), 0 10px 22px -12px rgb(11 19 36 / .75); }
+.account-links > a.button:hover { color: #fff; background: linear-gradient(180deg, #34406a 0%, #111a30 100%); }
 
 /* ==========================================================================
    Home
@@ -855,6 +862,11 @@ details.panel[open] { padding-bottom: 1.4rem; }
 .audit-list details p { font-size: .88rem; overflow-wrap: anywhere; }
 .order-line { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .9rem; margin-top: .8rem; color: var(--muted); font-size: .9rem; }
 .order-line strong { color: var(--ink); font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.order-invoice { display: inline-flex; align-items: center; gap: .35rem; margin-left: auto; padding: .3rem .8rem; border-radius: 999px; font-size: .82rem; font-weight: 650; color: var(--accent); text-decoration: none; background: rgb(99 102 241 / .08); box-shadow: inset 0 0 0 1px rgb(99 102 241 / .22); transition: background .2s, transform .2s; }
+.order-invoice:hover { background: rgb(99 102 241 / .14); transform: translateY(-1px); }
+.order-invoice svg, .invoice-button svg { width: 1.05em; height: 1.05em; flex: none; }
+.certificate-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.invoice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin: 1.1rem 0; }
 .status-chip { display: inline-flex; align-items: center; gap: .45rem; padding: .28rem .75rem; border-radius: 999px; font-size: .8rem; font-weight: 650; color: #92400e; background: rgb(251 191 36 / .14); box-shadow: inset 0 0 0 1px rgb(251 191 36 / .35); }
 .status-chip::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
 .status-chip[data-status="paid"] { color: #4338ca; background: rgb(99 102 241 / .12); box-shadow: inset 0 0 0 1px rgb(99 102 241 / .3); }

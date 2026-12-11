@@ -33,6 +33,7 @@ All visual styling lives in `app/styles.css`. Pages use plain semantic markup an
 | Lessons on a course | `<ul className="lesson-grid">` with `data-state="done"` or `"locked"` and `data-special` on each `<li>`. |
 | Icons | `<Icon name="…" />` from `app/icons.js`. Add new icons there as 24×24 stroke paths; never use emoji. |
 | Not found and error screens | `app/not-found.js` and `app/error.js` use `.status-page` and `.status-card`. |
+| Download a file | `<a className="button invoice-button" href="…" download><Icon name="download" />…</a>`; in a list row use the small chip `className="order-invoice"`. |
 
 ## Rules
 - Body text must keep at least 4.5:1 contrast. Glass panels are mostly white for this reason, so don't make them more transparent.
@@ -41,3 +42,11 @@ All visual styling lives in `app/styles.css`. Pages use plain semantic markup an
 - Use `backdrop-filter` without the `-webkit-` copy. The CSS compiler adds the prefix itself, and writing both makes it drop the rule.
 - Decorative graphics such as the hero card, orbs and icons are `aria-hidden`. Icons come from `app/icons.js`.
 - Check every change at 375 px (phone) and 1440 px (desktop).
+
+## PDF documents
+Invoices and certificates are drawn on the server with `pdf-lib`. No headless browser and no font files are needed.
+- `lib/invoice.js` builds the A4 invoice, served from `/dashboard/orders/[order]/invoice` for orders with a verified payment.
+- `lib/certificate.js` builds the landscape A4 certificate, served from `/dashboard/certificates/[certificate]/pdf`. Its QR code opens the public `/certificates/[id]` verification page on `APP_URL`.
+- Both use the PDF standard fonts, which only draw Latin text. Always pass text through `pdfSafe()` from `lib/pdf-text.js`. When `printableName()` returns null (for example a name in Telugu script), the invoice prints the email instead and the certificate page offers "Print or save as PDF" instead of the download.
+- Business details come from `INVOICE_BUSINESS_NAME`, `INVOICE_ADDRESS`, `INVOICE_EMAIL` and `INVOICE_GSTIN`. They default to the details on the policy pages. The invoice is titled "Invoice", not "Tax invoice": a GST tax invoice also needs a place of supply and a CGST/SGST/IGST split.
+- Both routes rely on row-level security like the pages around them, and respond with `Cache-Control: private, no-store`.

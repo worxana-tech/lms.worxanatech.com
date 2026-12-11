@@ -4,6 +4,7 @@ import { isRecordId, requireLearnerSession } from '../../../../../lib/course-acc
 import { formatInr, orderPayments } from '../../../../../lib/money'
 import { dateInIndia } from '../../../../../lib/dates'
 import { PrintCertificate as PrintDocument } from '../../../certificates/[certificate]/print'
+import { Icon } from '../../../../icons'
 
 export default async function OrderReceipt({ params }) {
   const { order } = await params
@@ -40,6 +41,6 @@ export default async function OrderReceipt({ params }) {
       </section>}
       <p className="hint">Bank payment acknowledgement. Contact Worxana for a tax invoice.</p>
     </article>
-    <div className="account-links no-print"><a className="button button-link" href={`/dashboard/orders/${order}/receipt/pdf`}>Download payment receipt PDF</a><PrintDocument /></div>
+    <div className="account-links no-print"><a className="button button-link" href={`/dashboard/orders/${order}/receipt/pdf`}>Download payment receipt PDF</a><a className="button invoice-button" href={`/dashboard/orders/${order}/invoice`} download><Icon name="download" />Download invoice PDF</a><PrintDocument /></div>
   </main>
 }
