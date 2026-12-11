@@ -34,7 +34,7 @@ try {
   const learnerPage=await (await browser.newContext()).newPage()
   const ownerPage=await (await browser.newContext()).newPage()
   const strangerPage=await (await browser.newContext()).newPage()
-  const login=async(page,account)=>{await page.goto(`${origin}/account`);await page.getByLabel('Email address').fill(account.email);await page.getByLabel('Password',{exact:true}).fill(password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL('**/dashboard')}
+  const login=async(page,account)=>{await page.goto(`${origin}/account`);const form=page.locator('main');await form.getByLabel('Email address').fill(account.email);await form.getByLabel('Password',{exact:true}).fill(password);await form.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL('**/dashboard')}
   await login(learnerPage,learner);console.log('PASS staging: learner signed in')
   await learnerPage.goto(`${origin}/courses/${course}`)
   await learnerPage.getByRole('button',{name:/Start order/}).click()
