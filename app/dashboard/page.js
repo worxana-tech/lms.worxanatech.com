@@ -96,10 +96,17 @@ async function nextLearningAction(client, user, courses, sessions, orders) {
   }
 
   const order = orders.find(item => item.status === 'paid') ?? orders[0]
-  if (order) return {
-    label: orderDisplayStatus(order), title: order.item_title || order.courses?.title || 'Course order',
-    description: order.status === 'paid' ? 'Worxana has verified your payment. Access follows approval.' : 'Check your order for the payment deadline and next step.',
-    href: '/dashboard/orders/' + order.id, button: 'View order status',
+  if (order) {
+    const label = orderDisplayStatus(order)
+    const description = label === 'Partially paid'
+      ? 'A partial payment has been recorded. Open your order to see the remaining balance.'
+      : label === 'Reconciliation required'
+        ? 'Worxana needs to reconcile an excess payment. Open your order for details.'
+        : label === 'Paid · awaiting approval'
+          ? 'Worxana has verified your payment. Access follows approval.'
+          : 'Check your order for the payment deadline and next step.'
+    return { label, title: order.item_title || order.courses?.title || 'Course order', description,
+      href: '/dashboard/orders/' + order.id, button: 'View order status' }
   }
   if (courses.length) return {
     label: 'Your courses', title: 'You’re up to date', description: 'Open a course to review its lessons and resources.',
