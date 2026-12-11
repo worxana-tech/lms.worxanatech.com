@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs",
+    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs tests/payment-pdf.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
     "test:quiz-browser": "node --test tests/quiz-browser.test.mjs",
     "test:practice-browser": "node --test tests/practice-browser.test.mjs",
@@ -14,9 +14,11 @@
     "smoke:deployment": "node scripts/check-deployment.mjs"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "next": "^16.5.1",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "10.1.0",

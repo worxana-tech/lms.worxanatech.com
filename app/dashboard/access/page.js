@@ -55,7 +55,7 @@ export default async function AccessDesk({ searchParams }) {
   const { data: people } = ids.length ? await client.rpc('staff_people', { ids }) : { data: [] }
   const names = new Map(people?.map(person => [person.id, person.full_name || person.email]))
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard">← Back to dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>Account access and audit log</h1>
     {notice && <p className="notice" role="status">{notice}</p>}
     <div className="workspace-columns">

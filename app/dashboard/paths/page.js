@@ -27,7 +27,7 @@ export default async function LearningPathEditor({ searchParams }) {
   ])
   if (paths.error || courses.error) throw new Error('Learning path editor could not load')
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>Manage learning paths</h1>
     {status === 'saved' && <p role="status" className="notice">Learning path saved.</p>}
     {['error', 'invalid'].includes(status) && <p role="status" className="notice">Use a unique order number for each selected course. All selected courses must be published before the path can go live.</p>}

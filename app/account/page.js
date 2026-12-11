@@ -6,6 +6,7 @@ import { AccountTurnstile } from './turnstile'
 import { accountCaptcha } from '../../lib/account-captcha'
 import { requireLearnerSession } from '../../lib/course-access'
 import { googleSignInEnabled } from '../../lib/transport'
+import { Icon } from '../icons'
 
 const forms = {
   login: { title: 'Sign in', button: 'Sign in' },
@@ -43,6 +44,17 @@ export default async function AccountPage({ searchParams }) {
   const { siteKey } = accountCaptcha()
   const showGoogle = ['login', 'signup'].includes(mode) && googleSignInEnabled()
   return <main id="main" className="shell auth-layout">
+    <aside className="auth-art" aria-label="Worxana Learning Centre">
+      <span className="auth-orb" aria-hidden="true" />
+      <p className="eyebrow">Worxana Learning Centre</p>
+      <p className="auth-headline">Keep learning.<br /><span>Move forward.</span></p>
+      <p className="auth-points">
+        <span><Icon name="video" />Live classes and class recordings</span>
+        <span><Icon name="clipboard" />Assessments that track your progress</span>
+        <span><Icon name="award" />Certificates you can share</span>
+      </p>
+      <Link href="/#catalogue">Explore training <span aria-hidden="true">→</span></Link>
+    </aside>
     <section className="panel auth-panel" aria-labelledby="account-title">
       <h1 id="account-title">{form.title}</h1>
       {message && <p role="status" className="notice">{message}</p>}

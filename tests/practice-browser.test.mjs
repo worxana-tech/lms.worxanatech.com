@@ -59,3 +59,26 @@ test('guests can discover a case, retry a decision and continue through all thre
     await new Promise(resolve => api.close(resolve))
   }
 })
+
+test('login dialog closes on navigation and the selected demo role stays readable', async () => {
+  const apps = []
+  let browser
+  try {
+    const app = await startNextFixture({ WORXANA_DEMO_MODE: '1', VERCEL_ENV: '', WORXANA_HOSTED: '0' }, apps)
+    browser = await chromium.launch({ headless: true, ...(process.env.WORXANA_AUDIT_BROWSER ? { channel: process.env.WORXANA_AUDIT_BROWSER } : {}) })
+    const page = await browser.newPage()
+    await page.goto(app)
+    await page.getByRole('button', { name: 'Log in', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Try demo accounts' }).click()
+    await page.waitForURL(/\/demo\/roles/)
+    assert.equal(await page.locator('dialog').isVisible(), false)
+    const selected = page.locator('.role-switch a[aria-current="page"]')
+    await selected.waitFor()
+    const colors = await selected.evaluate(element => ({ color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundImage }))
+    assert.equal(colors.color, 'rgb(255, 255, 255)')
+    assert.match(colors.background, /gradient/)
+  } finally {
+    await browser?.close()
+    await stopNextFixtures(apps)
+  }
+})

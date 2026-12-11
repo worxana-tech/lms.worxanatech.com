@@ -8,7 +8,7 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo })
   const [path, setPath] = useState(initialPath)
   const search = query.trim().toLowerCase()
   const filtered = courses.filter(course => (!path || course.path === path) &&
-    [course.title, course.summary, course.level].some(value => value?.toLowerCase().includes(search)))
+    [course.title, course.summary, course.level, course.category].some(value => value?.toLowerCase().includes(search)))
 
   return <section id="catalogue" className="catalogue-section" aria-labelledby="catalogue-title">
     <div className="section-title catalogue-heading">
@@ -26,11 +26,11 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo })
     {courses.length > 0 && <p className="result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'course' : 'courses'}</p>}
     {filtered.length ? <ul className="catalogue-grid">{filtered.map(course =>
       <li className="training-card" key={course.id} data-theme={course.theme || 'mint'}>
-        <div className="card-meta"><span>Course</span>{course.level && <span>{course.level}</span>}</div>
+        <div className="card-meta"><span title={course.category || undefined}>{course.category || 'Course'}</span>{course.level && <span>{course.level}</span>}</div>
         <h3><Link href={demo ? `/demo/${course.id}` : `/courses/${course.id}`}>{course.title}</Link></h3>
         {course.summary && <p>{course.summary}</p>}
         <div className="card-footer">
-          <span>{course.duration}</span>
+          <span className="card-facts">{course.price && <strong>{course.price}</strong>}{course.duration && <span>{course.duration}</span>}</span>
           <Link href={demo ? `/demo/${course.id}` : `/courses/${course.id}`} aria-label={`View course: ${course.title}`}>View course <span aria-hidden="true">↗</span></Link>
         </div>
       </li>

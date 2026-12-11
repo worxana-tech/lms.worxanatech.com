@@ -23,7 +23,7 @@ export default async function DriveSharing({ searchParams }) {
   const notice = typeof query.status === 'string' && Object.hasOwn(messages, query.status) ? messages[query.status] : ''
 
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard">Dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Dashboard</Link></p>
     <h1>Drive sharing to remove</h1>
     <p>Remove the learner’s access in Google Drive, then mark the item as removed here.</p>
     {notice && <p className="notice" role="status">{notice}</p>}

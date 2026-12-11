@@ -23,7 +23,7 @@ export default async function AttendanceRegister({ params, searchParams }) {
   const people = new Map(identity?.data?.map(person => [person.id, person]))
   const canMark = session.data.published && (!session.data.session_starts_at || Date.parse(session.data.session_starts_at) <= Date.now())
   return <main id="main" className="shell workspace-page">
-    <p><Link href={`/dashboard/courses/${course}`}>Back to course editor</Link></p>
+    <p className="crumbs"><Link href={`/dashboard/courses/${course}`}>Back to course editor</Link></p>
     <h1>Attendance register</h1>
     <p>{session.data.title}{session.data.session_starts_at && <> · {dateTimeInIndia(session.data.session_starts_at)} IST</>}</p>
     {status === 'saved' && <p className="notice" role="status">Attendance saved.</p>}

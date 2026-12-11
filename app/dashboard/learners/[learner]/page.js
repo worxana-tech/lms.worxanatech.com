@@ -52,7 +52,7 @@ export default async function LearnerDetail({ params, searchParams }) {
   const restorableCourses = new Set(restorable?.data?.map(row => row.course_id))
   const titles = new Map((enrolments.data ?? []).filter(row => row.courses).map(row => [row.courses.id, row.courses.title]))
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard/learners">Back to learners</Link></p>
+    <p className="crumbs"><Link href="/dashboard/learners">Back to learners</Link></p>
     <h1>{person.full_name || person.email || 'Learner account'}</h1>
     {person.full_name && <p>{person.email}</p>}
     <p>{person.deactivated_at ? 'Account deactivated' : 'Account active'}</p>

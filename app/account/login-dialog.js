@@ -1,6 +1,7 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { submitAccount, startGoogleSignIn } from './actions'
 import { AccountTurnstile } from './turnstile'
@@ -8,6 +9,8 @@ import { AccountTurnstile } from './turnstile'
 export function LoginDialog({ demo, google, siteKey }) {
   const dialog = useRef(null)
   const [mode, setMode] = useState('login')
+  const pathname = usePathname()
+  useEffect(() => { dialog.current?.close() }, [pathname])
   return <>
     <button className="nav-account login-trigger" type="button" onClick={() => dialog.current?.showModal()}>Log in</button>
     <noscript><Link href="/account">Log in</Link></noscript>
@@ -28,7 +31,7 @@ export function LoginDialog({ demo, google, siteKey }) {
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           minLength={mode === 'signup' ? 8 : undefined} maxLength={72} /></label>
         {mode === 'signup' && <label className="inline-check"><input type="checkbox" name="acceptPolicies" required />
-          <span>I agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</span></label>}
+          <span>I agree to the <Link href="/terms" onClick={() => dialog.current?.close()}>Terms</Link> and <Link href="/privacy" onClick={() => dialog.current?.close()}>Privacy Policy</Link>.</span></label>}
         {siteKey && <AccountTurnstile key={mode} siteKey={siteKey} />}
         <button className="button" type="submit">{mode === 'login' ? 'Log in' : 'Create account'}</button>
       </form>
@@ -36,9 +39,9 @@ export function LoginDialog({ demo, google, siteKey }) {
         <button className="button" type="submit">Continue with Google</button>
       </form>}
       <div className="dialog-links">
-        {mode === 'login' && <Link href="/account?mode=forgot">Forgot password?</Link>}
-        <Link href="/dashboard">Open dashboard</Link>
-        {demo && <Link href="/demo/roles">Try demo accounts</Link>}
+        {mode === 'login' && <Link href="/account?mode=forgot" onClick={() => dialog.current?.close()}>Forgot password?</Link>}
+        <Link href="/dashboard" onClick={() => dialog.current?.close()}>Open dashboard</Link>
+        {demo && <Link href="/demo/roles" onClick={() => dialog.current?.close()}>Try demo accounts</Link>}
       </div>
     </dialog>
   </>

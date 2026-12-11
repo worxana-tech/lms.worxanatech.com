@@ -220,17 +220,23 @@ test('responses include frame, MIME type and referrer protections', async () => 
 
 test('catalogue requests only public fields and published status, and renders text safely', async () => {
   response = { status: 200, body: [
-    { id: 'a', title: 'ServiceNow ⚙', summary: '<script>fixture()</script>' },
-    { id: 'b', title: 'Workflow Basics', summary: '' },
+    { id: 'a', title: 'ServiceNow ⚙', summary: '<script>fixture()</script>', category: 'Platform', level: 'Beginner',
+      duration_minutes: 480, price_paise: 999900, tax_basis_points: 0, free_enrolment: false },
+    { id: 'b', title: 'Workflow Basics', summary: '', duration_minutes: 90, free_enrolment: true },
   ] }
   const page = await html(configured + '/catalogue')
   assert.match(page, /ServiceNow ⚙/)
   assert.match(page, /Workflow Basics/)
+  assert.match(page, /₹9,999<\/strong>/)
+  assert.match(page, /8 hours/)
+  assert.match(page, /Free<\/strong>/)
+  assert.match(page, /1 h 30 min/)
   assert.match(page, /&lt;script&gt;fixture\(\)&lt;\/script&gt;/)
   assert.doesNotMatch(page, /<script>fixture\(\)<\/script>/)
   const url = new URL(request.url, 'http://127.0.0.1')
   assert.equal(url.pathname, '/rest/v1/courses')
-  assert.equal(url.searchParams.get('select'), 'id,title,summary')
+  // Card details are the same public fields the course page already shows to signed-out visitors.
+  assert.equal(url.searchParams.get('select'), 'id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment')
   assert.equal(url.searchParams.get('status'), 'eq.published')
   assert.equal(url.searchParams.get('order'), 'title.asc,id.asc')
   assert.equal(request.key, publishableKey)
@@ -494,6 +500,13 @@ test('paid order, printable receipt, finance totals and CSV report the same bank
     assert.match(text, /First payment verified on 10 December 2026/)
     assert.match(text, /Bank statement date 9 December 2026/)
   }
+  const download = await get(path + '/receipt/pdf', learner)
+  assert.equal(download.status, 200)
+  assert.match(download.headers.get('content-type'), /^application\/pdf/)
+  assert.match(download.headers.get('cache-control'), /no-store/)
+  assert.equal(Buffer.from(await download.arrayBuffer()).subarray(0, 5).toString(), '%PDF-')
+  const guest = await fetch(configured + path + '/receipt/pdf', { redirect: 'manual' })
+  assert.ok([302, 303, 307, 308].includes(guest.status))
   const finance = await get('/dashboard/orders', owner)
   assert.equal(finance.status, 200)
   const summary = (await finance.text()).replace(/<[^>]*>/g, '')

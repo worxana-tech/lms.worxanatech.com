@@ -9,6 +9,7 @@ import { claimCertificate } from './quiz/actions'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
 import { PurchaseAccess } from '../../purchase-access'
+import { courseLength } from '../../course-length'
 
 function CheckoutForm({ action, label }) {
   return <form action={action} className="checkout-form">
@@ -79,25 +80,32 @@ export default async function CoursePage({ params, searchParams }) {
   const tax = checkoutTax(price ?? 0, taxRate)
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
-  return <main id="main" className="shell course-detail">
-    <Link className="back-link" href="/catalogue">← Course catalogue</Link>
-    <section className="course-intro" aria-labelledby="course-title">
-      <h1 id="course-title">{record.title}</h1>
+  return <main id="main" className="shell course-page">
+    <p className="crumbs"><Link href="/catalogue">Course catalogue</Link></p>
+    <section className="panel course-hero" aria-labelledby="course-title">
+      <div>
+        <h1 id="course-title">{record.title}</h1>
+        {record.summary && <p className="course-copy">{record.summary}</p>}
+        <ul className="course-facts">
+          {record.category && <li>{record.category}</li>}
+          {record.level && <li className="course-level">{record.level}</li>}
+          {record.duration_minutes && <li>{courseLength(record.duration_minutes)}</li>}
+          {record.instructor && <li>Instructor {record.instructor}</li>}
+        </ul>
+      </div>
       {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"
         referrerPolicy="no-referrer" loading="lazy" alt="" />}
-      {record.summary && <p className="course-copy">{record.summary}</p>}
-      <ul className="course-facts">
-        {record.category && <li>{record.category}</li>}
-        {record.level && <li className="course-level">{record.level}</li>}
-        {record.duration_minutes > 0 && <li>{record.duration_minutes} minutes</li>}
-        {record.instructor && <li>Instructor {record.instructor}</li>}
-      </ul>
     </section>
-    {record.description && <p className="course-copy">{record.description}</p>}
-    {record.prerequisites && <section><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></section>}
-    {record.outcomes && <section><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></section>}
+    <div className="course-body">
+    {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
+      {record.description && <p className="course-copy">{record.description}</p>}
+      {(record.prerequisites || record.outcomes) && <div className="course-about-grid">
+        {record.prerequisites && <div><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></div>}
+        {record.outcomes && <div><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></div>}
+      </div>}
+    </section>}
     {!enrolment && record.price_paise > 0 && <>
-      <p>{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
+      <p className="course-price">{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
         {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
       </p>
       <PurchaseAccess days={record.default_access_days} />
@@ -127,14 +135,18 @@ export default async function CoursePage({ params, searchParams }) {
       : lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>
       : <section aria-labelledby="lesson-list">
         <h2 id="lesson-list">Lessons</h2>
-        <p>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} required lessons completed</p>
-        {recent && <Link className="button button-link" href={`/courses/${course}/lessons/${recent.lesson_id}`}>Resume learning</Link>}
-        <ul>{lessons.map(lesson => <li key={lesson.id}>
-          {lesson.module_title && <p className="hint">{lesson.module_title}</p>}
+        <div className="lesson-summary">
+          <label>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} required lessons completed
+            <progress value={regularLessons.filter(lesson => completed.has(lesson.id)).length} max={regularLessons.length || 1} /></label>
+          {recent && <Link className="button button-link" href={`/courses/${course}/lessons/${recent.lesson_id}`}>Resume learning</Link>}
+        </div>
+        <ul className="lesson-grid">{lessons.map(lesson => <li key={lesson.id} data-special={lesson.is_special || undefined}
+          data-state={lesson.locked ? 'locked' : completed.has(lesson.id) ? 'done' : undefined}>
+          {lesson.module_title && <p className="lesson-module">{lesson.module_title}</p>}
           <h3>{lesson.title}</h3>
-          {lesson.is_special && <p className="hint">{lesson.locked ? 'Locked special lesson' :
+          {lesson.is_special && <p className="lesson-badge">{lesson.locked ? 'Locked special lesson' :
             `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
-          {!lesson.locked && completed.has(lesson.id) && <p className="hint">Completed</p>}
+          {!lesson.locked && completed.has(lesson.id) && <p className="lesson-badge">Completed</p>}
           {lesson.locked ? lesson.special_price_paise ? <>
             <PurchaseAccess days={lesson.special_access_days} special courseExpiry={lesson.course_expires_at} />
             <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
@@ -155,5 +167,6 @@ export default async function CoursePage({ params, searchParams }) {
       {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
       <form action={claimCertificate.bind(null, course)}><button className="button">Claim certificate</button></form>
     </section>}
+    </div>
   </main>
 }

@@ -20,10 +20,10 @@ export default async function EditCourse({ params, searchParams }) {
   const lastPosition = lessons.data.at(-1)?.position ?? 0
   const recordingByLesson = new Map(recordings.data.map(item => [item.lesson_id, item.drive_url]))
   return <main id="main" className="shell">
-    <p><Link href="/dashboard/courses">All courses</Link></p>
+    <p className="crumbs"><Link href="/dashboard/courses">All courses</Link></p>
     <h1>{record.data.title}</h1>
-    <p><Link href={`/dashboard/courses/${course}/quiz`}>Manage assessment</Link></p>
-    <p><Link href={`/dashboard/learners?course=${course}`}>Learner roster and attendance</Link></p>
+    <p className="account-links"><Link href={`/dashboard/courses/${course}/quiz`}>Manage assessment</Link>
+      <Link href={`/dashboard/learners?course=${course}`}>Learner roster and attendance</Link></p>
     <StudioNotice status={status} />
     <div className="editor-grid">
       <section className="panel editor-panel"><h2>Course details</h2><CourseForm course={record.data} /></section>

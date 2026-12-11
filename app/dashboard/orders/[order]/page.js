@@ -55,21 +55,23 @@ export default async function OrderPage({ params, searchParams }) {
   const reopen = reopenOrder.bind(null, order, data.course_id, data.lesson_id)
   const accessLink = data.lesson_id ? `/courses/${data.course_id}/lessons/${data.lesson_id}` : `/courses/${data.course_id}`
   return <main id="main" className="shell">
-    <p><Link href="/dashboard/orders">All orders</Link></p>
+    <p className="crumbs"><Link href="/dashboard/orders">All orders</Link></p>
     <h1>{data.item_title || data.courses?.title || 'Course order'}</h1>
     {data.lesson_id && <p>Special lesson in {data.courses?.title}</p>}
     <section className="panel">
       <h2>{orderDisplayStatus(data)}</h2>
       {finance && <p>Learner <Link href={`/dashboard/learners/${data.learner_id}`}>{person?.full_name || person?.email || 'Open learner record'}</Link>
         {person?.full_name && <> · {person.email}</>}</p>}
-      <p>Order reference <code>{order}</code></p>
-      <p>Placed <time dateTime={data.placed_at}>{dateTimeInIndia(data.placed_at)} IST</time></p>
-      {data.subtotal_paise != null && <>
-        <p>Price before discount {formatInr(data.subtotal_paise)}</p>
-        {data.coupon_code && <p>Coupon {data.coupon_code} · Discount {formatInr(data.discount_paise)}</p>}
-        <p>Tax {formatInr(data.tax_paise)}</p>
-      </>}
-      <p>Total {formatInr(data.amount_paise)}</p>
+      <dl className="order-summary">
+        <div><dt>Order reference</dt><dd><code>{order}</code></dd></div>
+        <div><dt>Placed</dt><dd><time dateTime={data.placed_at}>{dateTimeInIndia(data.placed_at)} IST</time></dd></div>
+        {data.subtotal_paise != null && <>
+          <div><dt>Price before discount</dt><dd>{formatInr(data.subtotal_paise)}</dd></div>
+          {data.coupon_code && <div><dt>Coupon {data.coupon_code}</dt><dd>Discount {formatInr(data.discount_paise)}</dd></div>}
+          <div><dt>Tax</dt><dd>{formatInr(data.tax_paise)}</dd></div>
+        </>}
+        <div className="order-total"><dt>Total</dt><dd>{formatInr(data.amount_paise)}</dd></div>
+      </dl>
       {data.subtotal_paise == null && data.tax_paise > 0 && <p>Price {formatInr(data.amount_paise - data.tax_paise)} · Tax {formatInr(data.tax_paise)}</p>}
       {data.amount_paise === 0 && <p>No payment required.</p>}
       {data.paid_at && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}

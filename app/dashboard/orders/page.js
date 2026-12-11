@@ -60,7 +60,7 @@ export default async function OrdersPage({ searchParams }) {
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
   ])
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
     <form action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />

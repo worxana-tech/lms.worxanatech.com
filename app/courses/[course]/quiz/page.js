@@ -30,7 +30,7 @@ export default async function CourseQuiz({ params, searchParams }) {
     <button type="submit" className="button">Submit answers</button>
   </>
   return <main id="main" className="shell">
-    <p><Link href={`/courses/${course}`}>Back to course</Link></p>
+    <p className="crumbs"><Link href={`/courses/${course}`}>Back to course</Link></p>
     <h1>{quiz.title}</h1>
     <p>Pass mark {quiz.pass_percent}% · {quiz.attempts_used} of {quiz.attempt_limit} attempts used</p>
     {status === 'scored' && <p className="notice" role="status">Quiz scored. Your latest result is below.</p>}

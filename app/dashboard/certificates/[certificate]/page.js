@@ -11,7 +11,7 @@ export default async function Certificate({ params }) {
     .eq('id', certificate).maybeSingle()
   if (error || !data) notFound()
   if (data.revoked_at) return <main id="main" className="shell">
-    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>Certificate revoked</h1><p>{data.learner_name} · {data.course_title}</p><p>{data.revocation_reason}</p>
   </main>
   return <main id="main" className="shell">

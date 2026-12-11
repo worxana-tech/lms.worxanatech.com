@@ -69,7 +69,7 @@ export default async function CommercePage({ searchParams }) {
   const options = { courses: courses.data ?? [], lessons: lessons.data ?? [] }
   const message = typeof query.status === 'string' && Object.hasOwn(messages, query.status) ? messages[query.status] : null
   return <main id="main" className="shell workspace-page">
-    <p><Link href="/dashboard">Back to dashboard</Link></p>
+    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>Coupons and payment window</h1>
     {message && <p className="notice" role="status">{message}</p>}
     <div className="editor-grid">

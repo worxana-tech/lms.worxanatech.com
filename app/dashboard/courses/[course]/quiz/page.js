@@ -18,7 +18,7 @@ export default async function QuizEditor({ params, searchParams }) {
   if (!record.data) notFound()
   const settings = quiz.data
   return <main id="main" className="shell">
-    <p><Link href={`/dashboard/courses/${course}`}>Back to {record.data.title}</Link></p>
+    <p className="crumbs"><Link href={`/dashboard/courses/${course}`}>Back to {record.data.title}</Link></p>
     <h1>Manage assessment</h1>
     {status === 'saved' && <p className="notice" role="status">Changes saved.</p>}
     {status === 'empty' && <p className="notice" role="status">Add an active question before publishing the quiz.</p>}

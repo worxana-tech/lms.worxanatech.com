@@ -3,8 +3,18 @@ import { requireLearnerSession } from '../../lib/course-access'
 import { dateTimeInIndia } from '../../lib/dates'
 import { signOut } from '../account/actions'
 import { openLesson } from '../courses/[course]/actions'
+import { Icon } from '../icons'
 
 const titles = { learner: 'My learning', admin: 'Course administration', super_admin: 'Platform administration' }
+const staffTools = [
+  { href: '/dashboard/orders', icon: 'wallet', title: 'Payments and approvals', text: 'Record verified bank payments and approve access.', superAdmin: true },
+  { href: '/dashboard/courses', icon: 'book', title: 'Manage courses', text: 'Courses, lessons, sessions and assessments.' },
+  { href: '/dashboard/learners', icon: 'users', title: 'Manage learners', text: 'Learner records, access and progress.' },
+  { href: '/dashboard/paths', icon: 'route', title: 'Manage learning paths', text: 'Group courses into guided paths.' },
+  { href: '/dashboard/commerce', icon: 'tag', title: 'Coupons and payment window', text: 'Discount codes and how long orders stay open.', superAdmin: true },
+  { href: '/dashboard/access', icon: 'shield', title: 'Account access and audit log', text: 'Roles, deactivated accounts and the change history.', superAdmin: true },
+  { href: '/dashboard/drive-sharing', icon: 'share', title: 'Drive sharing to remove', text: 'Recordings to unshare after access ends.', superAdmin: true },
+]
 
 function Metric({ label, value }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>
@@ -59,6 +69,13 @@ export default async function Dashboard() {
       <Metric label="Upcoming sessions" value={staffSummary.data?.upcoming_sessions ?? 'Unavailable'} />
       {waiting && <Metric label="Paid orders awaiting access" value={waiting.count ?? 'Unavailable'} />}
     </dl>}
+    {staff && <nav className="tool-grid" aria-label="Administration">
+      {staffTools.filter(tool => role === 'super_admin' || !tool.superAdmin).map(tool => <Link className="tool-card" href={tool.href} key={tool.href}>
+        <span className="tool-icon"><Icon name={tool.icon} /></span>
+        <span className="tool-text"><strong>{tool.title}</strong><span>{tool.text}</span></span>
+        <Icon name="arrow" className="tool-arrow" />
+      </Link>)}
+    </nav>}
     {role === 'learner' && <>
       <dl className="workspace-metrics">
         <Metric label="Available courses" value={enrolments.error ? 'Unavailable' : ownCourses.length} />

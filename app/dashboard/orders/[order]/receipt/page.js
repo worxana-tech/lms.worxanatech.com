@@ -40,6 +40,6 @@ export default async function OrderReceipt({ params }) {
       </section>}
       <p className="hint">Bank payment acknowledgement. Contact Worxana for a tax invoice.</p>
     </article>
-    <div className="account-links no-print"><PrintDocument /></div>
+    <div className="account-links no-print"><a className="button button-link" href={`/dashboard/orders/${order}/receipt/pdf`}>Download payment receipt PDF</a><PrintDocument /></div>
   </main>
 }

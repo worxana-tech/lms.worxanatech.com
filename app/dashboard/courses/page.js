@@ -10,7 +10,7 @@ export default async function CourseStudio({ searchParams }) {
   if (search) results = results.ilike('title', `%${search.replace(/[\\%_]/g, '\\$&')}%`)
   const { data: courses, error } = await results
   return <main id="main" className="shell">
-    <p><Link href="/dashboard">My account</Link></p>
+    <p className="crumbs"><Link href="/dashboard">My account</Link></p>
     <h1>Manage courses</h1>
     <form className="panel staff-filter" action="/dashboard/courses">
       <label>Search by course title<input type="search" name="search" maxLength={150} defaultValue={search} /></label>
@@ -18,8 +18,9 @@ export default async function CourseStudio({ searchParams }) {
     </form>
     <StudioNotice status={status} />
     {error ? <p className="notice">Courses could not be loaded.</p>
-      : courses.length > 0 ? <ul>{courses.map(course =>
-        <li key={course.id}><Link href={`/dashboard/courses/${course.id}`}>{course.title}</Link><p>{course.status}</p></li>
+      : courses.length > 0 ? <ul className="admin-course-list">{courses.map(course =>
+        <li key={course.id}><Link href={`/dashboard/courses/${course.id}`}>{course.title}</Link>
+          <p className="course-state" data-state={course.status}>{course.status}</p></li>
       )}</ul> : <p className="notice">No matching courses.</p>}
     <section className="panel editor-panel">
       <h2>Create a course</h2>
