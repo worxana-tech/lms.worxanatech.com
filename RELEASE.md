@@ -19,7 +19,9 @@ This guide describes the settings observed on 10 December 2026. Check the hostin
 2. Test with `npm test`, `npm run build`, `npm run test:catalogue`, `npm run test:practice-browser`, `npm run test:quiz-browser` and `npm audit --omit=dev`. For local builds that exercise authenticated pages, set `SUPABASE_URL=http://127.0.0.1:1` and `SUPABASE_PUBLISHABLE_KEY=sb_publishable_local_fixture`.
 3. Push the verified commit to the production branch. Check Vercel's deployment status, production alias and commit SHA. After deployment, run `npm run smoke:deployment -- https://lms-worxanatech-com.vercel.app` and open the public site and Super Admin dashboard.
 4. Vercel production requires `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL`, `AUTH_CAPTCHA=off` and `AUTH_GOOGLE=on`. Manual recovery requires the server-only `SUPABASE_RECOVERY_SECRET`. `UPI_PAYEE_VPA` and `UPI_PAYEE_NAME` configure the manual UPI payee. Store secrets only in the appropriate private server-side settings.
-5. On a fresh Supabase project, apply the migrations in filename order through `202612100035_drive_removal_finance_bigint.sql`, then deploy the `special-handout` Edge Function. Existing projects require only unapplied migrations after checking the current schema and backup. Keep staging and production credentials separate.
+5. On a fresh Supabase project, apply the migrations in filename order, then deploy the `special-handout` Edge Function. Run `202612110032`, `202612110033`, and `202612110034` together in a single transaction: `202612110034` preserves the audited session-time attendance rules that `202612110033` would otherwise replace. Existing projects require only unapplied migrations after checking the current schema and backup. Keep staging and production credentials separate.
+
+The three `20261211` migrations were applied to production together through the SQL Editor on 11 December 2026. SQL Editor execution does not automatically add entries to Supabase's migration history; verify the live schema and reconcile migration tracking before using an automated migration runner.
 
 ## Authentication and traffic protection
 
