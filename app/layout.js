@@ -1,11 +1,11 @@
 import './styles.css'
 import './learning.css'
+import './centre.css'
 import Link from 'next/link'
 import { Inter, Instrument_Serif } from 'next/font/google'
 import { demoModeEnabled } from '../lib/demo-courses'
-import { accountCaptcha } from '../lib/account-captcha'
-import { googleSignInEnabled } from '../lib/transport'
-import { LoginDialog } from './account/login-dialog'
+import { getAccountSession } from '../lib/course-access'
+import { SiteHeader } from './site-header'
 import { GlassSpotlight } from './glass-spotlight'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
@@ -18,25 +18,13 @@ export const metadata = {
 
 export const viewport = { themeColor: '#eef1f8' }
 
-export default function Layout({ children }) {
+export default async function Layout({ children }) {
+  const { user, role, termsRequired } = await getAccountSession()
+  const fullName = user?.user_metadata?.full_name
+  const name = (typeof fullName === 'string' && fullName.trim()) || user?.email || 'Account'
   return <html lang="en" className={`${inter.variable} ${serif.variable}`}><body>
     <a href="#main" className="skip-link">Skip to content</a>
-    <header className="site-header">
-      <div className="shell header-bar">
-        <Link href="/" className="brand" aria-label="Worxana Learning Centre home">
-          <span className="brand-mark" aria-hidden="true">W</span>
-          <span>Worxana<span className="brand-product">Learning Centre</span></span>
-        </Link>
-        <nav className="site-nav" aria-label="Main navigation">
-          <div className="site-sections">
-            <Link href="/practice">Practice desk</Link>
-            <Link href="/catalogue">Courses</Link>
-            <Link href="/learning-paths">Learning paths</Link>
-          </div>
-          <LoginDialog demo={demoModeEnabled()} google={googleSignInEnabled()} siteKey={accountCaptcha().siteKey} />
-        </nav>
-      </div>
-    </header>
+    <SiteHeader account={user ? { name, role, termsRequired } : null} demo={demoModeEnabled()} />
     {children}
     <footer className="site-footer"><div className="shell">
       <div className="footer-brand"><strong>Worxana Technologies</strong><span>ServiceNow training, Guntur · © {new Date().getFullYear()}</span></div>

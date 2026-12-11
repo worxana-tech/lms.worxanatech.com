@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { CatalogueBrowser } from './catalogue-browser'
 import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-courses'
 import { getCatalogue } from './catalogue-data'
+import { LegacyHomeLinks } from './legacy-home-links'
 import { Icon } from './icons'
 
 export const dynamic = 'force-dynamic'
@@ -41,12 +42,17 @@ function HeroVisual() {
   </div>
 }
 
-export default async function Catalogue({ searchParams }) {
+export default async function Home({ searchParams }) {
   const demo = demoModeEnabled()
   const { courses, message } = demo ? { courses: getDemoCourses() } : await getCatalogue()
   const query = await searchParams
   const selected = demo && learningPaths.some(path => path.id === query.path) ? query.path : ''
+  const hasCourses = Boolean(courses?.length)
+  const featuredCase = '/practice/incident-triage'
   return <main id="main" className="training-home">
+    <LegacyHomeLinks />
+    {query.account === 'signed-out' && <p className="shell notice sign-out-notice" role="status">You’ve signed out.</p>}
+    {query.account === 'sign-out-error' && <p className="shell notice sign-out-notice" role="alert">Sign-out didn’t complete. Open the account menu to try again.</p>}
     <section className="training-hero" aria-labelledby="hero-title">
       <div className="shell hero-inner">
         <div className="hero-copy">
@@ -54,10 +60,12 @@ export default async function Catalogue({ searchParams }) {
           <h1 id="hero-title">Build skills for<br className="desktop-break" /> <span>what’s next.</span></h1>
           <p>Learn ServiceNow through practical courses, hands-on exercises, and paths for the role you want to grow into.</p>
           <div className="hero-actions">
-            <a className="button hero-primary" href="/catalogue">Explore courses <span aria-hidden="true">→</span></a>
-            <Link className="hero-secondary" href="/practice">Try a free case</Link>
-            {demo ? <a className="hero-secondary" href="#paths">Browse learning paths</a>
-              : <Link className="hero-secondary" href="/account?mode=signup">Create your account</Link>}
+            <Link className="button hero-primary" href={hasCourses ? '/catalogue' : featuredCase}>
+              {hasCourses ? 'Browse courses' : 'Try a free case'} <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="hero-secondary" href={hasCourses ? featuredCase : '/contact'}>
+              {hasCourses ? 'Try a free case' : 'Ask about upcoming training'}
+            </Link>
           </div>
           <p className="hero-points">
             <span><Icon name="circleCheck" />Live classes</span>
@@ -88,7 +96,7 @@ export default async function Catalogue({ searchParams }) {
           </li>)}
         </ul>
       </section>}
-      <CatalogueBrowser key={selected} courses={courses ?? []} paths={learningPaths} initialPath={selected} message={message} demo={demo} />
+      <CatalogueBrowser key={selected} courses={courses ?? []} paths={learningPaths} initialPath={selected} message={message} demo={demo} showPractice={false} />
     </div>
   </main>
 }

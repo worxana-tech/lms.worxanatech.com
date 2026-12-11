@@ -7,7 +7,7 @@ import { parseInr } from '../../../lib/money'
 import { isIsoDate } from '../../../lib/dates'
 
 function staffPage(course, status) {
-  redirect(`/dashboard/courses${course ? `/${course}` : ''}?status=${status}`)
+  redirect(`/dashboard/courses${course ? `/${course}?status=` : '?view=create&status='}${status}`)
 }
 
 const read = (form, field) => String(form.get(field) ?? '').trim()

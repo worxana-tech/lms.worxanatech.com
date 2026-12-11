@@ -36,7 +36,7 @@ export default async function LessonPage({ params, searchParams }) {
   const completed = completedAt && (!startsAt || Date.parse(completedAt) >= startsAt)
   const preview = drivePreview(recording.data)
   return <main id="main" className="shell">
-    <p className="crumbs"><Link href={`/courses/${course}`}>Back to course</Link></p>
+    <p className="crumbs"><Link href="/dashboard">My learning</Link> <span aria-hidden="true"> / </span> <Link href={`/courses/${course}`}>Course</Link></p>
     {record.module_title && <p className="subject">{record.module_title}</p>}
     <h1>{record.title}</h1>
     <article className="panel">

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { readAccountProfile } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
-import { googleSignInEnabled, isHostedDeployment, trustedOrigin } from '../../../lib/transport'
+import { accountPath, accountReturnCookie, accountReturnTo } from '../../../lib/account-navigation'
+import { authCookieOptions, googleSignInEnabled, isHostedDeployment, trustedOrigin } from '../../../lib/transport'
 
 export async function GET(request) {
   const url = new URL(request.url)
@@ -11,23 +12,27 @@ export async function GET(request) {
   const flow = url.searchParams.get('flow')
   const recovery = flow === 'recovery'
   const google = flow === 'google'
-  if (google && !googleSignInEnabled()) return NextResponse.redirect(new URL('/account?status=unavailable', origin))
+  const cookie = ['google', 'recovery', 'verify'].includes(flow) ? accountReturnCookie(flow) : null
+  const next = cookie ? accountReturnTo(request.cookies.get(cookie)?.value) : ''
+  function finish(path) {
+    const response = NextResponse.redirect(new URL(path, origin))
+    if (cookie) response.cookies.set(cookie, '', { ...authCookieOptions(), path: '/auth/callback', maxAge: 0 })
+    return response
+  }
+  if (google && !googleSignInEnabled()) return finish(accountPath({ status: 'unavailable', next }))
   const client = code && await sessionClient({ writable: true })
   if (client) {
     const { data, error } = await client.auth.exchangeCodeForSession(code)
     if (!error && data.user) {
-      if (google) {
-        const { data: profile, error: profileError } = await readAccountProfile(client, data.user.id)
-        if (profileError || !profile || profile.deactivated_at) {
-          await client.auth.signOut({ scope: 'local' })
-          return NextResponse.redirect(new URL(profile?.deactivated_at ? '/account?status=inactive' : '/account?status=google-error', origin))
-        }
-        if (profile.terms_required) return NextResponse.redirect(new URL('/account?mode=terms', origin))
+      if (recovery) return finish(accountPath({ mode: 'reset', next }))
+      const { data: profile, error: profileError } = await readAccountProfile(client, data.user.id)
+      if (profileError || !profile || profile.deactivated_at) {
+        await client.auth.signOut({ scope: 'local' })
+        return finish(accountPath({ status: profile?.deactivated_at ? 'inactive' : google ? 'google-error' : 'unavailable', next }))
       }
-      return NextResponse.redirect(new URL(recovery ? '/account?mode=reset' : '/dashboard', origin))
+      if (profile.terms_required) return finish(accountPath({ mode: 'terms', next }))
+      return finish(next || '/dashboard')
     }
   }
-  const path = recovery ? '/account?mode=forgot&status=link-error'
-    : google ? '/account?status=google-error' : '/account?status=link-error'
-  return NextResponse.redirect(new URL(path, origin))
+  return finish(accountPath({ mode: recovery ? 'forgot' : 'login', status: google ? 'google-error' : 'link-error', next }))
 }

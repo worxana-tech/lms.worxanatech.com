@@ -25,37 +25,43 @@ export function StudioNotice({ status }) {
 
 export function CourseForm({ course }) {
   return <form action={saveCourse.bind(null, course?.id ?? null)}>
-    <label>Course title<input name="title" required maxLength={150} defaultValue={course?.title} /></label>
-    <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
-    <label>Full description<textarea name="description" rows={5} maxLength={12000} defaultValue={course?.description} /></label>
-    <div className="workspace-columns">
-      <label>Category<input name="category" maxLength={100} defaultValue={course?.category} /></label>
-      <label>Level<select name="level" defaultValue={course?.level ?? ''}>
-        <option value="">Unspecified</option><option value="beginner">Beginner</option>
-        <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
-      </select></label>
-      <label>Duration in minutes<input name="duration" type="number" min={1} max={10000} defaultValue={course?.duration_minutes ?? ''} /></label>
-      <label>Instructor<input name="instructor" maxLength={150} defaultValue={course?.instructor} /></label>
-    </div>
-    <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
-    <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
-    <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
-    <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
-      <option value="draft">Draft</option>
-      <option value="published">Published</option>
-      <option value="unpublished">Unpublished</option>
-      <option value="archived">Archived</option>
-    </select></label>
     <fieldset>
-      <legend>Certificate requirements</legend>
-      <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
-        required defaultValue={course?.certificate_lessons ?? 100} /></label>
-      <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
-        <option value="if_configured">Required once a quiz has been published</option>
-        <option value="required">Always required</option><option value="none">Optional</option>
+      <legend>Course basics</legend>
+      <label>Course title<input name="title" required maxLength={150} defaultValue={course?.title} /></label>
+      <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
+      <div className="workspace-columns">
+        <label>Category<input name="category" maxLength={100} defaultValue={course?.category} /></label>
+        <label>Level<select name="level" defaultValue={course?.level ?? ''}>
+          <option value="">Unspecified</option><option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
+        </select></label>
+        <label>Duration in minutes<input name="duration" type="number" min={1} max={10000} defaultValue={course?.duration_minutes ?? ''} /></label>
+        <label>Instructor<input name="instructor" maxLength={150} defaultValue={course?.instructor} /></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Course content</legend>
+      <label>Full description<textarea name="description" rows={5} maxLength={12000} defaultValue={course?.description} /></label>
+      <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
+      <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
+      <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
+    </fieldset>
+    <fieldset>
+      <legend>Publishing and completion</legend>
+      <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
+        <option value="draft">Draft</option>
+        <option value="published">Published</option>
+        <option value="unpublished">Unpublished</option>
+        <option value="archived">Archived</option>
       </select></label>
-      <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}
-        required defaultValue={course?.certificate_attendance ?? 0} /></label>
+        <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
+          required defaultValue={course?.certificate_lessons ?? 100} /></label>
+        <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
+          <option value="if_configured">Required once a quiz has been published</option>
+          <option value="required">Always required</option><option value="none">Optional</option>
+        </select></label>
+        <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}
+          required defaultValue={course?.certificate_attendance ?? 0} /></label>
     </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
   </form>

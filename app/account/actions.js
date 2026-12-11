@@ -1,101 +1,122 @@
 'use server'
 
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
-import { googleSignInEnabled, trustedOrigin } from '../../lib/transport'
+import { authCookieOptions, googleSignInEnabled, trustedOrigin } from '../../lib/transport'
 import { accountCaptcha } from '../../lib/account-captcha'
-import { requireLearnerSession } from '../../lib/course-access'
-
-function notice(mode, status) {
-  const refresh = accountCaptcha().siteKey && mode !== 'reset' ? `&check=${randomUUID()}` : ''
-  redirect(`/account?mode=${mode}&status=${status}${refresh}`)
-}
+import { readAccountProfile, requireLearnerSession } from '../../lib/course-access'
+import { accountPath, accountReturnCookie, accountReturnTo } from '../../lib/account-navigation'
 
 function callbackUrl(flow) {
   const origin = trustedOrigin(process.env.APP_URL)
-  return origin ? new URL(`/auth/callback?flow=${flow}`, origin).href : null
+  return origin ? new URL('/auth/callback?flow=' + flow, origin).href : null
 }
 
-export async function startGoogleSignIn() {
-  if (!googleSignInEnabled()) notice('login', 'unavailable')
+// Keep the registered callback URLs stable across providers.
+async function rememberDestination(flow, value) {
+  const jar = await cookies()
+  jar.set(accountReturnCookie(flow), accountReturnTo(value), {
+    ...authCookieOptions(), path: '/auth/callback', maxAge: 3600,
+  })
+}
+
+async function finishSignIn(client, user, next) {
+  const { data: profile, error } = await readAccountProfile(client, user.id)
+  if (error || !profile || profile.deactivated_at) {
+    await client.auth.signOut({ scope: 'local' })
+    return profile?.deactivated_at ? 'inactive' : 'unavailable'
+  }
+  redirect(profile.terms_required ? accountPath({ mode: 'terms', next }) : next || '/dashboard')
+}
+
+export async function startGoogleSignIn(mode, value) {
+  const next = accountReturnTo(value)
+  if (!googleSignInEnabled()) redirect(accountPath({ mode, status: 'unavailable', next }))
   const client = await sessionClient({ writable: true })
-  if (!client) notice('login', 'unavailable')
+  if (!client) redirect(accountPath({ mode, status: 'unavailable', next }))
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google', options: { redirectTo: callbackUrl('google'), skipBrowserRedirect: true },
   })
-  if (error || !data?.url) notice('login', 'google-error')
+  if (error || !data?.url) redirect(accountPath({ mode, status: 'google-error', next }))
+  await rememberDestination('google', next)
   redirect(data.url)
 }
 
-export async function acceptAccountPolicies(form) {
-  const { client, termsRequired } = await requireLearnerSession(true, { allowPendingTerms: true })
-  if (!termsRequired) redirect('/dashboard')
-  if (form.get('acceptPolicies') !== 'on') notice('terms', 'policies')
-  const { data, error } = await client.rpc('accept_account_policies')
-  if (error || !data) notice('terms', 'request-error')
-  redirect('/dashboard')
-}
-
-export async function submitAccount(mode, form) {
-  if (!['login', 'signup', 'forgot', 'reset'].includes(mode)) redirect('/account')
-  const email = String(form.get('email') ?? '').trim()
+export async function submitAccount(mode, value, _previous, form) {
+  if (!['login', 'signup', 'forgot', 'reset', 'terms'].includes(mode)) redirect('/account')
+  const next = accountReturnTo(value)
+  const email = String(form.get('email') ?? '').trim().slice(0, 255)
+  const fullName = String(form.get('fullName') ?? '').trim().slice(0, 121)
   const password = String(form.get('password') ?? '')
   const captcha = accountCaptcha()
   const token = captcha.siteKey ? form.get('cf-turnstile-response') : undefined
   const captchaToken = typeof token === 'string' && token.length <= 2048 ? token : undefined
-  if (mode !== 'reset' && (!email || email.length > 254 || !email.includes('@'))) notice(mode, 'invalid')
-  if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) notice(mode, 'invalid')
-  if (['signup', 'reset'].includes(mode) && password.length < 8) notice(mode, 'invalid')
+  const feedback = (status, field) => ({ status, field, email, fullName, attempt: randomUUID() })
+  const authError = (error, fallback) => {
+    if (error.status === 429) return feedback('rate-limited')
+    if (error.code === 'captcha_failed') return feedback(captcha.siteKey ? 'captcha-required' : 'unavailable')
+    return feedback(fallback)
+  }
+
+  if (mode === 'terms') {
+    const { client, termsRequired } = await requireLearnerSession(true, { allowPendingTerms: true })
+    if (termsRequired) {
+      if (form.get('acceptPolicies') !== 'on') return feedback('policies', 'policies')
+      const { data, error } = await client.rpc('accept_account_policies')
+      if (error || !data) return feedback('request-error')
+    }
+    redirect(next || '/dashboard')
+  }
+
+  if (mode !== 'reset' && (!email || email.length > 254 || !email.includes('@'))) return feedback('email-invalid', 'email')
+  if (mode !== 'forgot' && (!password || Buffer.byteLength(password, 'utf8') > 72)) return feedback('password-invalid', 'password')
+  if (['signup', 'reset'].includes(mode) && password.length < 8) return feedback('password-short', 'password')
   if (mode !== 'reset') {
-    if (!captcha.available) notice(mode, 'unavailable')
-    if (captcha.siteKey && !captchaToken) notice(mode, 'captcha-required')
+    if (!captcha.available) return feedback('unavailable')
+    if (captcha.siteKey && !captchaToken) return feedback('captcha-required')
   }
 
   const client = await sessionClient({ writable: true })
-  if (!client) notice(mode, 'unavailable')
+  if (!client) return feedback('unavailable')
 
   if (mode === 'login') {
-    const { error } = await client.auth.signInWithPassword({ email, password, options: { captchaToken } })
-    if (error?.status === 429) notice(mode, 'rate-limited')
-    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
-    if (error) notice(mode, 'login-error')
-    redirect('/dashboard')
+    const { data, error } = await client.auth.signInWithPassword({ email, password, options: { captchaToken } })
+    if (error) return authError(error, 'login-error')
+    return feedback(await finishSignIn(client, data.user, next))
   }
   if (mode === 'signup') {
-    const fullName = String(form.get('fullName') ?? '').trim()
-    if (!fullName || fullName.length > 120) notice(mode, 'invalid')
-    if (form.get('acceptPolicies') !== 'on') notice(mode, 'policies')
+    if (!fullName || fullName.length > 120) return feedback('name-invalid', 'name')
+    if (form.get('acceptPolicies') !== 'on') return feedback('policies', 'policies')
     const emailRedirectTo = callbackUrl('verify')
-    if (!emailRedirectTo) notice(mode, 'unavailable')
+    if (!emailRedirectTo) return feedback('unavailable')
     const { data, error } = await client.auth.signUp({ email, password,
       options: { emailRedirectTo, captchaToken, data: { full_name: fullName } } })
-    if (error?.status === 429) notice(mode, 'rate-limited')
-    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
-    if (error) notice(mode, 'request-error')
-    if (data.session) redirect('/dashboard')
-    notice(mode, 'sent')
+    if (error) return authError(error, 'request-error')
+    if (data.session) return feedback(await finishSignIn(client, data.user, next))
+    await rememberDestination('verify', next)
+    return feedback('sent')
   }
   if (mode === 'forgot') {
     const redirectTo = callbackUrl('recovery')
-    if (!redirectTo) notice(mode, 'unavailable')
+    if (!redirectTo) return feedback('unavailable')
     const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo, captchaToken })
-    if (error?.status === 429) notice(mode, 'rate-limited')
-    if (error?.code === 'captcha_failed') notice(mode, captcha.siteKey ? 'captcha-required' : 'unavailable')
-    if (error) notice(mode, 'request-error')
-    notice(mode, 'recovery-sent')
+    if (error) return authError(error, 'request-error')
+    await rememberDestination('recovery', next)
+    return feedback('recovery-sent')
   }
 
   const session = await requireLearnerSession(true)
   const { error } = await session.client.auth.updateUser({ password })
-  if (error) notice(mode, 'request-error')
-  redirect('/dashboard')
+  if (error) return feedback('request-error')
+  redirect(next || '/dashboard')
 }
 
 export async function signOut() {
   const client = await sessionClient({ writable: true })
-  if (client) await client.auth.signOut({ scope: 'local' })
-  redirect('/account')
+  const result = client && await client.auth.signOut({ scope: 'local' })
+  redirect(result?.error ? '/?account=sign-out-error' : '/?account=signed-out')
 }
 
 export async function updateProfile(form) {

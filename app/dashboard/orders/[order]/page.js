@@ -60,7 +60,12 @@ export default async function OrderPage({ params, searchParams }) {
     <h1>{data.item_title || data.courses?.title || 'Course order'}</h1>
     {data.lesson_id && <p>Special lesson in {data.courses?.title}</p>}
     <section className="panel">
-      <h2>{orderDisplayStatus(data)}</h2>
+      <div className="order-heading">
+        <h2>{orderDisplayStatus(data)}</h2>
+        <strong>{formatInr(data.amount_paise)}</strong>
+      </div>
+      {!finance && data.status === 'paid' && difference === 0 && <p role="status">Your payment is verified. Worxana will approve access separately.</p>}
+      {!finance && (paymentOpen || (balance > 0 && windowOpen)) && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
       {finance && <p>Learner <Link href={`/dashboard/learners/${data.learner_id}`}>{person?.full_name || person?.email || 'Open learner record'}</Link>
         {person?.full_name && <> · {person.email}</>}</p>}
       <dl className="order-summary">
@@ -98,7 +103,6 @@ export default async function OrderPage({ params, searchParams }) {
       {status === 'course-inactive' && <p className="notice" role="status">The learner needs active course access before the lesson can be unlocked.</p>}
       {status === 'special-access-error' && <p className="notice" role="status">The date must fit within the learner’s course access period.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
-      {!finance && (paymentOpen || (balance > 0 && windowOpen)) && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
       {pending && <PurchaseAccess days={data.lesson_id ? lessonTerms?.data?.special_access_days : data.courses?.default_access_days}
         special={Boolean(data.lesson_id)} courseExpiry={lessonTerms?.data?.course_expires_at} />}
       {ownsOrder && windowOpen && payable > 0 && data.lesson_id && !lessonTerms?.data && <p className="notice">

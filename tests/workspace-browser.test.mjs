@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { chromium } from 'playwright'
+import { startNextFixture, stopNextFixtures } from './helpers/next-fixture.mjs'
+
+const record = number => '00000000-0000-4000-8000-' + String(number).padStart(12, '0')
+const course = record(9)
+const finishedLesson = record(10)
+const lesson = record(11)
+const order = record(12)
+const lessonPath = '/courses/' + course + '/lessons/' + lesson
+const courseTitle = 'ServiceNow foundations for service operations'
+const lessonTitle = 'Prioritise an incident'
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+const accounts = ['learner', 'pending', 'admin', 'super_admin', 'new'].map((name, index) => {
+  const user = { id: record(index + 1), email: name + '@example.invalid', aud: 'authenticated',
+    user_metadata: { full_name: ['Ananya Rao', 'Arjun Rao', 'Maya Patel', 'Kiran Shah', 'Jamie Rao'][index] } }
+  const expiry = Math.floor(Date.now() / 1000) + 3600
+  const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, exp: expiry }), 'Zml4dHVyZQ'].join('.')
+  return { role: ['pending', 'new'].includes(name) ? 'learner' : name,
+    session: { user, access_token, expires_at: expiry, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600 } }
+})
+const [learner, pending, admin, owner, newLearner] = accounts
+const outline = [{ id: finishedLesson, title: 'Meet the service desk' }, { id: lesson, title: lessonTitle }]
+const placed = new Date(Date.now() - 24 * 3600000).toISOString()
+const paid = { id: order, learner_id: pending.session.user.id, course_id: course, course_title: courseTitle,
+  item_title: courseTitle, amount_paise: 499900, received_paise: 499900, refunded_paise: 0, status: 'paid', placed_at: placed, paid_at: placed, courses: { title: courseTitle } }
+
+function fixtureApi() {
+  return createServer(async (request, response) => {
+    function send(data, status = 200, headers = {}) {
+      response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(data))
+    }
+    const { pathname, searchParams } = new URL(request.url, 'http://127.0.0.1')
+    const account = accounts.find(value => request.headers.authorization === 'Bearer ' + value.session.access_token)
+    if (pathname === '/auth/v1/token' && searchParams.get('grant_type') === 'password') {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const { email, password } = JSON.parse(body)
+      const match = accounts.find(value => value.session.user.email === email)
+      return match && password === 'fixture-password' ? send(match.session)
+        : send({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400)
+    }
+    if (pathname === '/auth/v1/signup') return send(newLearner.session)
+    if (pathname === '/auth/v1/recover') return send({})
+    if (pathname === '/auth/v1/logout') return response.writeHead(204).end()
+    if (pathname === '/rest/v1/courses') {
+      const rows = account && account !== admin ? [{ id: course, title: courseTitle, status: 'published' }] : []
+      if (request.method === 'HEAD') {
+        const count = searchParams.get('status') === 'eq.draft' ? 0 : rows.length
+        return send([], 200, { 'Content-Range': count ? '0-0/1' : '*/0' })
+      }
+      return send(rows)
+    }
+    if (!account) return send(null, 401)
+    switch (pathname) {
+      case '/auth/v1/user': return send(account.session.user)
+      case '/rest/v1/profiles': return send({ role: account.role, deactivated_at: null, terms_required: false })
+      case '/rest/v1/rpc/learner_course_overview': return send(account === learner ? [{
+        course_id: course, title: courseTitle, total_lessons: 2, completed_lessons: 1,
+        continue_lesson: finishedLesson, granted_at: placed, quiz_pending: false,
+      }] : [])
+      case '/rest/v1/rpc/learner_lesson_outline': return send(outline)
+      case '/rest/v1/lesson_progress': return send(searchParams.has('lesson_id') ? null : [{ lesson_id: finishedLesson, completed_at: placed }])
+      case '/rest/v1/lessons': return send({ title: lessonTitle, body: 'Record impact and urgency before you route the ticket.' })
+      case '/rest/v1/rpc/has_course_access': return send(account === learner)
+      case '/rest/v1/rpc/record_lesson_progress':
+      case '/rest/v1/course_attendance':
+      case '/rest/v1/rpc/read_lesson_recording': return send(null)
+      case '/rest/v1/course_orders':
+        if (request.method === 'HEAD') return send([], 200, { 'Content-Range': '0-0/1' })
+        return send(account === pending ? [paid] : [])
+      case '/rest/v1/rpc/staff_learning_summary': return send({ active_learners: account === owner ? 12 : 0, certificates: 0, upcoming_sessions: 0 })
+      case '/rest/v1/rpc/finance_checkout_summary': return send({ gross: 499900, refunds: 0, successful: 1, pending: 0, failed: 0, cancelled: 0, courses: [], days: [] })
+      case '/rest/v1/rpc/finance_checkout_orders': return send([paid])
+      default: return send([])
+    }
+  })
+}
+
+const evidence = process.env.WORXANA_UI_EVIDENCE
+async function screenshot(page, name) {
+  if (evidence) await page.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' })
+}
+
+async function assertFits(page) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+}
+async function login(page, account) {
+  await page.getByLabel('Email address').fill(account.session.user.email)
+  await page.getByLabel('Password', { exact: true }).fill('fixture-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+}
+
+test('Home, account forms and workspace navigation work across roles and display sizes', { timeout: 100_000 }, async () => {
+  const apps = []
+  const api = fixtureApi()
+  let browser
+  try {
+    api.listen(0, '127.0.0.1')
+    await once(api, 'listening')
+    const app = await startNextFixture({
+      SUPABASE_URL: 'http://127.0.0.1:' + api.address().port, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_fixture',
+      AUTH_CAPTCHA: 'off', AUTH_GOOGLE: 'on', APP_URL: 'http://127.0.0.1:8988', WORXANA_DEMO_MODE: '0',
+    }, apps)
+    const channel = process.env.WORXANA_AUDIT_BROWSER
+    browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) })
+    const phone = await browser.newPage({ viewport: { width: 375, height: 844 }, reducedMotion: 'reduce' })
+    phone.setDefaultTimeout(8000)
+    await phone.goto(app)
+    await phone.locator('.training-hero').getByRole('heading', { name: /Build skills for/ }).waitFor()
+    assert.match(await phone.locator('.brand-mark').evaluate(mark => getComputedStyle(mark).backgroundImage), /gradient/)
+    await screenshot(phone, 'after-home-mobile')
+    const mobileMenu = phone.locator('.mobile-navigation summary')
+    await mobileMenu.click()
+    await phone.getByRole('link', { name: 'Home', exact: true }).focus()
+    await phone.keyboard.press('Escape')
+    assert.equal(await mobileMenu.evaluate(el => el === document.activeElement), true)
+    await assertFits(phone)
+    await phone.goto(app + lessonPath)
+    await phone.waitForURL(/\/account\?next=/)
+    const next = new URL(phone.url()).searchParams.get('next')
+    assert.equal(next, lessonPath)
+    await screenshot(phone, 'after-sign-in-mobile')
+    await phone.getByRole('link', { name: 'Create account', exact: true }).click()
+    await phone.getByRole('heading', { name: 'Create account', exact: true }).waitFor()
+    assert.equal(new URL(phone.url()).searchParams.get('next'), lessonPath)
+    await phone.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click()
+    await phone.getByRole('link', { name: 'Forgot password?' }).click()
+    await phone.getByLabel('Email address').fill(learner.session.user.email)
+    await phone.getByRole('button', { name: 'Send reset link' }).click()
+    await phone.getByText(/a reset link will arrive shortly/).waitFor()
+    await phone.getByRole('link', { name: 'Back to sign in' }).click()
+    await phone.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+    await phone.getByLabel('Email address').fill(learner.session.user.email)
+    await phone.getByLabel('Password', { exact: true }).fill('incorrect-fixture')
+    await phone.getByRole('button', { name: 'Show password' }).click()
+    assert.equal(await phone.locator('#account-password').getAttribute('type'), 'text')
+    await phone.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await phone.getByRole('alert').filter({ hasText: 'Sign-in failed' }).waitFor()
+    assert.equal(await phone.getByLabel('Email address').inputValue(), learner.session.user.email)
+    await login(phone, learner)
+    await phone.waitForURL(app + lessonPath)
+    await phone.getByRole('heading', { name: lessonTitle, exact: true }).waitFor()
+    await phone.locator('main').getByRole('link', { name: 'My learning', exact: true }).click()
+    await phone.waitForURL(app + '/dashboard')
+    await phone.getByRole('heading', { name: lessonTitle, exact: true }).waitFor()
+    await assertFits(phone)
+    await screenshot(phone, 'after-learner-mobile')
+    await phone.getByRole('button', { name: 'Continue lesson' }).click()
+    await phone.waitForURL(app + lessonPath)
+    const accountMenu = phone.locator('.identity-menu summary')
+    await phone.setViewportSize({ width: 320, height: 844 })
+    await accountMenu.click()
+    const popover = await phone.locator('.identity-menu .navigation-popover').boundingBox()
+    assert.ok(popover && popover.x >= 0 && popover.x + popover.width <= 320)
+    const signOut = phone.getByRole('button', { name: 'Sign out', exact: true })
+    await signOut.focus()
+    await phone.keyboard.press('Escape')
+    assert.equal(await accountMenu.evaluate(el => el === document.activeElement), true)
+    await accountMenu.click()
+    await signOut.click()
+    await phone.getByText('You’ve signed out.').waitFor()
+    await phone.getByRole('link', { name: 'Sign in', exact: true }).waitFor()
+    await phone.goBack()
+    await phone.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+    await phone.reload()
+    await phone.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+
+    const desktop = await browser.newPage({ viewport: { width: 1440, height: 950 } })
+    desktop.setDefaultTimeout(8000)
+    await desktop.goto(app + '/catalogue')
+    await desktop.getByRole('link', { name: 'Home', exact: true }).click()
+    await desktop.waitForURL(app + '/')
+    assert.equal(await desktop.getByRole('link', { name: 'Home', exact: true }).getAttribute('aria-current'), 'page')
+    await screenshot(desktop, 'after-home-desktop')
+    await desktop.goto(app + '/account?mode=signup')
+    await screenshot(desktop, 'after-register-desktop')
+    await desktop.getByLabel('Full name').fill('Jamie Rao')
+    await desktop.getByLabel('Email address').fill(newLearner.session.user.email)
+    await desktop.getByLabel('Password', { exact: true }).fill('fixture-password')
+    await desktop.getByRole('checkbox', { name: /I agree to/ }).check()
+    await desktop.getByRole('button', { name: 'Create account', exact: true }).click()
+    await desktop.waitForURL(app + '/dashboard')
+    await desktop.getByRole('heading', { name: 'Try a ServiceNow case' }).waitFor()
+    await desktop.context().clearCookies()
+    await desktop.goto(app + '/account')
+    await login(desktop, pending)
+    await desktop.getByRole('link', { name: 'View order status' }).waitFor()
+    assert.equal(await desktop.getByRole('link', { name: 'View order status' }).getAttribute('href'), '/dashboard/orders/' + order)
+    await desktop.context().clearCookies()
+    await desktop.goto(app + '/account')
+    await login(desktop, learner)
+    await desktop.waitForURL(app + '/dashboard')
+    await screenshot(desktop, 'after-learner-desktop')
+    await desktop.context().clearCookies()
+    await desktop.goto(app + '/account')
+    await login(desktop, owner)
+    const approvals = desktop.getByRole('link', { name: 'Payments awaiting access approval' })
+    await approvals.waitFor()
+    await screenshot(desktop, 'after-super-admin-desktop')
+    await approvals.click()
+    await desktop.waitForURL(app + '/dashboard/orders?status=paid')
+    await desktop.getByRole('heading', { name: 'Payments and approvals' }).waitFor()
+    await desktop.setViewportSize({ width: 768, height: 1024 })
+    await assertFits(desktop)
+
+    await desktop.context().clearCookies()
+    await desktop.goto(app + '/account')
+    await login(desktop, admin)
+    await desktop.getByRole('link', { name: 'Create your first course' }).waitFor()
+    assert.equal(await desktop.getByRole('link', { name: 'Payments and approvals' }).count(), 0)
+    assert.equal((await desktop.request.get(app + '/dashboard/orders')).status(), 404)
+    await desktop.setViewportSize({ width: 375, height: 844 })
+    await assertFits(desktop)
+    await screenshot(desktop, 'after-admin-mobile')
+    await desktop.locator('.mobile-navigation summary').click()
+    await desktop.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Courses', exact: true }).click()
+    await desktop.getByRole('heading', { name: 'Manage courses' }).waitFor()
+    assert.equal(await desktop.getByLabel('Course title', { exact: true }).count(), 0)
+    await desktop.getByRole('link', { name: 'Create your first course' }).click()
+    await desktop.getByLabel('Course title', { exact: true }).waitFor()
+    await assertFits(desktop)
+  } finally {
+    await browser?.close()
+    await stopNextFixtures(apps)
+    api.closeAllConnections()
+    await new Promise(resolve => api.close(resolve))
+  }
+})

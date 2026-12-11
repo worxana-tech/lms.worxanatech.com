@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
+import { accountPath } from '../../../lib/account-navigation'
+import { nextCourseLesson } from '../../../lib/next-lesson'
 import { joinCourse, openLesson } from './actions'
 import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
 import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
@@ -67,7 +69,6 @@ export default async function CoursePage({ params, searchParams }) {
     quizAvailable = quiz.data
     loadError = learning.error || activity.error
   }
-  const recent = progress?.find(entry => lessons?.some(lesson => !lesson.is_special && lesson.id === entry.lesson_id))
   const completionTimes = new Map(progress?.map(entry => [entry.lesson_id, entry.completed_at]))
   const completed = new Set(lessons?.filter(lesson => {
     const completedAt = completionTimes.get(lesson.id)
@@ -80,8 +81,9 @@ export default async function CoursePage({ params, searchParams }) {
   const tax = checkoutTax(price ?? 0, taxRate)
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
+  const next = nextCourseLesson(regularLessons, progress ?? [])
   return <main id="main" className="shell course-page">
-    <p className="crumbs"><Link href="/catalogue">Course catalogue</Link></p>
+    <p className="crumbs"><Link href={enrolment ? "/dashboard" : "/catalogue"}>{enrolment ? "My learning" : "Course catalogue"}</Link></p>
     <section className="panel course-hero" aria-labelledby="course-title">
       <div>
         <h1 id="course-title">{record.title}</h1>
@@ -96,6 +98,14 @@ export default async function CoursePage({ params, searchParams }) {
       {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"
         referrerPolicy="no-referrer" loading="lazy" alt="" />}
     </section>
+    {enrolment && next && <section className="panel dashboard-card next-learning centre-course-next">
+      <p className="dashboard-kicker">Up next</p>
+      <h2>{next.title}</h2>
+      <p>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} lessons complete</p>
+      <form action={openLesson.bind(null, course, next.id, false)}>
+        <button className="button">{progress?.length ? 'Continue lesson' : 'Start first lesson'}</button>
+      </form>
+    </section>}
     <div className="course-body">
     {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
       {record.description && <p className="course-copy">{record.description}</p>}
@@ -119,7 +129,7 @@ export default async function CoursePage({ params, searchParams }) {
     {orderNotice && <p className="notice" role="status">{orderNotice}</p>}
     {quizAvailable && <p><Link href={`/courses/${course}/quiz`}>Course assessment</Link></p>}
     {loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
-      : !user ? <p className="notice"><Link href="/account">Sign in</Link> to open your lessons.</p>
+      : !user ? <p className="notice"><Link href={accountPath({ next: "/courses/" + course })}>Sign in</Link> to open your lessons.</p>
       : profile?.deactivated_at ? <p className="notice">Contact Worxana to restore access to your account.</p>
       : profile?.role !== 'learner' && !enrolment ? <p><Link href={`/dashboard/courses/${course}`}>Manage this course</Link></p>
       : !enrolment ? <div className="notice">
@@ -138,7 +148,6 @@ export default async function CoursePage({ params, searchParams }) {
         <div className="lesson-summary">
           <label>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} required lessons completed
             <progress value={regularLessons.filter(lesson => completed.has(lesson.id)).length} max={regularLessons.length || 1} /></label>
-          {recent && <Link className="button button-link" href={`/courses/${course}/lessons/${recent.lesson_id}`}>Resume learning</Link>}
         </div>
         <ul className="lesson-grid">{lessons.map(lesson => <li key={lesson.id} data-special={lesson.is_special || undefined}
           data-state={lesson.locked ? 'locked' : completed.has(lesson.id) ? 'done' : undefined}>

@@ -3,12 +3,11 @@
 import { useActionState } from 'react'
 import { createRecoveryLink } from './actions'
 
-export function ManualRecovery() {
+export function ManualRecovery({ email }) {
   const [result, action, pending] = useActionState(createRecoveryLink, {})
   return <form className="subsection" action={action}>
-    <h2>Manual password recovery</h2>
+    <input type="hidden" name="email" value={email} />
     <p>Verify the learner on a phone call. Send the generated link in a private WhatsApp message.</p>
-    <label>Learner email<input name="email" type="email" required maxLength={254} /></label>
     <label>Verification note<textarea name="reason" required maxLength={500} rows={2} /></label>
     <label><input name="verified" type="checkbox" required /> I verified the learner on a phone call.</label>
     <button className="button" disabled={pending}>{pending ? 'Creating link…' : 'Create reset link'}</button>

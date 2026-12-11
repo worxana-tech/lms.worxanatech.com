@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 
-export function CatalogueBrowser({ courses, paths, initialPath, message, demo }) {
+export function CatalogueBrowser({ courses, paths, initialPath, message, demo, showPractice = true }) {
   const [query, setQuery] = useState('')
   const [path, setPath] = useState(initialPath)
   const search = query.trim().toLowerCase()
@@ -39,7 +39,8 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo })
       <button className="text-action" type="button" onClick={() => { setPath(''); setQuery('') }}>Clear filters</button>
     </div> : <div className="catalogue-empty">
       <p>{message || 'Courses will appear here as they are published.'}</p>
-      <Link href="/contact">Ask about upcoming training <span aria-hidden="true">→</span></Link>
+      <div className="catalogue-empty-actions">{showPractice && <Link className="button" href="/practice/incident-triage">Try a free case</Link>}
+        <Link href="/contact">Ask about upcoming training</Link></div>
     </div>}
   </section>
 }

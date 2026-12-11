@@ -28,7 +28,6 @@ test('guests can discover a case, retry a decision and continue through all thre
     assert.ok((await page.locator('.brand > span:not(.brand-mark)').boundingBox()).width > 30)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     await page.getByRole('link', { name: 'Try a free case' }).click()
-    await page.getByRole('link', { name: /Triage an email outage/ }).click()
     for (const [title, answer] of [['Triage an email outage', 1], ['Route a laptop request', 0], ['Plan a service update', 2]]) {
       await page.getByRole('heading', { name: title }).waitFor()
       const check = page.getByRole('button', { name: 'Check my decision' })
@@ -51,7 +50,8 @@ test('guests can discover a case, retry a decision and continue through all thre
 
     courses = [{ id: 'fixture', title: 'Service operations', summary: 'A published fixture.' }]
     await page.goto(app)
-    await page.getByRole('link', { name: 'Explore courses', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Browse courses', exact: true }).click()
+    await page.waitForURL(app + '/catalogue')
     await page.getByRole('searchbox', { name: 'Search courses' }).fill('no match')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await page.getByRole('link', { name: 'Service operations', exact: true }).waitFor()
@@ -63,7 +63,7 @@ test('guests can discover a case, retry a decision and continue through all thre
   }
 })
 
-test('login dialog closes on navigation and the selected demo role stays readable', async () => {
+test('dedicated sign-in links to the demo and the selected role stays readable', async () => {
   const apps = []
   let browser
   try {
@@ -71,7 +71,8 @@ test('login dialog closes on navigation and the selected demo role stays readabl
     browser = await chromium.launch({ headless: true, ...(process.env.WORXANA_AUDIT_BROWSER ? { channel: process.env.WORXANA_AUDIT_BROWSER } : {}) })
     const page = await browser.newPage()
     await page.goto(app)
-    await page.getByRole('button', { name: 'Log in', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
     await page.getByRole('link', { name: 'Try demo accounts' }).click()
     await page.waitForURL(/\/demo\/roles/)
     assert.equal(await page.locator('dialog').isVisible(), false)

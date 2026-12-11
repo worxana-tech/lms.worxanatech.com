@@ -148,29 +148,6 @@
 .home-links b { color: var(--accent); }
 .catalogue-page .catalogue-section, .practice-page .case-library { margin-top: 0; }
 .login-trigger { font: inherit; font-weight: 650; cursor: pointer; min-height: 44px; padding: .6rem 1.3rem; }
-.login-dialog { width: min(30rem, calc(100% - 2rem)); max-height: min(90vh, 52rem); padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid #d4eee5; border-radius: 1.4rem; box-shadow: 0 24px 80px #072f2d55; color: var(--ink); background: #f9fffc; overflow-y: auto; scrollbar-width: none; }
-.login-dialog::-webkit-scrollbar { display: none; }
-.login-dialog::backdrop { background: #071e1eb8; }
-.login-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
-.login-dialog-header h2 { font-size: 1.8rem; letter-spacing: -.04em; }
-.login-kicker { margin: 0 0 .5rem; font-size: .75rem; font-weight: 700; color: var(--accent); }
-.dialog-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; color: var(--ink); background: #e6f4ef; font-size: 1.5rem; cursor: pointer; }
-.login-tabs { display: flex; gap: .4rem; padding: .25rem; margin-bottom: 1.25rem; border-radius: .8rem; background: #e8f4f0; }
-.login-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: .6rem; background: transparent; color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
-.login-tabs button[aria-pressed="true"] { background: #fff; box-shadow: 0 2px 6px #19493e19; }
-.dialog-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
-.account-practice {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  flex-direction: column;
-  background: linear-gradient(0deg, #0c2b2bf7 18%, #0d2b2bdf 40%, #0d2b2b11 84%), url('/training-hero.webp') 77% 35% / cover;
-  color: white;
-  min-height: 24rem;
-}
-.account-practice .auth-headline { max-width: 13ch; margin: 0; font-size: clamp(1.9rem, 3.4vw, 2.9rem); }
-.account-practice a { color: #b4f4dd; }
-.account-practice a:focus-visible { outline-color: white; }
 .course-intro { padding: clamp(1.4rem, 3.5vw, 3rem); border-radius: 1.4rem; background: var(--glass); border: 1px solid var(--border); }
 .course-intro h1 { max-width: 22ch; font-size: clamp(2rem, 4.5vw, 3.6rem); }
 .course-intro .course-facts { gap: .5rem; padding: 0; }
@@ -199,10 +176,6 @@
   .field-intro .hero-actions { gap: .35rem .9rem; }
   .field-secondary { font-size: .92rem; }
   .case-brief .case-art { max-width: none; height: 7rem; }
-  .account-practice { min-height: 14rem; background-position: 67% 22%; }
-}
-@media (max-width: 600px) {
-  .site-nav .login-trigger { grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 360px) {
   .site-sections { gap: .85rem; }

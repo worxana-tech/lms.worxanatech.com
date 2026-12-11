@@ -1,11 +1,10 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireCourseStaff } from '../../../lib/course-access'
-import { updateAccountRole, updateAccountStatus } from './actions'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
 import { formatInr } from '../../../lib/money'
-import { ManualRecovery } from './manual-recovery'
+import { AccountControls } from './account-controls'
 
 const messages = {
   saved: 'Account role saved.',
@@ -59,30 +58,7 @@ export default async function AccessDesk({ searchParams }) {
     <h1>Account access and audit log</h1>
     {notice && <p className="notice" role="status">{notice}</p>}
     <div className="workspace-columns">
-      <section className="panel">
-        <h2>Change an account role</h2>
-        <p className="hint">Use the email address of a verified Worxana account.</p>
-        <form action={updateAccountRole}>
-          <label>Account email<input name="email" type="email" required maxLength={254} /></label>
-          <label>Access level<select name="role" required defaultValue="">
-            <option value="" disabled>Select a role</option>
-            <option value="learner">Learner</option>
-            <option value="admin">Admin</option>
-            <option value="super_admin">Super Admin</option>
-          </select></label>
-          <button className="button">Save access level</button>
-        </form>
-        <form className="subsection" action={updateAccountStatus}>
-          <h2>Deactivate or reactivate an account</h2>
-          <label>Account email<input name="email" type="email" required maxLength={254} /></label>
-          <label>Account status<select name="state" required defaultValue="">
-            <option value="" disabled>Select status</option><option value="active">Active</option><option value="inactive">Deactivated</option>
-          </select></label>
-          <label>Reason<textarea name="reason" required rows={2} maxLength={500} /></label>
-          <button className="button">Save account status</button>
-        </form>
-        <ManualRecovery />
-      </section>
+      <AccountControls />
       <section className="panel">
         <h2>Recent activity</h2>
         {error ? <p className="notice">Audit records could not be loaded.</p> : data.length > 0

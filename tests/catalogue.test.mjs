@@ -242,7 +242,7 @@ test('catalogue requests only public fields and published status, and renders te
   assert.equal(request.key, publishableKey)
   const homepage = await html(configured + '/')
   assert.match(homepage, /ServiceNow ⚙/)
-  assert.match(homepage, /₹9,999<\/strong>/)
+  assert.match(homepage, /Browse courses/)
   assert.doesNotMatch(homepage, /The catalogue is temporarily unavailable/)
 })
 
@@ -273,10 +273,10 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.match(login, /<h1[^>]*>Sign in<\/h1>/)
   assert.match(login, /autoComplete="current-password"/i)
   const signup = await html(`${configured}/account?mode=signup`)
-  assert.match(signup, /Create your account/)
+  assert.match(signup, /Create account/)
   assert.match(signup, /autoComplete="new-password"/i)
   const forgot = await html(`${configured}/account?mode=forgot`)
-  assert.match(forgot, /Send a reset link/)
+  assert.match(forgot, /Send reset link/)
   assert.doesNotMatch(forgot.split('<main')[1].split('</main>')[0], /name="password"/)
 })
 
@@ -302,22 +302,27 @@ test('invalid challenges and wrong passwords do not lock an account or a shared 
   const body = await accountForm(configured)
   body.set('email', 'login-fixture@example.invalid')
   body.set('password', 'fixture-wrong-password')
-  const signIn = async (expected) => {
+  const signIn = async (expected, success = false) => {
     const result = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
-    assert.equal(result.status, 303)
-    const location = result.headers.get('location')
-    assert.match(location, expected)
-    return location
+    if (success) {
+      assert.equal(result.status, 303)
+      assert.match(result.headers.get('location'), expected)
+      return
+    }
+    assert.equal(result.status, 200)
+    const markup = await result.text()
+    assert.match(markup, expected)
+    return markup
   }
-  await signIn(/status=captcha-required/)
+  await signIn(/Complete the security check and try again./)
   assert.equal(passwordRequests, 0)
   body.set('cf-turnstile-response', 'fixture-invalid')
-  const previous = await signIn(/status=captcha-required/)
-  assert.notEqual(await signIn(/status=captcha-required/), previous)
+  const previous = await signIn(/Complete the security check and try again./)
+  assert.notEqual(await signIn(/Complete the security check and try again./), previous)
   body.set('cf-turnstile-response', 'fixture-verified')
-  for (let attempt = 0; attempt < 6; attempt++) await signIn(/status=login-error/)
+  for (let attempt = 0; attempt < 6; attempt++) await signIn(/Sign-in failed./)
   body.set('password', 'fixture-correct-password')
-  for (let attempt = 0; attempt < 35; attempt++) await signIn(/\/dashboard$/)
+  for (let attempt = 0; attempt < 35; attempt++) await signIn(/\/dashboard$/, true)
   assert.equal(passwordRequests, 43)
 })
 
@@ -357,8 +362,8 @@ test('Google sign-in uses the server-chosen callback and a PKCE cookie', async (
 })
 
 test('Google callbacks route existing, new and deactivated learners correctly', async () => {
-  const begin = async () => {
-    const body = await accountForm(configured, { button: 'Continue with Google' })
+  const begin = async (path = '/account') => {
+    const body = await accountForm(configured, { path, button: 'Continue with Google' })
     const response = await fetch(`${configured}/account`, { method: 'POST', body, redirect: 'manual', headers: { Origin: configured } })
     assert.equal(response.status, 303)
     return response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
@@ -373,17 +378,19 @@ test('Google callbacks route existing, new and deactivated learners correctly', 
   const landing = async (code, cookie) => (await finish(code, cookie)).headers.get('location')
   assert.equal(await landing('learner-google-code'), `${googleCallbackOrigin}/account?status=google-error`)
   assert.equal(await landing('learner-google-code', await begin()), `${googleCallbackOrigin}/dashboard`)
+  const orderPath = '/dashboard/orders/' + fixtureOrder
+  assert.equal(await landing('learner-google-code', await begin('/account?next=' + encodeURIComponent(orderPath))), googleCallbackOrigin + orderPath)
   assert.equal(await landing('inactive-google-google-code', await begin()), `${googleCallbackOrigin}/account?status=inactive`)
   const first = await finish('new-google-google-code', await begin())
   assert.equal(first.headers.get('location'), `${googleCallbackOrigin}/account?mode=terms`)
   const cookies = first.headers.getSetCookie().filter(value => !value.startsWith('sb-127-auth-token-code-verifier'))
   const cookie = cookies.map(value => value.split(';', 1)[0]).join('; ')
   const before = await fetch(`${configured}/dashboard`, { headers: { Cookie: cookie }, redirect: 'manual' })
-  assert.equal(before.headers.get('location'), '/account?mode=terms')
+  assert.equal(before.headers.get('location'), '/account?mode=terms&next=%2Fdashboard')
   const body = await accountForm(configured, { path: '/account?mode=terms', cookie, button: 'Accept and continue' })
   const accept = () => fetch(`${configured}/account?mode=terms`, { method: 'POST', body,
     headers: { Origin: configured, Cookie: cookie }, redirect: 'manual' })
-  assert.match((await accept()).headers.get('location'), /mode=terms&status=policies/)
+  assert.match(await (await accept()).text(), /Accept the Terms and Privacy Policy to continue/)
   body.set('acceptPolicies', 'on')
   assert.equal((await accept()).headers.get('location'), '/dashboard')
 })
