@@ -1,0 +1,91 @@
+.date-field { display: grid; min-width: 0; gap: .45rem; }
+.date-input { position: relative; display: grid; min-width: 0; }
+.date-input input, select {
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid rgb(67 56 202 / .19);
+  border-radius: 1.15rem;
+  background-color: rgb(252 252 255 / .88);
+  box-shadow: var(--sheen), 0 5px 16px -13px rgb(55 48 163 / .55);
+}
+.date-input:has(.calendar-trigger) input { padding-inline-end: 3rem; }
+.date-input:has(.calendar-trigger) input::-webkit-calendar-picker-indicator { display: none; }
+.calendar-trigger, .calendar-month button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+.calendar-trigger { position: absolute; inset-inline-end: .13rem; top: 50%; transform: translateY(-50%); }
+.calendar-trigger:hover, .calendar-month button:hover { background: #eeebfc; }
+.calendar-trigger:disabled, .calendar-month button:disabled { opacity: .45; cursor: default; }
+.calendar-trigger svg, .calendar-month svg { width: 1.15rem; height: 1.15rem; }
+select[multiple] { padding-inline-end: .7rem; background-image: none; }
+select[multiple] option { padding: .4rem .55rem; border-radius: .55rem; }
+select[multiple] option:checked { background: #e4e0fe; color: #3730a3; }
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]), select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { padding-inline-end: .85rem; background-image: none; }
+  select::picker-icon { margin-inline-start: auto; color: var(--accent); }
+  select::picker(select) {
+    max-block-size: min(18rem, 55dvh);
+    margin-block: .35rem;
+    padding: .3rem;
+    border: 1px solid #d9d4f2;
+    border-radius: 1rem;
+    color: var(--ink);
+    background: linear-gradient(150deg, #fff, #f1effc);
+    box-shadow: var(--shadow-2);
+    overflow: auto;
+  }
+  select:not([multiple]) option { min-height: 40px; padding: .55rem .75rem; border-radius: .65rem; white-space: normal; }
+  select:not([multiple]) option:checked { background: #e9e5fd; color: #3730a3; }
+  select:not([multiple]) option:hover, select:not([multiple]) option:focus-visible { background: #ece8ff; }
+  select:not([multiple]) option:disabled { color: var(--muted); }
+}
+
+.glass-calendar {
+  width: min(22rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  padding: clamp(.7rem, 3vw, 1.15rem);
+  border: 1px solid #fff;
+  border-radius: var(--r-xl);
+  background: radial-gradient(ellipse at top right, #e6e0ff, transparent 64%), linear-gradient(155deg, #fff, #f0f2fc);
+  color: var(--ink);
+  box-shadow: var(--sheen), var(--shadow-2);
+}
+.glass-calendar::backdrop { background: rgb(10 14 34 / .43); backdrop-filter: blur(4px); }
+.glass-calendar h2 { margin: .15rem .2rem .5rem; font-size: 1.12rem; }
+.calendar-month { display: flex; align-items: center; gap: .3rem; justify-content: space-between; }
+.calendar-month p { margin: 0; text-align: center; font-weight: 700; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; gap: .05rem; }
+.calendar-days > span { align-self: center; color: var(--muted); font-size: .7rem; font-weight: 680; }
+.calendar-days button {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.calendar-days button[aria-current="date"] { border-color: #a5a0ed; }
+.calendar-days button:hover:not(:disabled) { background: #ebe7fc; color: #3730a3; }
+.calendar-days button[aria-pressed="true"], .calendar-days button[aria-pressed="true"]:hover { background: var(--accent); color: white; }
+.calendar-days button:disabled { opacity: .38; cursor: default; }
+.calendar-time { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: 1rem; }
+.calendar-time > div { display: grid; gap: .4rem; min-width: 0; }
+.calendar-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
+.calendar-actions .button { padding-inline: .85rem; }
+.glass-calendar [role="alert"] { color: #991b1b; font-size: .85rem; }

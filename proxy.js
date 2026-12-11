@@ -42,5 +42,5 @@ export async function proxy(request) {
 
 export const config = {
   matcher: ['/', '/dashboard/:path*', '/account', '/courses/:path*', '/practice/:path*', '/catalogue',
-    '/learning-paths', '/certificates/:path*', '/terms', '/privacy', '/contact'],
+    '/learning-paths', '/api/notifications', '/certificates/:path*', '/terms', '/privacy', '/contact'],
 }

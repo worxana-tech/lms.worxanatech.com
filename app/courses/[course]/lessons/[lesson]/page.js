@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+import { PageLoading } from '../../../../page-loading'
 import Link from 'next/link'
 import Markdown from 'react-markdown'
 import { notFound } from 'next/navigation'
@@ -18,17 +20,26 @@ export default async function LessonPage({ params, searchParams }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
   const { client, user } = await requireLearnerSession()
-  const [entry, enrolment, progress, attendance, recording] = await Promise.all([
-    client.from('lessons').select('title,module_title,body,meet_url,has_handout,session_starts_at')
-      .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
-    client.rpc('has_course_access', { course }),
+  const lessonDetails = Promise.all([
     client.from('lesson_progress').select('completed_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
     client.from('course_attendance').select('marked_at,present').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
     client.rpc('read_lesson_recording', { course, lesson }),
   ])
-  if (entry.error || enrolment.error || progress.error) throw new Error('Lesson could not load')
+  const [entry, enrolment] = await Promise.all([
+    client.from('lessons').select('title,module_title,body,meet_url,has_handout,session_starts_at')
+      .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
+    client.rpc('has_course_access', { course }),
+  ])
+  if (entry.error || enrolment.error) throw new Error('Lesson could not load')
   if (!entry.data || !enrolment.data) notFound()
-  const record = entry.data
+  return <Suspense fallback={<PageLoading label="Opening lesson…" />}>
+    <LessonContent course={course} lesson={lesson} record={entry.data} searchParams={searchParams} lessonDetails={lessonDetails} />
+  </Suspense>
+}
+
+async function LessonContent({ course, lesson, record, searchParams, lessonDetails }) {
+  const [progress, attendance, recording] = await lessonDetails
+  if (progress.error) throw new Error('Lesson could not load')
   const query = await searchParams
   const startsAt = record.session_starts_at && Date.parse(record.session_starts_at)
   const upcoming = startsAt && startsAt > Date.now()

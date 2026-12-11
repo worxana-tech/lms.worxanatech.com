@@ -30,6 +30,7 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .header-controls { display: flex; align-items: center; gap: .45rem; }
 .header-controls .button { min-height: 44px; padding: .52rem .85rem; white-space: nowrap; }
 .nav-disclosure { position: relative; padding: 0; border: none; }
+.nav-disclosure[open] > summary { margin-bottom: 0; }
 .nav-disclosure summary { cursor: pointer; gap: .5rem; list-style: none; }
 .nav-disclosure summary::-webkit-details-marker { display: none; }
 .nav-disclosure summary::before, .nav-disclosure summary::after { content: none; }
@@ -50,7 +51,7 @@ h1, h2, h3 { overflow-wrap: anywhere; }
   border: 1px solid var(--glass-edge);
   border-radius: var(--r-md);
   padding: .4rem;
-  background: var(--glass-strong);
+  background: linear-gradient(145deg, rgb(253 254 255 / .98), rgb(241 241 252 / .97));
   backdrop-filter: var(--blur);
   box-shadow: var(--sheen), var(--shadow-2);
 }
@@ -180,3 +181,89 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .catalogue-empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem 1rem; }
 .selected-account, .order-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .65rem 1rem; overflow-wrap: anywhere; }
 .order-heading > strong { color: var(--accent); font-size: 1.15rem; }
+
+/* Capsule controls use the existing liquid-glass colour and highlight tokens. */
+.centre-header.site-header .header-bar { border-radius: 999px; }
+.centre-header .nav-disclosure .navigation-popover { border-radius: 1.55rem; padding: .55rem; }
+.centre-header .navigation-popover a,
+.centre-header .navigation-popover form button,
+.workspace-sidebar .navigation-group a { border-radius: 999px; }
+.centre-header nav a[aria-current], .workspace-sidebar a[aria-current] {
+  background: linear-gradient(165deg, rgb(255 255 255 / .95), rgb(238 234 255 / .72));
+  box-shadow: inset 0 1px 0 white, 0 5px 14px -9px rgb(67 56 202 / .55);
+}
+.centre-header .mobile-navigation summary, .notification-menu summary {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-soft);
+  box-shadow: var(--sheen);
+}
+.notification-menu summary {
+  padding: 0;
+  width: 44px;
+  justify-content: center;
+}
+.notification-menu[open] summary, .notification-menu summary:hover { color: var(--accent); background: var(--glass-strong); }
+.notification-menu summary svg { width: 1.2rem; height: 1.2rem; }
+.notification-menu .navigation-popover { width: min(22rem, calc(100vw - 2.5rem)); }
+.notification-feed h2 { font-size: 1rem; margin: .3rem .65rem .2rem; }
+.notification-feed > p, .notification-feed > button { margin: .65rem; font-size: .9rem; }
+.notification-feed .notification-list { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; margin: 0; gap: .05rem; }
+.notification-list li { padding: 0; border: 0; background: none; box-shadow: none; }
+.notification-list li + li { border-top: 1px solid var(--line); border-radius: 0; }
+.notification-feed .notification-list a, .notification-list li > div {
+  display: block;
+  padding: .65rem;
+  font-size: .88rem;
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+.notification-list time { display: block; font-size: .76rem; color: var(--muted); margin-top: .2rem; }
+
+.transition-link { position: relative; }
+.link-pending {
+  position: absolute;
+  inset-inline: .85rem;
+  bottom: .32rem;
+  height: 2px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: .8;
+  pointer-events: none;
+}
+.route-loading { min-height: 60vh; }
+.route-loading-label { color: var(--ink-2); margin: 0 0 .8rem; font-size: .92rem; font-weight: 650; }
+.route-placeholder { display: grid; gap: 1rem; }
+.loading-line {
+  height: .85rem;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgb(99 102 241 / .15), rgb(20 184 166 / .11));
+}
+.loading-title { width: min(17rem, 75%); height: 1.7rem; }
+.workspace-banner .loading-title { background: rgb(237 233 254 / .32); }
+.loading-card { min-height: 10rem; }
+.loading-lines { display: grid; gap: 1rem; }
+.loading-lines > :first-child { width: 38%; }
+.loading-lines > :last-child { width: 66%; }
+@media (max-width: 39rem) {
+  .centre-header .mobile-navigation summary { padding-inline: .55rem; }
+}
+
+.centre-header .header-bar:has(.nav-disclosure [data-nav-pending])::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 1.15rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--grad);
+}
+
+.finance-advanced { grid-column: 1 / -1; padding: .5rem 0 0; }
+.finance-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .8rem;
+}
+.finance-details.panel { margin-top: 1rem; }

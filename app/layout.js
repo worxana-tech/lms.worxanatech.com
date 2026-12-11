@@ -1,6 +1,7 @@
 import './styles.css'
 import './learning.css'
 import './centre.css'
+import './form-controls.css'
 import Link from 'next/link'
 import { Inter, Instrument_Serif } from 'next/font/google'
 import { demoModeEnabled } from '../lib/demo-courses'
@@ -29,9 +30,9 @@ export default async function Layout({ children }) {
     <footer className="site-footer"><div className="shell">
       <div className="footer-brand"><strong>Worxana Technologies</strong><span>ServiceNow training, Guntur · © {new Date().getFullYear()}</span></div>
       <nav aria-label="Policies and contact">
-        <Link href="/terms">Terms</Link>
-        <Link href="/privacy">Privacy</Link>
-        <Link href="/contact">Contact</Link>
+        <Link href="/terms" prefetch={false}>Terms</Link>
+        <Link href="/privacy" prefetch={false}>Privacy</Link>
+        <Link href="/contact" prefetch={false}>Contact</Link>
       </nav>
     </div></footer>
     <GlassSpotlight />

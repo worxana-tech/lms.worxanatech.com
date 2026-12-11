@@ -1,5 +1,9 @@
 // Small stroke icons for decorative use. Always rendered with aria-hidden.
 const paths = {
+  calendar: <><rect x="3.5" y="5" width="17" height="16" rx="3" /><path d="M7.5 3v4M16.5 3v4M3.5 10h17m-12 5h.01m3.49 0h.01m3.49 0h.01" /></>,
+  chevronLeft: <path d="m15 5-7 7 7 7" />,
+  chevronRight: <path d="m9 5 7 7-7 7" />,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8M10 20h4" /></>,
   check: <path d="m5 12.5 4.2 4.2L19 7" />,
   circleCheck: <><circle cx="12" cy="12" r="9" /><path d="m8.2 12.3 2.6 2.6 5-5.4" /></>,
   play: <><circle cx="12" cy="12" r="9" /><path d="m10.2 8.6 5 3.4-5 3.4z" fill="currentColor" stroke="none" /></>,

@@ -1,3 +1,7 @@
+import { DateField } from '../../date-field'
+import { Suspense } from 'react'
+import { PageLoading } from '../../page-loading'
+import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
@@ -47,7 +51,12 @@ export default async function OrdersPage({ searchParams }) {
   const { client, role, user } = await requireLearnerSession()
   const finance = role === 'super_admin'
   if (!finance && role !== 'learner') notFound()
-  const query = await searchParams
+  return <Suspense fallback={<PageLoading label="Loading orders…" workspace />}>
+    <OrdersContent client={client} user={user} finance={finance} query={await searchParams} />
+  </Suspense>
+}
+
+async function OrdersContent({ client, user, finance, query }) {
   const page = pageNumber(query.page)
   const offset = (page - 1) * 25
   const { values, args, invalid } = financeFilters(query)
@@ -63,25 +72,28 @@ export default async function OrdersPage({ searchParams }) {
   return <main id="main" className="shell workspace-page">
     <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
     <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
-    <form action="/dashboard/orders" className="panel staff-filter">
+    <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />
       {finance && <>
         <label>Learner name or email<input name="candidate" maxLength={254} defaultValue={values.candidate} /></label>
-        <label>Course<select name="course" defaultValue={values.course}>
-          <option value="">All courses</option>
-          {courses.data?.map(course => <option value={course.id} key={course.id}>{course.title}</option>)}
-        </select></label>
-        <label>Activity date from (IST)<input name="from" type="date" defaultValue={values.from} /></label>
-        <label>Activity date to (IST)<input name="to" type="date" defaultValue={values.to} /></label>
-        <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
-        <label>Order or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
+        <details className="finance-advanced" open={Boolean(values.course || values.from || values.to || values.amount || values.reference)}>
+          <summary>More filters</summary>
+          <div className="finance-advanced-grid">
+            <label>Course<select name="course" defaultValue={values.course}>
+              <option value="">All courses</option>
+              {courses.data?.map(course => <option value={course.id} key={course.id}>{course.title}</option>)}
+            </select></label>
+            <DateField label="Activity date from (IST)" name="from" defaultValue={values.from} />
+            <DateField label="Activity date to (IST)" name="to" defaultValue={values.to} />
+            <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
+            <label>Order or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
+          </div>
+        </details>
       </>}
       <button className="button">Apply filters</button>
       <Link href="/dashboard/orders">Clear filters</Link>
-    </form>
+    </Form>
     {finance && invalid && <p className="notice" role="status">Check the course, dates or amount and try again.</p>}
-    {finance && !invalid && <><FinanceSummary report={report} />
-      <p><a href={paginationLink('/dashboard/orders/export', values, 1)}>Download filtered bank ledger CSV</a></p></>}
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
       records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => {
         const balance = underpaymentBalance(order)
@@ -98,5 +110,10 @@ export default async function OrdersPage({ searchParams }) {
         </li>
       })}</ul> : !invalid && <p className="notice">No matching orders.</p>}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
+    {finance && !invalid && <details className="panel finance-details">
+      <summary>Collection totals and export</summary>
+      <FinanceSummary report={report} />
+      <p><a href={paginationLink('/dashboard/orders/export', values, 1)}>Download filtered bank ledger CSV</a></p>
+    </details>}
   </main>
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { RetryPage } from './navigation-feedback'
 
 export function CatalogueBrowser({ courses, paths, initialPath, message, demo, showPractice = true }) {
   const [query, setQuery] = useState('')
@@ -39,7 +40,7 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo, s
       <button className="text-action" type="button" onClick={() => { setPath(''); setQuery('') }}>Clear filters</button>
     </div> : <div className="catalogue-empty">
       <p>{message || 'Courses will appear here as they are published.'}</p>
-      <div className="catalogue-empty-actions">{showPractice && <Link className="button" href="/practice/incident-triage">Try a free case</Link>}
+      <div className="catalogue-empty-actions">{message && <RetryPage />}{showPractice && <Link className="button" href="/practice/incident-triage">Try a free case</Link>}
         <Link href="/contact">Ask about upcoming training</Link></div>
     </div>}
   </section>

@@ -1,3 +1,4 @@
+import { DateField } from '../../date-field'
 import { grantAccess, recordAttendance, saveCourse, saveCourseCommerce, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
 import { indiaLocalInput } from '../../../lib/dates'
 
@@ -111,8 +112,8 @@ export function LessonForm({ course, lesson, position }) {
       Drive access is set to Restricted and shared with eligible learners</label>
     <p className="hint">{lesson?.drive_restricted ? 'The current link is confirmed. Confirm again after replacing it.' : 'Required to show a recording on a paid course.'}</p>
     <label>Google Meet session<input name="meet" type="url" defaultValue={lesson?.meet_url ?? ''} /></label>
-    <label>Session starts (IST)<input name="session" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_starts_at)} /></label>
-    <label>Session ends (IST)<input name="sessionEnd" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_ends_at)} /></label>
+    <DateField label="Session starts (IST)" name="session" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_starts_at)} />
+    <DateField label="Session ends (IST)" name="sessionEnd" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_ends_at)} />
     <p className="hint">Sessions without an end time stay visible for one hour after they start.</p>
     <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>
     <button className="button">{lesson ? 'Save lesson' : 'Add lesson'}</button>

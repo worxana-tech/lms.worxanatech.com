@@ -1,3 +1,4 @@
+import { LessonSubmit } from '../../navigation-feedback'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId } from '../../../lib/course-access'
@@ -103,7 +104,7 @@ export default async function CoursePage({ params, searchParams }) {
       <h2>{next.title}</h2>
       <p>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} lessons complete</p>
       <form action={openLesson.bind(null, course, next.id, false)}>
-        <button className="button">{progress?.length ? 'Continue lesson' : 'Start first lesson'}</button>
+        <LessonSubmit>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
       </form>
     </section>}
     <div className="course-body">
@@ -163,7 +164,7 @@ export default async function CoursePage({ params, searchParams }) {
             </>
             : <p>Worxana has not opened this lesson for purchase yet.</p>
             : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
-            <button type="submit" className="button">Open lesson</button>
+            <LessonSubmit>Open lesson</LessonSubmit>
           </form>}
         </li>)}</ul>
       </section>}

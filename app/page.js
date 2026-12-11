@@ -4,6 +4,7 @@ import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-cour
 import { getCatalogue } from './catalogue-data'
 import { LegacyHomeLinks } from './legacy-home-links'
 import { Icon } from './icons'
+import { LinkPending } from './navigation-feedback'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,8 +61,8 @@ export default async function Home({ searchParams }) {
           <h1 id="hero-title">Build skills for<br className="desktop-break" /> <span>what’s next.</span></h1>
           <p>Learn ServiceNow through practical courses, hands-on exercises, and paths for the role you want to grow into.</p>
           <div className="hero-actions">
-            <Link className="button hero-primary" href={hasCourses ? '/catalogue' : featuredCase}>
-              {hasCourses ? 'Browse courses' : 'Try a free case'} <span aria-hidden="true">→</span>
+            <Link className="button hero-primary transition-link" href={hasCourses ? '/catalogue' : featuredCase}>
+              {hasCourses ? 'Browse courses' : 'Try a free case'} <span aria-hidden="true">→</span><LinkPending />
             </Link>
             <Link className="hero-secondary" href={hasCourses ? featuredCase : '/contact'}>
               {hasCourses ? 'Try a free case' : 'Ask about upcoming training'}

@@ -1,14 +1,17 @@
+import { Suspense } from 'react'
+import { PageLoading } from '../page-loading'
 import Link from 'next/link'
 import { requireLearnerSession } from '../../lib/course-access'
 import { dateTimeInIndia } from '../../lib/dates'
 import { orderDisplayStatus } from '../../lib/money'
 import { nextCourseLesson } from '../../lib/next-lesson'
 import { Icon } from '../icons'
+import { LessonSubmit, LinkPending } from '../navigation-feedback'
 import { openLesson } from '../courses/[course]/actions'
 
 function LessonAction({ course, lesson, children }) {
   return <form action={openLesson.bind(null, course, lesson, false)}>
-    <button className="button">{children} <Icon name="arrow" /></button>
+    <LessonSubmit arrow>{children}</LessonSubmit>
   </form>
 }
 
@@ -119,11 +122,10 @@ async function nextLearningAction(client, user, courses, sessions, orders) {
 }
 
 async function LearnerDashboard({ client, user }) {
-  const [enrolments, certificates, sessions, notifications, orders] = await Promise.all([
+  const [enrolments, certificates, sessions, orders] = await Promise.all([
     client.rpc('learner_course_overview').order('title').order('course_id'),
     client.from('course_certificates').select('id,course_title').eq('learner_id', user.id).order('issued_at', { ascending: false }),
     client.rpc('dashboard_sessions'),
-    client.from('learner_notifications').select('id,kind,entity_id,message,created_at').order('created_at', { ascending: false }).order('id').limit(15),
     client.from('course_orders').select('id,item_title,status,paid_at,payment_due_at,amount_paise,received_paise,refunded_paise,cancellation_requested_at,courses(title)')
       .eq('learner_id', user.id).in('status', ['pending', 'paid']).order('status').order('placed_at', { ascending: false }).limit(10),
   ])
@@ -143,7 +145,7 @@ async function LearnerDashboard({ client, user }) {
         <h2>Your courses</h2>
         {enrolments.error ? <p className="hint" role="status">Your courses could not be loaded.</p>
           : courses.length ? <ul className="dashboard-list course-progress-list">{courses.map(course => <li key={course.course_id}>
-            <Link href={courseHref(course.course_id)}>{course.title}</Link>
+            <Link className="transition-link" href={courseHref(course.course_id)}>{course.title}<LinkPending /></Link>
             <label>{course.completed_lessons} of {course.total_lessons} lessons complete
               <progress value={course.completed_lessons} max={course.total_lessons || 1} />
             </label>
@@ -158,16 +160,6 @@ async function LearnerDashboard({ client, user }) {
       </section>
     </div>
     <details className="panel dashboard-card dashboard-disclosure">
-      <summary>Notifications{notifications.data?.length ? ' (' + notifications.data.length + ')' : ''}</summary>
-      {notifications.error ? <p className="hint">Notifications could not be loaded.</p>
-        : notifications.data?.length ? <ul className="dashboard-list">{notifications.data.map(item => {
-          const path = item.kind === 'payment' ? '/dashboard/orders/' + item.entity_id
-            : courseHref(item.entity_id) + (item.kind === 'assessment' ? '/quiz' : '')
-          return <li key={item.id}><div>{item.entity_id ? <Link href={path}>{item.message}</Link> : item.message}
-            <p>{dateTimeInIndia(item.created_at)} IST</p></div></li>
-        })}</ul> : <p className="hint">No recent notifications.</p>}
-    </details>
-    <details className="panel dashboard-card dashboard-disclosure">
       <summary>My certificates{certificates.data?.length ? ' (' + certificates.data.length + ')' : ''}</summary>
       {certificates.error ? <p className="hint">Certificates could not be loaded.</p>
         : certificates.data?.length ? <ul className="dashboard-list">{certificates.data.map(certificate => <li key={certificate.id}>
@@ -179,5 +171,7 @@ async function LearnerDashboard({ client, user }) {
 
 export default async function Dashboard() {
   const { client, user, role } = await requireLearnerSession()
-  return role === 'learner' ? <LearnerDashboard client={client} user={user} /> : <StaffOverview client={client} role={role} />
+  return <Suspense fallback={<PageLoading label="Loading workspace…" shape="dashboard" workspace />}>
+    {role === 'learner' ? <LearnerDashboard client={client} user={user} /> : <StaffOverview client={client} role={role} />}
+  </Suspense>
 }

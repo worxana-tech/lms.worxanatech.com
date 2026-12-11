@@ -1,3 +1,4 @@
+import { DateField } from '../../../date-field'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
@@ -153,8 +154,8 @@ export default async function OrderPage({ params, searchParams }) {
       </form>}
       {specialAccess?.data && !specialAccess.data.revoked_at && <details className="subsection"><summary>Manage special lesson access</summary>
         <form action={changeSpecialAccess.bind(null, order, false)}>
-          <label>Last day of access (IST)<input type="date" name="expiry" required
-            defaultValue={indiaLocalInput(specialAccess.data.expires_at).slice(0, 10)} /></label>
+          <DateField label="Last day of access (IST)" name="expiry" required
+            defaultValue={indiaLocalInput(specialAccess.data.expires_at).slice(0, 10)} />
           <label>Reason<textarea name="reason" maxLength={500} required rows={2} /></label>
           <button className="button">Save access expiry</button>
         </form>
@@ -240,8 +241,8 @@ function BankForm({ order, kind, amount, earliestDate, refundCredit }) {
         defaultValue={kind === 'payment' && amount ? amount / 100 : undefined} required />
     </label>
     <label>Bank transaction reference<input name="reference" required minLength={6} maxLength={80} /></label>
-    <label>Transaction date on the bank statement<input name="bankDate" type="date" required min={earliestDate}
-      max={indiaLocalInput(new Date()).slice(0, 10)} /></label>
+    <DateField label="Transaction date on the bank statement" name="bankDate" required min={earliestDate}
+   max={indiaLocalInput(new Date()).slice(0, 10)} />
     <label>Verification or refund reason<textarea name="reason" rows={2} required maxLength={500} /></label>
     <button className="button">{kind === 'payment' ? 'Record verified payment' : 'Record refund'}</button>
   </form>

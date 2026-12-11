@@ -1,3 +1,4 @@
+import { DateField } from '../../date-field'
 import Link from 'next/link'
 import { isRecordId, requireSuperAdmin } from '../../../lib/course-access'
 import { dateTimeInIndia, indiaLocalInput } from '../../../lib/dates'
@@ -38,8 +39,8 @@ function CouponForm({ coupon, courses, lessons, email }) {
       </select></label>
     </details>
     <div className="workspace-columns">
-      <label>Valid from (IST)<input name="from" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_from ?? new Date())} /></label>
-      <label>Valid until (IST)<input name="until" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_to)} /></label>
+      <DateField label="Valid from (IST)" name="from" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_from ?? new Date())} />
+      <DateField label="Valid until (IST)" name="until" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_to)} />
       <label>Total uses<input name="total" type="number" min={1} max={100000} required defaultValue={coupon?.total_limit ?? 1} /></label>
       <label>Uses per learner<input name="perLearner" type="number" min={1} max={100000} required defaultValue={coupon?.learner_limit ?? 1} /></label>
     </div>

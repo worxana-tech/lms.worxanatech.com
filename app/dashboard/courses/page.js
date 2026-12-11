@@ -1,3 +1,4 @@
+import Form from 'next/form'
 import Link from 'next/link'
 import { requireCourseStaff } from '../../../lib/course-access'
 import { CourseForm, StudioNotice } from './forms'
@@ -23,11 +24,11 @@ export default async function CourseStudio({ searchParams }) {
       <h1>Manage courses</h1>
       {(hasCourses || search) && <Link className="button" href={create}>Create course</Link>}
     </div>
-    {(hasCourses || search) && <form className="panel staff-filter" action="/dashboard/courses">
+    {(hasCourses || search) && <Form prefetch={false} className="panel staff-filter" action="/dashboard/courses">
       <label>Search by course title<input type="search" name="search" maxLength={150} defaultValue={search} /></label>
       <button className="button">Search courses</button>
       {search && <Link href="/dashboard/courses">Clear search</Link>}
-    </form>}
+    </Form>}
     <StudioNotice status={status} />
     {error ? <p className="notice">Courses could not be loaded.</p>
       : hasCourses ? <ul className="admin-course-list">{courses.map(course =>

@@ -1,3 +1,4 @@
+import { DateField } from '../../../date-field'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
@@ -67,7 +68,7 @@ export default async function LearnerDetail({ params, searchParams }) {
           {finance && !row.revoked_at && <details><summary>Change access expiry</summary>
             <form action={manageLearner.bind(null, learner, 'expiry')}>
               <input type="hidden" name="course" value={row.courses.id} />
-              <label>Last day of access (IST)<input type="date" name="expiry" defaultValue={indiaLocalInput(row.expires_at).slice(0, 10)} /></label>
+              <DateField label="Last day of access (IST)" name="expiry" defaultValue={indiaLocalInput(row.expires_at).slice(0, 10)} />
               <p className="hint">Leave the date empty for access without an expiry date.</p>
               <label>Reason<textarea name="reason" maxLength={500} required rows={2} /></label>
               <button className="button">Save access expiry</button>
