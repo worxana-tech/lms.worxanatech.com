@@ -148,7 +148,8 @@
 .home-links b { color: var(--accent); }
 .catalogue-page .catalogue-section, .practice-page .case-library { margin-top: 0; }
 .login-trigger { font: inherit; font-weight: 650; cursor: pointer; min-height: 44px; padding: .6rem 1.3rem; }
-.login-dialog { width: min(30rem, calc(100% - 2rem)); max-height: min(90vh, 52rem); padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid #d4eee5; border-radius: 1.4rem; box-shadow: 0 24px 80px #072f2d55; color: var(--ink); background: #f9fffc; }
+.login-dialog { width: min(30rem, calc(100% - 2rem)); max-height: min(90vh, 52rem); padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid #d4eee5; border-radius: 1.4rem; box-shadow: 0 24px 80px #072f2d55; color: var(--ink); background: #f9fffc; overflow-y: auto; scrollbar-width: none; }
+.login-dialog::-webkit-scrollbar { display: none; }
 .login-dialog::backdrop { background: #071e1eb8; }
 .login-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .login-dialog-header h2 { font-size: 1.8rem; letter-spacing: -.04em; }
