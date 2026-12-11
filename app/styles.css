@@ -975,3 +975,13 @@ details.panel[open] { padding-bottom: 1.4rem; }
   box-shadow: 0 8px 18px -10px rgb(11 19 36 / .7); cursor: pointer;
 }
 .site-header .login-trigger:hover { background: linear-gradient(180deg, #36426a, #141d33); }
+
+/* Keep the full brand and primary navigation legible on small screens. */
+@media (max-width: 480px) {
+  .site-header .header-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .6rem; }
+  .brand > span:not(.brand-mark) { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+  .site-header .site-nav { display: contents; }
+  .site-header .site-sections { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: flex-start; flex-wrap: wrap; }
+  .site-header .site-sections a { min-height: 40px; }
+  .site-header .login-trigger { grid-column: 2; grid-row: 1; }
+}

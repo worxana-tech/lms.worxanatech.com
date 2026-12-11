@@ -240,6 +240,10 @@ test('catalogue requests only public fields and published status, and renders te
   assert.equal(url.searchParams.get('status'), 'eq.published')
   assert.equal(url.searchParams.get('order'), 'title.asc,id.asc')
   assert.equal(request.key, publishableKey)
+  const homepage = await html(configured + '/')
+  assert.match(homepage, /ServiceNow ⚙/)
+  assert.match(homepage, /₹9,999<\/strong>/)
+  assert.doesNotMatch(homepage, /The catalogue is temporarily unavailable/)
 })
 
 test('an empty successful response displays the empty catalogue', async () => {

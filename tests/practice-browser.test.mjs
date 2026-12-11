@@ -24,6 +24,9 @@ test('guests can discover a case, retry a decision and continue through all thre
     browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) })
     const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
     await page.goto(app)
+    assert.equal(await page.locator('.brand > span:not(.brand-mark)').isVisible(), true)
+    assert.ok((await page.locator('.brand > span:not(.brand-mark)').boundingBox()).width > 30)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     await page.getByRole('link', { name: 'Try a free case' }).click()
     await page.getByRole('link', { name: /Triage an email outage/ }).click()
     for (const [title, answer] of [['Triage an email outage', 1], ['Route a laptop request', 0], ['Plan a service update', 2]]) {

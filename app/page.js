@@ -1,39 +1,10 @@
 import Link from 'next/link'
 import { CatalogueBrowser } from './catalogue-browser'
 import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-courses'
-import { supabaseConnection } from '../lib/transport'
+import { getCatalogue } from './catalogue-data'
 import { Icon } from './icons'
-import { formatInr } from '../lib/money'
-import { courseLength } from './course-length'
 
 export const dynamic = 'force-dynamic'
-
-async function getCatalogue() {
-  const connection = supabaseConnection()
-  if (!connection) return { message: 'The course catalogue is awaiting setup.' }
-
-  try {
-    const db = createClient(connection.url, connection.key, { auth: { persistSession: false } })
-    const { data, error } = await db.from('courses')
-      .select('id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment')
-      .eq('status', 'published')
-      .order('title')
-      .order('id')
-      .abortSignal(AbortSignal.timeout(5000))
-    if (!error && Array.isArray(data)) return { courses: data.map(cardDetails) }
-    console.error('Course catalogue query failed', error?.code)
-  } catch {
-    console.error('Course catalogue connection failed')
-  }
-  return { message: 'The catalogue is temporarily unavailable. Please try again later.' }
-}
-
-function cardDetails(course) {
-  const price = course.price_paise ? `${formatInr(course.price_paise).replace(/\.00$/, '')}${course.tax_basis_points > 0 ? ' + tax' : ''}`
-    : course.free_enrolment ? 'Free' : null
-  return { id: course.id, title: course.title, summary: course.summary, category: course.category,
-    level: course.level, duration: courseLength(course.duration_minutes), price }
-}
 
 const features = [
   { icon: 'video', title: 'Live classes', text: 'Join scheduled sessions on Google Meet, with your attendance recorded.' },
