@@ -10,6 +10,7 @@ import { LinkPending } from './navigation-feedback'
 import { NotificationFeed } from './notification-feed'
 import { isActive, publicLinks, tabLinks, workspaceLinks } from './navigation'
 import { Sheet } from './sheet'
+import { ThemeToggle } from './theme-toggle'
 
 function NavigationLink({ item, path, prefetch, showIcon = false }) {
   const active = isActive(item, path)
@@ -160,6 +161,7 @@ export function SiteHeader({ account, demo }) {
           {demo && <NavigationLink item={{ label: 'Demo', href: '/demo/roles' }} path={path} prefetch={false} />}
         </nav>
         <div className="header-controls">
+          <ThemeToggle />
           {!account ? !accountPage && <Link className="button header-sign-in transition-link" href="/account">Sign in<LinkPending /></Link> : <>
             {learner && <NotificationButton key={'notifications:' + path} />}
             <AccountMenu key={'account:' + path} account={account} workspaceLabel={workspaceLabel} />

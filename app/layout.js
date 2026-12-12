@@ -4,6 +4,7 @@ import './centre.css'
 import './form-controls.css'
 import './ios.css'
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { Inter, Instrument_Serif } from 'next/font/google'
 import { demoModeEnabled } from '../lib/demo-courses'
 import { getAccountSession } from '../lib/course-access'
@@ -33,10 +34,12 @@ export const viewport = {
 }
 
 export default async function Layout({ children }) {
-  const { user, role, termsRequired } = await getAccountSession()
+  const [{ user, role, termsRequired }, jar] = await Promise.all([getAccountSession(), cookies()])
+  const savedTheme = jar.get('theme')?.value
+  const theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : undefined
   const fullName = user?.user_metadata?.full_name
   const name = (typeof fullName === 'string' && fullName.trim()) || user?.email || 'Account'
-  return <html lang="en" className={`${inter.variable} ${serif.variable}`}><body>
+  return <html lang="en" data-theme={theme} className={`${inter.variable} ${serif.variable}`}><body>
     <MotionProvider>
       <a href="#main" className="skip-link">Skip to content</a>
       <SiteHeader account={user ? { name, role, termsRequired } : null} demo={demoModeEnabled()} />
