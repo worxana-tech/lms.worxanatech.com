@@ -17,6 +17,9 @@ export function VerificationForm({ certificate }) {
         <h2>Certificate verified for {result.record.learner_name}</h2>
         <p>{result.record.course_title}</p>
         <p>Issued <time dateTime={result.record.issued_at}>{result.record.issued_at.slice(0, 10)}</time> by Worxana Technologies.</p>
+        {result.record.expires_at && (Date.parse(result.record.expires_at) <= Date.now()
+          ? <p className="notice">This certificate expired on <time dateTime={result.record.expires_at}>{result.record.expires_at.slice(0, 10)}</time>.</p>
+          : <p>Valid until <time dateTime={result.record.expires_at}>{result.record.expires_at.slice(0, 10)}</time>.</p>)}
       </>}
     </div>
   </section>

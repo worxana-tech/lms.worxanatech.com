@@ -16,6 +16,7 @@ export const messages = {
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   'special-sold': 'Archive this special lesson if it has already been ordered.',
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
+  blocked: 'This course can’t be published yet. Choose the settings listed below first.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -48,21 +49,13 @@ export function CourseForm({ course }) {
       <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
     </fieldset>
     <fieldset>
-      <legend>Publishing and completion</legend>
+      <legend>Publishing</legend>
       <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
         <option value="draft">Draft</option>
         <option value="published">Published</option>
         <option value="unpublished">Unpublished</option>
         <option value="archived">Archived</option>
       </select></label>
-        <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
-          required defaultValue={course?.certificate_lessons ?? 100} /></label>
-        <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
-          <option value="if_configured">Required once a quiz has been published</option>
-          <option value="required">Always required</option><option value="none">Optional</option>
-        </select></label>
-        <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}
-          required defaultValue={course?.certificate_attendance ?? 0} /></label>
     </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
   </form>

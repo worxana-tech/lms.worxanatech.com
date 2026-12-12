@@ -6,6 +6,7 @@ import { CourseCommerceForm, CourseForm, GrantForm, HandoutForm, LessonForm, Spe
 import { changeLesson, saveCourseTax } from '../actions'
 import { CourseEditorHeader } from './editor-header'
 import { courseEditorUrl } from '../editor-links'
+import { CertificateSettings } from './certificate-settings'
 
 const lessonFields = 'id,title,module_title,position,published,archived_at,is_special'
 
@@ -14,22 +15,45 @@ export default async function EditCourse({ params, searchParams }) {
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
-  const view = ['settings', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
+  const view = ['settings', 'certificate', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
   if (view === 'access' && role !== 'super_admin') notFound()
   const { data: record, error } = await client.from('courses')
-    .select(view === 'settings' || view === 'access' ? '*' : 'id,title,status')
+    .select(['settings', 'certificate', 'access'].includes(view) ? '*' : 'id,title,status')
     .eq('id', course).maybeSingle()
   if (error) throw new Error('Course editor could not load')
   if (!record) notFound()
 
   return <main id="main" className="shell workspace-page">
     <CourseEditorHeader course={course} title={record.title} role={role} active={view} status={record.status} />
-    <StudioNotice status={query.status} />
-    {view === 'settings' && <section className="panel editor-panel"><h2>Course settings</h2><CourseForm course={record} /></section>}
+    {view !== 'certificate' && <StudioNotice status={query.status} />}
+    {view === 'settings' && <CourseSettings client={client} course={record} />}
+    {view === 'certificate' && <CertificateView client={client} course={record} status={query.status} />}
     {view === 'access' && <AccessSettings course={record} />}
     {view === 'attendance' && <Attendance client={client} course={course} />}
     {view === 'lessons' && <Lessons client={client} course={course} role={role} selected={query.lesson} />}
   </main>
+}
+
+async function CourseSettings({ client, course }) {
+  const { data: issues } = await client.rpc('course_setup_issues', { course: course.id })
+  return <section className="panel editor-panel"><h2>Course settings</h2>
+    {issues?.length > 0 && <div className="notice setup-issues" role="status">
+      <p><strong>Before this course can be published, choose:</strong></p>
+      <ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+      <Link href={courseEditorUrl(course.id, { view: 'certificate' })}>Open certificate settings</Link>
+    </div>}
+    <CourseForm course={course} />
+  </section>
+}
+
+async function CertificateView({ client, course, status }) {
+  const [signature, pending] = await Promise.all([
+    course.certificate_signature_path
+      ? client.storage.from('certificate-media').createSignedUrl(course.certificate_signature_path, 3600)
+      : Promise.resolve({ data: null }),
+    client.from('certificate_requests').select('id', { count: 'exact', head: true }).eq('course_id', course.id).eq('status', 'pending'),
+  ])
+  return <CertificateSettings course={course} signatureUrl={signature.data?.signedUrl ?? null} pending={pending.count ?? 0} status={status} />
 }
 
 function AccessSettings({ course }) {

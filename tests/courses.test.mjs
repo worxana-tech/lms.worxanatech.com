@@ -21,7 +21,7 @@ before(async () => {
   await db.query("insert into auth.users values ($1, 'pending@example.com', null)", [unconfirmed])
   await db.query("update public.profiles set role = 'admin' where id = $1", [admin])
   await db.query("update public.profiles set role = 'super_admin' where id = $1", [owner])
-  await db.query("insert into public.courses (id, title, status) values ($1,'Pilot course','published'),($2,'Other course','draft')", [course, otherCourse])
+  await db.query("insert into public.courses (id, title, status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Pilot course','published',100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Other course','draft',100,'if_configured',0,true,0,'claim',0,'none',false)", [course, otherCourse])
   await db.query("insert into public.lessons (id, course_id, title, has_handout, published) values ($1,$3,'Visible lesson',true,true),($2,$3,'Private draft',true,false)", [lesson, draft, course])
   await db.query("insert into storage.objects values ('course-handouts',$1),('course-handouts',$2)", [path, `${course}/${draft}/handout.pdf`])
 })
@@ -252,7 +252,7 @@ test('quizzes hide the answers, score selections and require completion before i
   await as(null, async () => {
     await assert.rejects(db.query('select * from public.verify_course_certificate($1)', [certificateId]), { code: '42501' })
     const { rows } = await db.query('select * from public.match_course_certificate($1,$2)', [certificateId, ' Learner '])
-    assert.deepEqual(Object.keys(rows[0]), ['learner_name', 'course_title', 'issued_at'])
+    assert.deepEqual(Object.keys(rows[0]), ['learner_name', 'course_title', 'issued_at', 'expires_at'])
     assert.equal((await db.query('select * from public.match_course_certificate($1,$2)', [certificateId, 'Wrong name'])).rows.length, 0)
   })
 })
@@ -298,7 +298,7 @@ test('only Super Admin can change a verified account role and the audit history 
 test('a verified learner can join a published free course once while priced or draft courses remain locked', async () => {
   const freeCourse = id(30)
   const hiddenCourse = id(31)
-  await db.query("insert into public.courses (id,title,status,free_enrolment) values ($1,'Free course','published',true),($2,'Free draft','draft',true)", [freeCourse, hiddenCourse])
+  await db.query("insert into public.courses (id,title,status,free_enrolment,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Free course','published',true,100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Free draft','draft',true,100,'if_configured',0,true,0,'claim',0,'none',false)", [freeCourse, hiddenCourse])
   const join = course => db.query('select public.join_free_course($1)', [course])
   await as(stranger, async () => {
     await assert.rejects(join(otherCourse), { code: '22023' })
@@ -391,7 +391,7 @@ test('account deactivation revokes sessions and denies private operations with t
 
 test('a course with no quiz can issue certificates and attendance gates follow course settings', async () => {
   const noQuiz = id(50), session = id(51)
-  await db.query("insert into public.courses (id,title,status,certificate_attendance) values ($1,'Live training','published',100)", [noQuiz])
+  await db.query("insert into public.courses (id,title,status,certificate_attendance,certificate_lessons,certificate_quiz,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Live training','published',100,100,'if_configured',true,0,'claim',0,'none',false)", [noQuiz])
   await as(owner, () => grant(noQuiz))
   await db.query("insert into public.lessons (id,course_id,title,published,meet_url,session_starts_at) values ($1,$2,'Live session',true,'https://meet.google.com/example',now())", [session, noQuiz])
   await as(learner, () => record(noQuiz, session, true))
@@ -446,7 +446,7 @@ test('a cancellation request keeps payment reconcilable until staff close the or
 
 test('Worxana can record a verified UPI credit after the payment window and a cancellation request', async () => {
   const offer = id(171), order = id(172)
-  await db.query("insert into public.courses (id,title,status,price_paise) values ($1,'Reconciliation','published',23000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Reconciliation','published',23000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.course_orders (id,course_id,learner_id,amount_paise,placed_at,payment_due_at) values ($1,$2,$3,23000,now()-interval '96 hours',now()-interval '24 hours')", [order, offer, stranger])
   await as(stranger, () => db.query("select public.close_pending_order($1,'cancelled','Payment missed')", [order]))
   await as(owner, async () => {
@@ -474,7 +474,7 @@ test('the retired app password locks cannot be called by the browser or backend'
 
 test('expired checkout reopens once, preserves the original amount, and logs the new due date', async () => {
   const offer = id(175), order = id(176)
-  await db.query("insert into public.courses (id,title,status,price_paise) values ($1,'Reopen checkout','published',23000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Reopen checkout','published',23000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.course_orders (id,course_id,learner_id,amount_paise,placed_at,payment_due_at) values ($1,$2,$3,23000,now()-interval '96 hours',now()-interval '24 hours')", [order, offer, stranger])
   const start = () => db.query('select public.start_course_order($1) as id', [offer])
   await as(stranger, async () => {
@@ -498,7 +498,7 @@ test('expired checkout reopens once, preserves the original amount, and logs the
 
 test('a lapsed unpaid order with stale terms is cancelled and replaced with an audited current quote', async () => {
   const offer = id(471), changedTax = id(472)
-  await db.query("insert into public.courses(id,title,status,price_paise) values ($1,'Repriced course','published',50000),($2,'New tax','published',100)", [offer, changedTax])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Repriced course','published',50000,100,'if_configured',0,true,0,'claim',0,'none',false),($2,'New tax','published',100,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer, changedTax])
   await as(owner, () => db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','REPRICE-471','discount_kind','percent',
     'discount_value',5000,'scope','all','valid_from',now()-interval '1 day','valid_to',now()+interval '1 day',
     'total_limit',1,'learner_limit',1),'Test coupon')`))
@@ -525,7 +525,7 @@ test('a lapsed unpaid order with stale terms is cancelled and replaced with an a
 
 test('a learner can apply a coupon to their own current unpaid quote only once', async () => {
   const offer = id(475)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Coupon after checkout','published',50000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Coupon after checkout','published',50000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await as(owner, async () => {
     await db.query('select public.set_course_tax($1,1000)', [offer])
     await db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','AFTER-475','discount_kind','fixed',
@@ -553,7 +553,7 @@ test('a learner can apply a coupon to their own current unpaid quote only once',
 
 test('a bank credit for a repriced order reinstates the original quote and closes the unpaid replacement', async () => {
   const offer = id(477)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Late bank transfer','published',100000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Late bank transfer','published',100000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   let oldOrder, replacement
   await as(learner, async () => { oldOrder = await checkout(offer) })
   await db.query("update public.course_orders set payment_due_at=now()-interval '1 hour' where id=$1", [oldOrder])
@@ -583,7 +583,7 @@ test('a bank credit for a repriced order reinstates the original quote and close
 
 test('a previous coupon total can be recorded and approval waits for the excess refund', async () => {
   const offer = id(478)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Coupon after bank transfer','published',120000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Coupon after bank transfer','published',120000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await as(owner, () => db.query(`select public.save_checkout_coupon(null,jsonb_build_object('code','VERIFY-478','discount_kind','percent',
     'discount_value',1000,'scope','all','valid_from',now()-interval '1 day','valid_to',now()+interval '1 day',
     'total_limit',2,'learner_limit',1),'Test coupon')`))
@@ -610,7 +610,7 @@ test('a previous coupon total can be recorded and approval waits for the excess 
 
 test('equal UPI credits are separate and refunding the duplicate preserves funded access', async () => {
   const offer = id(901)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Duplicate transfer fixture','published',100000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Duplicate transfer fixture','published',100000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   let purchase, otherOrder
   await as(learner, async () => { purchase = await checkout(offer) })
   await as(stranger, async () => { otherOrder = await checkout(offer) })
@@ -670,7 +670,7 @@ test('equal UPI credits are separate and refunding the duplicate preserves funde
 
 test('unmatched underpayments and overpayments can be recorded and reconciled before approval', async () => {
   const offer = id(902)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Mismatch fixture','published',100000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Mismatch fixture','published',100000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   let purchase
   await as(learner, async () => { purchase = await checkout(offer) })
   await as(owner, async () => {
@@ -690,7 +690,7 @@ test('unmatched underpayments and overpayments can be recorded and reconciled be
 test('course access defaults apply when a learner first enrols', async () => {
   let offer
   await as(admin, async () => {
-    const { rows } = await db.query("insert into public.courses (title,status) values ('Thirty days','published') returning id,default_access_days")
+    const { rows } = await db.query("insert into public.courses (title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ('Thirty days','published',100,'if_configured',0,true,0,'claim',0,'none',false) returning id,default_access_days")
     offer = rows[0].id
     assert.equal(rows[0].default_access_days, 365)
     await assert.rejects(setCommerce(offer, null, true, 30), { code: '42501' })
@@ -706,7 +706,7 @@ test('course access defaults apply when a learner first enrols', async () => {
 
 test('Super Admin can change the checkout window without rewriting existing open orders', async () => {
   const offer = id(401)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Checkout window setting','published',24600)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Checkout window setting','published',24600,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   const setWindow = hours => db.query("select public.set_payment_window($1,'Changed for the next batch')", [hours])
   const deadline = async order => (await db.query('select payment_due_at from public.course_orders where id=$1', [order])).rows[0].payment_due_at
   let first, second
@@ -735,7 +735,7 @@ test('a special lesson stays private until separately approved and access is cap
   const offer = id(410), core = id(411), special = id(412)
   const asset = `${offer}/${special}/handout.pdf`
   const recording = 'https://drive.google.com/file/d/special/view'
-  await db.query("insert into public.courses(id,title,status,certificate_quiz) values($1,'Separate lesson','published','none')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_quiz,certificate_lessons,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Separate lesson','published','none',100,0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published) values($1,$3,'Regular lesson',true),($2,$3,'Separate lesson',true)", [core, special, offer])
   await as(admin, async () => {
     await db.query("update public.lessons set is_special=true,has_handout=true,meet_url='https://meet.google.com/extra',session_starts_at=now()+interval '1 day',drive_url=$2 where id=$1", [special, recording])
@@ -807,7 +807,7 @@ test('a special lesson stays private until separately approved and access is cap
 test('Drive cleanup respects shared-file access and records only one Super Admin acknowledgement', async () => {
   const first = id(481), second = id(482), firstLesson = id(483), secondLesson = id(484)
   const firstUrl = 'https://drive.google.com/file/d/shared-round5/view', secondUrl = 'https://drive.google.com/open?usp=sharing&id=shared-round5'
-  await db.query("insert into public.courses(id,title,status) values($1,'Drive cleanup first','published'),($2,'Drive cleanup second','published')", [first, second])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Drive cleanup first','published',100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Drive cleanup second','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [first, second])
   await db.query("insert into public.lessons(id,course_id,title,published,drive_url) values($1,$3,'Recording one',true,$5),($2,$4,'Recording two',true,$6)",
     [firstLesson, secondLesson, first, second, firstUrl, secondUrl])
   await as(admin, async () => {
@@ -853,7 +853,7 @@ test('Drive cleanup respects shared-file access and records only one Super Admin
 
 test('scoped coupons enforce validity, reward identity and caps and release a closed unpaid reservation', async () => {
   const offer = id(420), second = id(421), bonus = id(422)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Coupon course','published',50000),($2,'Other coupon course','published',50000),($3,'Reward course','published',50000)", [offer, second, bonus])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Coupon course','published',50000,100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Other coupon course','published',50000,100,'if_configured',0,true,0,'claim',0,'none',false),($3,'Reward course','published',50000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer, second, bonus])
   const now = Date.now(), day = 86_400_000
   const normal = { code: 'FIFTY-420', discount_kind: 'percent', discount_value: 5000, scope: 'courses', course_ids: [offer, second],
     valid_from: new Date(now - day), valid_to: new Date(now + day), total_limit: 2, learner_limit: 1 }
@@ -894,7 +894,7 @@ test('scoped coupons enforce validity, reward identity and caps and release a cl
 
 test('an expired paid learner can buy the course again at the returning price with an independent grant', async () => {
   const offer = id(430)
-  await db.query("insert into public.courses(id,title,status) values($1,'Returning learner','published')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Returning learner','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await as(owner, () => setCommerce(offer, 40000, false, 40, 'percent', 2500))
   let first, later
   await as(learner, async () => { first = await checkout(offer) })
@@ -933,7 +933,7 @@ test('Word import previews the template and commits one complete batch only for 
   assert.match((await readQuizDocument(new File(['Not a ZIP'], 'false.docx'))).errors[0], /could not be read/)
   assert.deepEqual(parseQuizText('Question?\nA. One\nB. Two\nANSWER: B\n\nBad question\nA) Duplicate\nB) duplicate\nANSWER: A').errors,
     ['Question 2: choices must be different.'])
-  await db.query("insert into public.courses(id,title,status) values($1,'Bulk quiz','published')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Bulk quiz','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query(`insert into public.course_quizzes(course_id,title,pass_percent,attempt_limit,${quizRules}) values($1,'Draft quiz',70,3,${quizRuleValues})`, [offer])
   const importFile = (request, mode, questions = preview.questions) => db.query(
     'select public.import_quiz_questions($1,$2,$3,$4,$5) as added',
@@ -957,7 +957,7 @@ test('Word import previews the template and commits one complete batch only for 
 
 test('only Super Admin can restore paid access, and a full refund revokes lessons, quizzes and the certificate', async () => {
   const offer = id(61), unit = id(62), question = id(63)
-  await db.query("insert into public.courses(id,title,status,price_paise,certificate_quiz) values($1,'Paid pilot','published',500000,'none')", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_quiz,certificate_lessons,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Paid pilot','published',500000,'none',100,0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published) values($1,$2,'Paid lesson',true)", [unit, offer])
   await db.query("insert into public.course_quizzes(course_id,title) values($1,'Paid quiz')", [offer])
   await db.query("insert into public.quiz_questions(id,course_id,prompt,choices,correct_choices) values($1,$2,'Question',array['A','B'],array[1])", [question, offer])
@@ -1012,7 +1012,7 @@ test('only Super Admin can restore paid access, and a full refund revokes lesson
 
 test('comp access cancels a pending order and clears requests to pay', async () => {
   const offer = id(70)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Scholarship course','published',500000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Scholarship course','published',500000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   let order
   await as(learner, async () => { order = (await db.query('select public.start_course_order($1) as id', [offer])).rows[0].id })
   await as(owner, () => grant(offer, 'learner@example.com', 'Approved scholarship'))
@@ -1024,7 +1024,7 @@ test('comp access cancels a pending order and clears requests to pay', async () 
 
 test('draft quizzes are optional by default and future or premature session records cannot earn a certificate', async () => {
   const offer = id(80), session = id(81)
-  await db.query("insert into public.courses(id,title,status,certificate_attendance) values($1,'Session pilot','published',100)", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_attendance,certificate_lessons,certificate_quiz,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Session pilot','published',100,100,'if_configured',true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published,meet_url,session_starts_at) values($1,$2,'Live lesson',true,'https://meet.google.com/live-class',now()+interval '1 week')", [session, offer])
   await db.query("insert into public.course_quizzes(course_id,title) values($1,'Unpublished quiz')", [offer])
   const mark = () => db.query('select public.mark_meet_attendance($1,$2,$3)', [offer, session, 'learner@example.com'])
@@ -1082,7 +1082,7 @@ test('the learner schedule keeps a class visible until its end and respects enro
 
 test('staff can preserve, archive or delete lessons and learners cannot read revision history or unrestricted paid recordings', async () => {
   const offer = id(100), recording = id(101), unused = id(102)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'Paid recording','published',500000)", [offer])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Paid recording','published',500000,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published,drive_url) values($1,$3,'Recording',true,'https://drive.google.com/file/d/example/view'),($2,$3,'Unused draft',false,null)", [recording, unused, offer])
   await as(owner, () => grant(offer))
   await as(admin, async () => {
@@ -1109,7 +1109,7 @@ test('replacing a Drive recording queues its former file after the last entitlem
   const fileA = 'https://drive.google.com/file/d/shared-old-483/view'
   const sameFileA = 'https://drive.google.com/open?id=shared-old-483'
   const fileB = 'https://drive.google.com/file/d/new-file-483/view'
-  await db.query("insert into public.courses(id,title,status) values($1,'First recording course','published'),($2,'Second recording course','published')", [firstCourse, secondCourse])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'First recording course','published',100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Second recording course','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [firstCourse, secondCourse])
   await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$2,'First lesson',$3,true),($4,$5,'Second lesson',$6,true)",
     [firstLesson, firstCourse, fileA, secondLesson, secondCourse, sameFileA])
   await as(admin, async () => {
@@ -1148,7 +1148,7 @@ test('replacing a Drive recording queues its former file after the last entitlem
 
 test('the special attendance roster uses session-time eligibility and keeps historical marks', async () => {
   const offer = id(487), special = id(488)
-  await db.query("insert into public.courses(id,title,status) values($1,'Special attendance fixture','published')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Special attendance fixture','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published,is_special,special_price_paise,meet_url,session_starts_at) values($1,$2,'Private class',true,true,25000,'https://meet.google.com/special-fixture',now()-interval '1 hour')", [special, offer])
   await as(owner, async () => {
     await grant(offer)
@@ -1180,7 +1180,7 @@ test('the special attendance roster uses session-time eligibility and keeps hist
 
 test('attendance distinguishes absent and unmarked learners, and expiry retains history while closing access', async () => {
   const offer = id(110), live = id(111)
-  await db.query("insert into public.courses(id,title,status,certificate_attendance) values ($1,'Attendance course','published',100)", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_attendance,certificate_lessons,certificate_quiz,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Attendance course','published',100,100,'if_configured',true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published,meet_url) values ($1,$2,'Meet class',true,'https://meet.google.com/class')", [live, offer])
   const set = (present, reason) => db.query('select public.set_meet_attendance($1,$2,$3,$4,$5)', [offer, live, learner, present, reason])
   const roster = () => db.query('select present from public.course_attendance_roster($1,$2)', [offer, live])
@@ -1210,7 +1210,7 @@ test('attendance distinguishes absent and unmarked learners, and expiry retains 
 
 test('learning paths reveal only published courses and checkout keeps its original tax breakdown', async () => {
   const offer = id(120), nextCourse = id(121), pathId = id(122)
-  await db.query("insert into public.courses(id,title,status,price_paise) values($1,'First course','published',1505),($2,'Second course','published',null)", [offer, nextCourse])
+  await db.query("insert into public.courses (id,title,status,price_paise,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'First course','published',1505,100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Second course','published',null,100,'if_configured',0,true,0,'claim',0,'none',false)", [offer, nextCourse])
   await as(admin, async () => {
     await assert.rejects(db.query('select public.set_course_tax($1,1000)', [offer]), { code: '42501' })
     await db.query("insert into public.learning_paths(id,title,course_ids,published) values($1,'Published path',array[$2,$3]::uuid[],true)", [pathId, offer, nextCourse])
@@ -1236,7 +1236,7 @@ test('learning paths reveal only published courses and checkout keeps its origin
 
 test('timed quizzes keep the deadline, accept a delayed submission once and refuse work beyond the grace window', async () => {
   const offer = id(130), question = id(131)
-  await db.query("insert into public.courses(id,title,status) values($1,'Timed quiz','published')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Timed quiz','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.course_quizzes(course_id,title,time_limit_minutes,attempt_limit,pass_percent) values($1,'Timed',5,2,70)", [offer])
   await db.query("insert into public.quiz_questions(id,course_id,prompt,choices,correct_choices) values($1,$2,'Choose A',array['A','B'],array[1])", [question, offer])
   await db.query('update public.course_quizzes set published=true where course_id=$1', [offer])
@@ -1323,7 +1323,7 @@ test('Audit A: archived and replaced Drive links count once until the last publi
   const confirm = (courseId, lessonId, url) =>
     db.query('select public.confirm_restricted_drive($1,$2,$3)', [courseId, lessonId, url])
 
-  await db.query("insert into public.courses(id,title,status) values($1,'Drive audit course','published'),($2,'Third Drive audit course','published')", [firstCourse, thirdCourse])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Drive audit course','published',100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Third Drive audit course','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [firstCourse, thirdCourse])
   await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$3,'Archived share',$4,true),($2,$3,'Replaced share',$5,true)",
     [archived, replaced, firstCourse, fileA, aliasA])
   await as(owner, () => grant(firstCourse))
@@ -1358,7 +1358,7 @@ test('Audit follow-up: archiving the last course queues Drive removal once', asy
   const a = 'https://drive.google.com/file/d/audit-course-shared/view'
   const b = 'https://drive.google.com/file/d/audit-course-new/view'
   const only = 'https://drive.google.com/file/d/audit-course-sole/view'
-  await db.query("insert into public.courses(id,title,status) values($1,'First','published'),($2,'Second','published'),($3,'Sole','published')", [first,second,sole])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'First','published',100,'if_configured',0,true,0,'claim',0,'none',false),($2,'Second','published',100,'if_configured',0,true,0,'claim',0,'none',false),($3,'Sole','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [first,second,sole])
   await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$4,'First',$7,true),($2,$5,'Second',$7,true),($3,$6,'Sole',$8,true)", [firstLesson,secondLesson,soleLesson,first,second,sole,a,only])
   await as(owner, async () => { await grant(first); await grant(second); await grant(sole) })
   await as(admin, async () => {
@@ -1383,7 +1383,7 @@ test('Audit follow-up: archiving the last course queues Drive removal once', asy
 
 test('Audit follow-up: acknowledged course removal stays cleared until access resumes', async () => {
   const course=id(980), lesson=id(981), url='https://drive.google.com/file/d/audit-ack-continuity/view'
-  await db.query("insert into public.courses(id,title,status) values($1,'Acknowledgement continuity','published')",[course])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Acknowledgement continuity','published',100,'if_configured',0,true,0,'claim',0,'none',false)",[course])
   await db.query("insert into public.lessons(id,course_id,title,drive_url,published) values($1,$2,'Recording',$3,true)",[lesson,course,url])
   await as(owner,()=>grant(course))
   await as(admin,()=>db.query('select public.confirm_restricted_drive($1,$2,$3)',[course,lesson,url]))
@@ -1413,7 +1413,7 @@ test('Audit C: staff can first mark special attendance after a post-session cour
 
   await db.query('insert into auth.users values ($1,$2,now()),($3,$4,now())',
     [lateLearner, learnerCases[2][1], courseOnly, learnerCases[3][1]])
-  await db.query("insert into public.courses(id,title,status) values($1,'Attendance after revocation audit','published')", [offer])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Attendance after revocation audit','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [offer])
   await db.query("insert into public.lessons(id,course_id,title,published,is_special,special_price_paise,meet_url,session_starts_at) values($1,$2,'Past special session',true,true,25000,'https://meet.google.com/audit-session',now()-interval '1 hour')",
     [special, offer])
   await as(owner, async () => {

@@ -128,7 +128,7 @@ async function LearnerDashboard({ client, user }) {
   const since = new Date(Date.now() - 148 * 86400000).toISOString()
   const [enrolments, certificates, sessions, orders, activity, updates, art] = await Promise.all([
     client.rpc('learner_course_overview').order('title').order('course_id'),
-    client.from('course_certificates').select('id,course_title,issued_at').eq('learner_id', user.id).order('issued_at', { ascending: false }),
+    client.from('course_certificates').select('id,course_title,issued_at,expires_at').eq('learner_id', user.id).order('issued_at', { ascending: false }),
     client.rpc('dashboard_sessions'),
     client.from('course_orders').select('id,item_title,status,paid_at,payment_due_at,amount_paise,received_paise,refunded_paise,cancellation_requested_at,courses(title)')
       .eq('learner_id', user.id).in('status', ['pending', 'paid']).order('status').order('placed_at', { ascending: false }).limit(10),

@@ -71,3 +71,10 @@ export async function claimCertificate(course) {
   const { data, error } = await client.rpc('issue_course_certificate', { course })
   redirect(error || !data ? `/courses/${course}?certificate=ineligible` : `/dashboard/certificates/${data}`)
 }
+
+export async function requestCertificate(course) {
+  if (!isRecordId(course)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const { error } = await client.rpc('request_course_certificate', { course })
+  redirect(`/courses/${course}?certificate=${error ? 'request-error' : 'requested'}#certificate-title`)
+}

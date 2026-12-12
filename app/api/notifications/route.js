@@ -9,6 +9,8 @@ function destination(kind, id) {
   if (kind === 'payment') return '/dashboard/orders/' + id
   if (kind === 'assessment') return '/courses/' + id + '/quiz'
   if (kind === 'enrolment') return '/courses/' + id
+  if (kind === 'certificate') return '/dashboard/certificates/' + id
+  if (kind === 'certificate_request') return '/courses/' + id + '#certificate-title'
   return null
 }
 

@@ -9,7 +9,7 @@ import { joinCourse, openLesson } from './actions'
 import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
 import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
 import { stateLabel } from './quiz/quiz-labels'
-import { claimCertificate } from './quiz/actions'
+import { CertificateCard } from './certificate-card'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
 import { PurchaseAccess } from '../../purchase-access'
@@ -31,7 +31,7 @@ export default async function CoursePage({ params, searchParams }) {
   if (!client) notFound()
 
   const { data: record, error } = await client.from('courses')
-    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_lessons,certificate_quiz,certificate_attendance')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
@@ -39,7 +39,7 @@ export default async function CoursePage({ params, searchParams }) {
   const [{ data: { user } }, outline] = await Promise.all([
     client.auth.getUser(), client.rpc('public_course_outline', { course }),
   ])
-  let enrolment, lessons, progress, quizzes = [], loadError, profile, existingOrder, expired
+  let enrolment, lessons, progress, quizzes = [], loadError, profile, existingOrder, expired, certificateStatus
   if (user) {
     const [access, identity] = await Promise.all([
       client.rpc('has_course_access', { course }),
@@ -62,12 +62,20 @@ export default async function CoursePage({ params, searchParams }) {
     }
   }
   if (enrolment) {
-    const [learning, activity, quiz] = await Promise.all([
+    const [learning, activity, quiz, certificateCheck] = await Promise.all([
       client.rpc('learner_lesson_outline', { course }),
       client.from('lesson_progress').select('lesson_id,completed_at,viewed_at').eq('course_id', course).eq('learner_id', user.id)
         .order('viewed_at', { ascending: false }).order('lesson_id'),
       client.rpc('learner_course_quizzes', { course }),
+      client.rpc('learner_certificate_status', { course }),
     ])
+    certificateStatus = certificateCheck.data
+    // Automatic certificates are normally issued the moment the last requirement is met. A result released later
+    // (for example when a quiz closes) has no such moment, so the course page issues it on the next visit.
+    if (certificateStatus?.issue === 'auto' && certificateStatus.eligible && !certificateStatus.certificate) {
+      const issued = await client.rpc('issue_course_certificate', { course })
+      if (!issued.error) certificateStatus = (await client.rpc('learner_certificate_status', { course })).data
+    }
     lessons = learning.data
     progress = activity.data
     quizzes = Array.isArray(quiz.data) ? quiz.data.filter(item => item.state !== 'unavailable') : []
@@ -104,6 +112,13 @@ export default async function CoursePage({ params, searchParams }) {
           <button className="button buy-cta">Enrol for free</button>
         </form> : <p className="hint">Contact your Worxana training coordinator to get enrolled.</p>}
     </div> : null
+  const quizList = <ul className="quiz-links">{quizzes.map(item => {
+    const label = stateLabel(item)
+    return <li key={item.id}><Link href={`/courses/${course}/quiz/${item.id}`}>
+      <Icon name="clipboard" /><span>{item.title}</span>
+      {label && <span className="quiz-chip" data-tone={label.tone}>{label.text}</span>}
+    </Link></li>
+  })}</ul>
   return <main id="main" className="shell course-page course-layout">
     <p className="crumbs"><Link href={enrolment ? '/dashboard/learning' : '/catalogue'}>
       {enrolment ? 'My courses' : 'Course catalogue'}</Link></p>
@@ -164,20 +179,11 @@ export default async function CoursePage({ params, searchParams }) {
               </form>}
           </li>)}</ul>
         </section>)}
-      {enrolment && <section className="panel course-certificate" aria-labelledby="certificate-title">
-        <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>
-        <div>
-          <h2 id="certificate-title">Completion certificate</h2>
-          <ul className="check-list">
-            {record.certificate_lessons > 0 && <li>Complete at least {record.certificate_lessons}% of the required lessons.</li>}
-            {record.certificate_quiz === 'required' && <li>Pass the course assessment.</li>}
-            {record.certificate_quiz === 'if_configured' && <li>Pass the course assessment if this course has published one.</li>}
-            {record.certificate_attendance > 0 && <li>Attend at least {record.certificate_attendance}% of the required Meet sessions.</li>}
-          </ul>
-          {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
-          <form action={claimCertificate.bind(null, course)}><button className="button secondary">Claim certificate</button></form>
-        </div>
+      {enrolment && quizzes.length > 0 && <section className="panel course-quizzes" aria-labelledby="course-quizzes-title">
+        <h2 id="course-quizzes-title">Quizzes</h2>
+        {quizList}
       </section>}
+      {enrolment && <CertificateCard course={course} status={certificateStatus} notice={certificate} />}
     </div>
     <aside className="buy-panel" aria-label={enrolment ? 'Your progress' : 'Enrolment'}>
       <div className="buy-card">
@@ -193,13 +199,7 @@ export default async function CoursePage({ params, searchParams }) {
           </form> : regularLessons.length > 0 && <p className="hint">You’re up to date with this course.</p>}
           {quizzes.length > 0 && <div className="buy-quizzes">
             <p className="buy-label">Quizzes</p>
-            <ul>{quizzes.map(item => {
-              const label = stateLabel(item)
-              return <li key={item.id}><Link href={`/courses/${course}/quiz/${item.id}`}>
-                <Icon name="clipboard" /><span>{item.title}</span>
-                {label && <span className="quiz-chip" data-tone={label.tone}>{label.text}</span>}
-              </Link></li>
-            })}</ul>
+            {quizList}
           </div>}
         </> : <>
           <p className="buy-label">{record.price_paise > 0 ? (expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price')
@@ -211,7 +211,7 @@ export default async function CoursePage({ params, searchParams }) {
           <ul className="buy-includes">
             <li><Icon name="video" />Live classes on Google Meet</li>
             <li><Icon name="layers" />Lessons and recordings</li>
-            <li><Icon name="award" />Verifiable certificate</li>
+            {record.certificate_enabled && <li><Icon name="award" />Verifiable certificate</li>}
           </ul>
         </>}
       </div>

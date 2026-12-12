@@ -28,16 +28,10 @@ export async function saveCourse(course, form) {
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
   const thumbnail_url = read(form, 'thumbnail') || null
-  const certificate_lessons = Number(form.get('certificateLessons') ?? 100)
-  const certificate_quiz = String(form.get('certificateQuiz') ?? 'if_configured')
-  const certificate_attendance = Number(form.get('certificateAttendance') ?? 0)
-  const validPercent = n => Number.isInteger(n) && n >= 0 && n <= 100
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
       (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
-      !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
-      !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
   if (thumbnail_url) {
@@ -47,11 +41,18 @@ export async function saveCourse(course, form) {
     } catch { staffPage(course, 'invalid', { view: 'settings' }) }
   }
   const values = { title, summary, status, description, category, level,
-    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
+    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
   const { data, error } = await query.select('id').single()
+  if (error?.code === '22023' && course) staffPage(course, 'blocked', { view: 'settings' })
+  if (error?.code === '22023') {
+    // A new course cannot start out published: save it as a draft and show what is left to choose.
+    const draft = await client.from('courses').insert({ ...values, status: 'draft' }).select('id').single()
+    if (draft.error || !draft.data) staffPage(null, 'error')
+    staffPage(draft.data.id, 'blocked', { view: 'settings' })
+  }
   if (error || !data) staffPage(course, 'error', { view: 'settings' })
   staffPage(data.id, 'saved', course ? { view: 'settings' } : undefined)
 }

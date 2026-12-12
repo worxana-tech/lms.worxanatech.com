@@ -1045,3 +1045,6 @@ li[data-passed] > .attempt-score { background: var(--success-soft); color: var(-
 /* Breadcrumbs: each step is its own pill, so the text separator is not drawn. */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .crumbs > span[aria-hidden="true"] { display: none; }
+
+/* Locked special lessons: the unlock form sits under the lesson title instead of squeezing it. */
+.lesson-grid > li[data-state="locked"] > .lesson-unlock { grid-column: 2 / -1; }

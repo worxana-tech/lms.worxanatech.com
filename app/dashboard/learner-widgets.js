@@ -165,7 +165,10 @@ export function CertificateGallery({ certificates, compact = false }) {
     <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>
     <p className="cert-kicker">Certificate of completion</p>
     <h3><Link className="stretched-link" href={'/dashboard/certificates/' + certificate.id}>{certificate.course_title}</Link></h3>
-    {certificate.issued_at && <p className="hint">Issued {shortDate.format(new Date(certificate.issued_at))}</p>}
+    {certificate.issued_at && <p className="hint">Issued {shortDate.format(new Date(certificate.issued_at))}
+      {certificate.expires_at && (Date.parse(certificate.expires_at) <= Date.now()
+        ? <> · <span className="cert-expired">Expired {shortDate.format(new Date(certificate.expires_at))}</span></>
+        : <> · Valid until {shortDate.format(new Date(certificate.expires_at))}</>)}</p>}
   </li>)}</ul>
 }
 

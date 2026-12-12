@@ -203,16 +203,16 @@ details[open] > summary .question-admin-prompt { white-space: normal; }
 /* ---------- Learner: course page and rules ---------- */
 .buy-quizzes { display: grid; gap: .45rem; margin-top: .4rem; }
 .buy-quizzes .buy-label { margin: 0; }
-.buy-quizzes ul { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
-.buy-quizzes li { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
-.buy-quizzes a {
+.quiz-links { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+.quiz-links li { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+.quiz-links a {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; padding: .6rem .75rem; border-radius: 1rem;
   background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 620; font-size: .92rem; transition: background-color .2s, transform .3s var(--spring);
 }
-.buy-quizzes a:hover { background: var(--accent-soft); color: var(--ink); }
-.buy-quizzes a:active { transform: scale(.98); }
-.buy-quizzes a > svg { width: 1.05rem; height: 1.05rem; color: var(--accent); }
-.buy-quizzes a > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quiz-links a:hover { background: var(--accent-soft); color: var(--ink); }
+.quiz-links a:active { transform: scale(.98); }
+.quiz-links a > svg { width: 1.05rem; height: 1.05rem; color: var(--accent); }
+.quiz-links a > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quiz-facts li[data-tone="good"] { background: var(--success-soft); color: var(--success); }
 .quiz-facts li[data-tone="good"] strong { color: inherit; }
 .quiz-facts li[data-tone="accent"] strong { color: var(--accent); }
@@ -269,3 +269,74 @@ ol.question-admin-list > li::before, ol.survey-summary > li::before { content: n
 .question-admin-list details[open] > summary, .question-add[open] > summary { margin-bottom: 0; }
 .quiz-checklist[open] > summary { margin-bottom: 0; }
 .question-summary ol > li::before, details .question-summary ol > li::before { content: counter(row, upper-alpha); }
+
+/* ---------- Certificate settings ---------- */
+.certificate-settings:not(:has(input[name="certificate_enabled"][value="yes"]:checked)) [data-show~="awards"],
+.certificate-settings:not(:has(input[name="certificate_quiz"][value="required"]:checked, input[name="certificate_quiz"][value="all"]:checked, input[name="certificate_quiz"][value="if_configured"]:checked)) [data-show~="quizrule"],
+.certificate-settings:not(:has(input[name="min_score_mode"][value="at_least"]:checked)) [data-show~="minscore"],
+.certificate-settings:not(:has(input[name="expiry_mode"][value="months"]:checked)) [data-show~="expires"],
+.certificate-settings:not(:has(input[name="certificate_result_display"][value="grade"]:checked, input[name="certificate_result_display"][value="both"]:checked)) [data-show~="grades"] { display: none; }
+.certificate-settings label > .rule-hint { display: block; margin-top: .35rem; font-weight: 450; }
+.grade-bands { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7rem, 10rem); gap: .5rem .75rem; align-items: center; }
+.grade-bands > span { font-size: .78rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.grade-band { display: contents; }
+.signature-field { display: grid; gap: .75rem; }
+.signature-field figure { margin: 0; display: grid; gap: .35rem; justify-items: start; }
+.signature-field img { max-block-size: 72px; max-inline-size: 260px; padding: .5rem .9rem; border-radius: 14px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(15 23 42 / .08); }
+.signature-field figcaption { font-size: .8rem; color: var(--muted); }
+.setup-issues ul { margin: .4rem 0 .6rem; padding-inline-start: 1.2rem; }
+.setup-issues li { margin: .15rem 0; }
+.setup-issues ul > li::before { content: none; }
+
+/* ---------- Learner certificate card ---------- */
+.certificate-steps { list-style: none; margin: .6rem 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.certificate-steps > li { display: flex; gap: .65rem; align-items: flex-start; padding: .6rem .8rem; border-radius: 16px;
+  background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .04)); box-shadow: inset 0 0 0 1px var(--line, rgb(15 23 42 / .08)); }
+.certificate-steps > li::before { content: none; }
+.certificate-steps > li > svg { flex: none; inline-size: 1.15rem; block-size: 1.15rem; margin-top: .1rem; color: var(--muted); }
+.certificate-steps > li[data-met] > svg { color: var(--success, #16a34a); }
+.certificate-steps > li > span { display: grid; gap: .1rem; font-weight: 600; }
+.certificate-steps > li small { font-weight: 450; color: var(--muted); }
+.certificate-steps a { color: inherit; text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); }
+.certificate-pending { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; color: var(--muted); }
+
+/* ---------- Certificate requests ---------- */
+.request-facts { list-style: none; margin: .4rem 0 .9rem; padding: 0; display: flex; flex-wrap: wrap; gap: .45rem; }
+.request-facts > li { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border-radius: 999px; font-size: .85rem;
+  background: light-dark(rgb(15 23 42 / .05), rgb(255 255 255 / .06)); }
+.request-facts > li::before { content: none; }
+.request-facts > li > svg { inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+.request-facts > li[data-met] > svg { color: var(--success, #16a34a); }
+.request-facts > .request-warning { background: var(--danger-soft, rgb(220 38 38 / .1)); color: var(--danger, #b91c1c); }
+.request-decision { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; justify-content: space-between; }
+.request-decline { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; flex: 1 1 22rem; }
+.request-decline label { flex: 1 1 14rem; }
+.request-history { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.request-history > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; align-items: center; }
+.request-history > li::before { content: none; }
+.request-history time { color: var(--muted); font-size: .85rem; }
+@media (max-width: 640px) { .request-history > li { grid-template-columns: auto minmax(0, 1fr); } .request-history time { grid-column: 2; } }
+
+/* ---------- Certificate page additions ---------- */
+.certificate .certificate-details { color: var(--muted); font-weight: 550; }
+.certificate .certificate-note { font-style: italic; color: var(--muted); }
+.certificate-signoff { display: flex; flex-wrap: wrap; gap: 1.5rem 3rem; align-items: flex-end; justify-content: center; margin-block: 1rem; }
+.certificate-signatory { margin: 0; display: grid; justify-items: center; gap: .3rem; }
+.certificate-signatory img { max-block-size: 56px; max-inline-size: 200px; }
+.certificate-signatory figcaption { display: grid; justify-items: center; padding-top: .35rem; border-top: 1px solid currentColor; min-inline-size: 12rem; }
+.certificate-signatory figcaption span { font-size: .85rem; color: var(--muted); }
+.cert-expired { color: var(--danger, #b91c1c); font-weight: 600; }
+.course-certificate.panel > div { flex: 1; min-width: 0; }
+/* Signatures are usually dark ink: give them a light card so they read in dark mode too. */
+.certificate-signatory img { background: #fff; border-radius: 10px; padding: .3rem .7rem; box-shadow: inset 0 0 0 1px rgb(15 23 42 / .08); }
+
+/* Quizzes: in the progress panel on wide screens; in the page on phones and tablets,
+   where the panel docks as a compact progress bar above the tab bar. */
+.course-quizzes { display: none; }
+.course-quizzes h2 { margin: 0 0 .6rem; font-size: 1.1rem; }
+@media (max-width: 64rem) {
+  .buy-quizzes { display: none; }
+  .course-quizzes { display: block; }
+}
+@media (max-width: 39rem) { .buy-panel .buy-next { display: none; } }

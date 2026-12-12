@@ -8,7 +8,7 @@ export const metadata = { title: 'Certificates | Worxana' }
 export default async function Certificates() {
   const { client, user, role } = await requireLearnerSession()
   if (role !== 'learner') redirect('/dashboard')
-  const { data, error } = await client.from('course_certificates').select('id,course_title,issued_at')
+  const { data, error } = await client.from('course_certificates').select('id,course_title,issued_at,expires_at')
     .eq('learner_id', user.id).order('issued_at', { ascending: false })
   return <main id="main" className="dashboard-overview certificates-page">
     <header className="page-title-row">
