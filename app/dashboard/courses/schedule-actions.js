@@ -58,6 +58,7 @@ export async function saveScheduleSettings(course, form) {
     recording_days,
     enrolment_kind,
     access_mode,
+    default_access_days: null,
     access_until: null,
     access_after_end_days: null,
     after_expiry: choice(form, 'after_expiry', ['results', 'read']),

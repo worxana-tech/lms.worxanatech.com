@@ -1,29 +1,7 @@
 import Link from 'next/link'
-import { dateTimeInIndia } from '../../../../lib/dates'
-import { groups, preview, selection } from '../settings-groups'
+import { displaySetting, groups, preview, selection } from '../settings-groups'
 import { courseEditorUrl } from '../editor-links'
 import { copySettings } from '../settings-actions'
-
-function display(field, value, incoming = false) {
-  if (value == null) return 'Not chosen'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (field === 'certificate_signature_path') return incoming ? 'New independent copy' : 'Current signature'
-  if (field === 'certificate_grades') return value.map(band => band.label + ' (' + band.min + '%)').join(', ') || 'No bands'
-  if (field === 'access_until') return dateTimeInIndia(value) + ' IST'
-  if (field === 'certificate_valid_months' && value === 0) return 'No expiry'
-  const labels = {
-    lesson_order: { free: 'Any order', sequential: 'In order' },
-    lesson_release: { all: 'All at once', date: 'On a date', days: 'Days after enrolment' },
-    recording_access: { access: 'Until access ends', days: 'Fixed number of days' },
-    access_mode: { days: 'Days from enrolment', date: 'Fixed date', batch_end: 'From batch end' },
-    after_expiry: { results: 'Results only', read: 'Read-only access' },
-    enrolment_kind: { open: 'Any time', batches: 'In batches' },
-    certificate_issue: { auto: 'Automatic', claim: 'Learner claims', approve: 'Staff approval' },
-    certificate_quiz: { none: 'None', if_configured: 'Final quiz if set', required: 'Final quiz', all: 'All graded quizzes' },
-    certificate_result_display: { none: 'None', score: 'Score', grade: 'Grade', both: 'Score and grade' },
-  }
-  return labels[field]?.[value] ?? String(value)
-}
 
 export async function CopySettings({ client, course, query }) {
   const { data: choices, error } = await client.from('courses').select('id,title,status')
@@ -57,7 +35,7 @@ export async function CopySettings({ client, course, query }) {
           <h3>Changes from {from.title}</h3>
           <p>{selected.map(key => groups[key][0]).join(' · ')}</p>
           <dl>{result.changes.map(([field, label]) => <div key={field}>
-            <dt>{label}</dt><dd>{display(field, course[field])} → <strong>{display(field, from[field], true)}</strong></dd>
+            <dt>{label}</dt><dd>{displaySetting(field, course[field])} → <strong>{displaySetting(field, from[field], true)}</strong></dd>
           </div>)}</dl>
           <p className="hint">Only the settings above change. Prices, content, batches and existing learner records stay as they are.</p>
           <form action={copySettings.bind(null, course.id, from.id, selected, result.digest)}>

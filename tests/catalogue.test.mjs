@@ -22,6 +22,8 @@ const checkoutOrders = {
   cancelRequested: '00000000-0000-4000-8000-000000000045',
   paid: '00000000-0000-4000-8000-000000000046',
   special: '00000000-0000-4000-8000-000000000047',
+  date: '00000000-0000-4000-8000-000000000048',
+  batch: '00000000-0000-4000-8000-000000000049',
 }
 const fixtureCredits = [
   { id: 'bank-original', kind: 'payment', reference: 'FIXTURE-123', amount_paise: 500000, occurred_on: '2026-12-09', recorded_at: fixtureVerified, funds_access: true },
@@ -82,7 +84,10 @@ function authenticatedFixture({ pathname, searchParams }, session, args) {
         item_title: special ? fixtureSpecial.title : 'Fixture course', lesson_id: special ? fixtureLesson : null,
         status: paid ? 'approved' : 'pending', amount_paise: 500000, tax_paise: 0,
         received_paise: paid ? 1000000 : null, refunded_paise: paid ? 500000 : 0,
-        courses: { title: 'Fixture course', default_access_days: 60 },
+        courses: { title: 'Fixture course', ...(
+          id === checkoutOrders.date || special ? { access_mode: 'date', access_until: '2030-12-09T19:30:00Z', default_access_days: 365 }
+            : id === checkoutOrders.batch ? { access_mode: 'batch_end', access_after_end_days: 3, default_access_days: 365 }
+              : { access_mode: 'days', default_access_days: 60 }) },
         placed_at: '2026-12-09T03:00:00Z', payment_due_at: new Date(Date.now() + (id === checkoutOrders.expired ? -1 : 1) * 3600000).toISOString(),
         paid_at: paid ? fixtureVerified : null,
         cancellation_requested_at: id === checkoutOrders.cancelRequested ? '2026-12-09T03:30:00Z' : null }
@@ -483,6 +488,14 @@ test('the approved QR and exact order total appear only on the learner’s payab
 test('course and special lesson checkout show their access terms before payment', async () => {
   const learner = [...fixtureSessions.values()].find(({ role }) => role === 'learner')
   const get = path => fetch(configured + path, { headers: { Cookie: learner.cookie } })
+  for (const [order, summary] of [[checkoutOrders.date, 'Access until 10 December 2030'],
+    [checkoutOrders.batch, 'Access until 3 days after your batch ends']]) {
+    const page = await get('/dashboard/orders/' + order)
+    assert.equal(page.status, 200)
+    const text = (await page.text()).replaceAll('<!-- -->', '')
+    assert.ok(text.includes(summary))
+    assert.doesNotMatch(text, /365 days of access from approval/)
+  }
   for (const path of ['/courses/' + fixtureCourse, '/dashboard/orders/' + checkoutOrders.open]) {
     const page = await get(path)
     assert.equal(page.status, 200)

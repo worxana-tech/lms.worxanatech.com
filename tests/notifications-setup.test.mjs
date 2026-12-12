@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { applyLearningMigrations } from './helpers/learning-schema.mjs'
-import { groups, preview } from '../app/dashboard/courses/settings-groups.js'
+import { displaySetting, groups, preview } from '../app/dashboard/courses/settings-groups.js'
 
 const db = new PGlite()
 const [admin, owner, learner, other] = Array.from({ length: 4 }, () => randomUUID())
@@ -329,4 +329,72 @@ test('results, marking and certificate notices follow the course, while submissi
       }
     }
   }
+})
+
+test('new-lesson notices ignore stale release dates and drip counts from other release modes', async () => {
+  const future = new Date(Date.now() + 86400000)
+  const past = new Date(Date.now() - 3600000)
+  for (const [mode, release_at, release_after_days] of [['date', past, 60], ['days', future, 1], ['all', future, 60]]) {
+    const course = await make({ lesson_release: mode })
+    await enrol(course)
+    const item = await lesson(course, { release_at, release_after_days })
+    await refresh()
+    await refresh()
+    assert.equal((await feed(item, 'lesson')).length, 1, mode + ' should ignore the inactive delay')
+
+    // A recently elapsed, inactive delay must not pull a much older lesson into the seven-day window.
+    const old = await lesson(course, { position: 2,
+      release_at: mode === 'date' ? null : past, release_after_days: mode === 'days' ? null : 29 })
+    await rows("update public.courses set lesson_notices_since=now()-interval '20 days' where id=$1", course)
+    await rows("update public.lessons set published_at=now()-interval '10 days' where id=$1", old)
+    await refresh()
+    assert.deepEqual(await feed(old, 'lesson'), [], mode)
+  }
+})
+
+test('a certificate copy lets its copier retire only the displaced file and never an issued signature', async () => {
+  const source = await make()
+  for (const issued of [false, true]) {
+    const target = await make({ certificate_enabled: true, certificate_lessons: 0, certificate_attendance: 0,
+      certificate_quiz: 'none', certificate_issue: 'claim' })
+    const old = target + '/' + randomUUID() + '.png'
+    const otherUpload = target + '/' + randomUUID() + '.png'
+    await rows("insert into storage.objects (bucket_id,name,owner_id) values ('certificate-media',$1,$3),('certificate-media',$2,$3)",
+      old, otherUpload, owner)
+    await rows('update public.courses set certificate_signature_path=$2 where id=$1', target, old)
+    if (issued) {
+      await enrol(target)
+      await lesson(target)
+      const certificate = await as(learner, () => first('select public.issue_course_certificate($1) as id', target))
+      assert.equal((await first('select signature_path from public.course_certificates where id=$1', certificate.id)).signature_path, old)
+    }
+    const remove = file => rows("delete from storage.objects where bucket_id='certificate-media' and name=$1 returning name", file)
+    const unused = async file => (await first('select public.unused_course_signature($1) as ok', file)).ok
+    await as(admin, async () => {
+      assert.equal(await unused(old), false)
+      await rows("select public.copy_course_settings($1,$2,'{schedule}',null)", target, source)
+      assert.deepEqual(await remove(old), [])
+      await rows("select public.copy_course_settings($1,$2,'{certificate}',null)", target, source)
+      assert.equal(await unused(old), !issued)
+      assert.deepEqual(await remove(otherUpload), [])
+      assert.deepEqual(await remove(old), issued ? [] : [{ name: old }])
+    })
+    assert.equal((await get(target)).certificate_signature_path, null)
+    assert.equal((await rows('select name from storage.objects where name=$1', old)).length, Number(issued))
+  }
+})
+
+test('copy preview uses course editor labels, exact mixed durations and India dates', () => {
+  const labels = groups.schedule[1]
+  assert.equal(labels.duration_minutes, 'Total hours')
+  assert.equal(labels.join_window_minutes, 'When the Join button appears')
+  assert.equal(displaySetting('duration_minutes', 600), '10 h')
+  assert.equal(displaySetting('duration_minutes', 615), '10 h 15 min')
+  assert.equal(displaySetting('duration_minutes', 45), '45 min')
+  assert.equal(displaySetting('join_window_minutes', 15), '15 min before')
+  assert.equal(displaySetting('join_window_minutes', 0), 'At the start of class')
+  assert.equal(displaySetting('access_until', '2026-12-09T19:30:00Z'), '10 December 2026')
+  assert.equal(displaySetting('certificate_valid_months', 0), 'Never expires')
+  assert.equal(displaySetting('certificate_min_score', null), 'Not chosen')
+  assert.equal(displaySetting('certificate_lessons', 80), '80%')
 })
