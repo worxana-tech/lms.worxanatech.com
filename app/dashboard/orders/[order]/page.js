@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../../lib/platform-settings'
 import { DateField } from '../../../date-field'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -9,14 +10,11 @@ import { OrderCouponForm } from './coupon-form'
 import { PurchaseAccess } from '../../../purchase-access'
 import { Icon } from '../../../icons'
 import { accessSummary, batchDates, classDays, classTimes } from '../../../course-schedule'
-
-const paymentQr = {
-  vpa: 'vyapar.176686389336@hdfcbank',
-  payee: 'Worxana Technologies LLP',
-  image: '/payments/worxana-hdfc-qr.jpg',
-}
+import { paymentDetails } from '../../../../lib/platform-payment'
 
 export default async function OrderPage({ params, searchParams }) {
+  const settings = await platformSettings()
+  const { brand } = settings
   const { order } = await params
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
@@ -67,7 +65,7 @@ export default async function OrderPage({ params, searchParams }) {
         <h2>{orderDisplayStatus(data)}</h2>
         <strong>{formatInr(data.amount_paise)}</strong>
       </div>
-      {!finance && data.status === 'paid' && difference === 0 && <p role="status">Your payment is verified. Worxana will approve access separately.</p>}
+      {!finance && data.status === 'paid' && difference === 0 && <p role="status">Your payment is verified. {brand.short} will approve access separately.</p>}
       {!finance && (paymentOpen || (balance > 0 && windowOpen)) && <p>Payment window ends <time dateTime={data.payment_due_at}>{dateTimeInIndia(data.payment_due_at)} IST</time>.</p>}
       {finance && <p>Learner <Link href={`/dashboard/learners/${data.learner_id}`}>{person?.full_name || person?.email || 'Open learner record'}</Link>
         {person?.full_name && <> · {person.email}</>}</p>}
@@ -86,7 +84,7 @@ export default async function OrderPage({ params, searchParams }) {
       {data.paid_at && <p>Verified amount received <strong>{formatInr(received)}</strong></p>}
       {refunded > 0 && <p>Refunded {formatInr(refunded)} · Net received {formatInr(held)}</p>}
       {balance > 0 && <p>Outstanding balance <strong>{formatInr(balance)}</strong></p>}
-      {excess > 0 && <p>Excess received <strong>{formatInr(excess)}</strong>. Contact Worxana to reconcile this payment.</p>}
+      {excess > 0 && <p>Excess received <strong>{formatInr(excess)}</strong>. Contact {brand.short} to reconcile this payment.</p>}
       {data.paid_at && <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>}
       {data.paid_at && <p className="invoice-actions">
         <a className="button invoice-button" href={`/dashboard/orders/${order}/invoice`} download><Icon name="download" />Download invoice (PDF)</a>
@@ -96,8 +94,8 @@ export default async function OrderPage({ params, searchParams }) {
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
       {status === 'coupon-applied' && <p className="notice" role="status">Coupon applied.</p>}
-      {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the new total before paying. If you already sent money, share your bank and original order references with <Link href="/contact">Worxana</Link>.</p>}
-      {status === 'requested' && <p className="notice" role="status">Worxana will check for payment before closing this order.</p>}
+      {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the new total before paying. If you already sent money, share your bank and original order references with <Link href="/contact">{brand.short}</Link>.</p>}
+      {status === 'requested' && <p className="notice" role="status">{brand.short} will check for payment before closing this order.</p>}
       {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
       {status === 'bank-reference' && <p className="notice" role="status">That bank reference is already recorded. Check the statement and ledger for the correct transaction.</p>}
       {status === 'refund-credit' && <p className="notice" role="status">Choose the original bank credit below to record a refund.</p>}
@@ -114,12 +112,12 @@ export default async function OrderPage({ params, searchParams }) {
         {lessonTerms?.error ? 'The lesson access terms could not be loaded. Refresh before paying.' : 'Active course access is required before paying for this special lesson.'}
       </p>}
       {!finance && (pending || replaced) && !data.paid_at && <p className="notice">
-        Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">Worxana</Link>.
+        Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">{brand.short}</Link>.
       </p>}
       {canPay && pending && <OrderCouponForm order={order} />}
-      {canPay && <PaymentInstructions amount={payable} />}
+      {canPay && <PaymentInstructions settings={settings} amount={payable} />}
       {ownsOrder && balance > 0 && !canPay && <p className="notice">
-        Share your order and payment references with <Link href="/contact">Worxana</Link> to confirm how to pay the balance.
+        Share your order and payment references with <Link href="/contact">{brand.short}</Link> to confirm how to pay the balance.
       </p>}
       {!finance && pending && !paymentOpen && !data.cancellation_requested_at && data.learner_id === user.id &&
         <form action={reopen}><button className="button">Reopen payment window</button></form>}
@@ -127,7 +125,7 @@ export default async function OrderPage({ params, searchParams }) {
       {pending && (finance || (data.learner_id === user.id && !data.cancellation_requested_at)) && <details>
         <summary>{finance ? 'Close unpaid order' : 'Request cancellation'}</summary>
         {finance ? <p>Check the bank statement before closing this order.</p>
-          : <p>Worxana will check for payment before closing this order.</p>}
+          : <p>{brand.short} will check for payment before closing this order.</p>}
         <form action={closeOrder.bind(null, order, 'cancelled')}>
           <label>Cancellation reason<textarea name="reason" required maxLength={500} rows={2} /></label>
           <button className="button">{finance ? 'Confirm cancellation' : 'Request cancellation'}</button>
@@ -176,29 +174,28 @@ export default async function OrderPage({ params, searchParams }) {
   </main>
 }
 
-function PaymentInstructions({ amount }) {
-  const vpa = process.env.UPI_PAYEE_VPA?.trim()
-  const payee = process.env.UPI_PAYEE_NAME?.trim()
-  if (vpa?.toLowerCase() === paymentQr.vpa) {
+function PaymentInstructions({ amount, settings }) {
+  const { brand } = settings
+  const { vpa, payee, image, original } = settings.unavailable ? {} : paymentDetails(settings)
+  if (vpa && image) {
     return <section className="order-payment" aria-labelledby="upi-payment-heading">
       <div>
         <h3 id="upi-payment-heading">Pay {formatInr(amount)} by UPI</h3>
-        <p>Scan the QR in your UPI app, check that the payee is <strong>{paymentQr.payee}</strong>, and enter the exact amount above.</p>
-        <p className="hint">UPI ID <code>{paymentQr.vpa}</code></p>
-        <p>After paying, <Link href="/contact">send Worxana</Link> your UPI transaction reference (UTR) and the order reference above. Worxana verifies the payment before approving access.</p>
+        <p>Scan the QR in your UPI app, {payee && <>check that the payee is <strong>{payee}</strong>, </>}and enter the exact amount above.</p>
+        <p className="hint">UPI ID <code>{vpa}</code></p>
+        <p>After paying, <Link href="/contact">send {brand.short}</Link> your UPI transaction reference (UTR) and the order reference above. {brand.short} verifies the payment before approving access.</p>
       </div>
       <figure className="order-payment-qr">
-        <div className="order-payment-qr-frame">
-          <img src={paymentQr.image} width={847} height={1600} alt="HDFC payment QR for Worxana Technologies LLP" />
+        <div className="order-payment-qr-frame" data-uploaded={!original || undefined}>
+          <img src={image} width={847} height={1600} alt={(original ? 'HDFC ' : '') + 'payment QR for ' + (payee || brand.legal)} />
         </div>
-        <a href={paymentQr.image} download>Save QR image</a>
+        <a href={original ? image : image + '?download=payment-qr'} download>Save QR image</a>
       </figure>
     </section>
   }
-  const validVpa = vpa && /^[A-Za-z0-9._-]+@[A-Za-z0-9_-]+$/.test(vpa)
-  return <p className="notice">{validVpa
-    ? <>Pay exactly {formatInr(amount)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with Worxana for verification.</>
-    : 'Contact your Worxana coordinator for payment instructions and share the order reference above.'}</p>
+  return <p className="notice">{vpa
+    ? <>Pay exactly {formatInr(amount)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with {brand.short} for verification.</>
+    : <>Contact your {brand.short} coordinator for payment instructions and share the order reference above.</>}</p>
 }
 
 async function readBankLedger(client, order) {

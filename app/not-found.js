@@ -1,6 +1,10 @@
+import { platformSettings } from '../lib/platform-settings'
 import Link from 'next/link'
 
-export const metadata = { title: 'Page not found | Worxana Technologies' }
+export async function generateMetadata() {
+  const { brand } = await platformSettings()
+  return { title: 'Page not found | ' + brand.organisation }
+}
 
 export default function NotFound() {
   return <main id="main" className="shell status-page">

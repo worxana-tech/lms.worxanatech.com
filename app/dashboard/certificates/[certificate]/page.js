@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../../lib/platform-settings'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
@@ -8,6 +9,7 @@ import { Icon } from '../../../icons'
 import { certificateDetails } from '../../../../lib/certificate-details'
 
 export default async function Certificate({ params }) {
+  const { brand } = await platformSettings()
   const { certificate } = await params
   if (!isRecordId(certificate)) notFound()
   const { client } = await requireLearnerSession()
@@ -30,7 +32,7 @@ export default async function Certificate({ params }) {
     <p className="no-print"><Link href={`/courses/${data.course_id}`}>Back to course</Link></p>
     {expired && <p className="notice no-print">This certificate expired on {dateInIndia(data.expires_at)}.</p>}
     <article className="panel certificate">
-      <p className="subject">Worxana Technologies</p>
+      <p className="subject">{brand.organisation}</p>
       <h1>Certificate of completion</h1>
       <p>Awarded to</p>
       <h2>{data.learner_name}</h2>

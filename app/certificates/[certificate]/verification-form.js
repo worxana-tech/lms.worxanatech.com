@@ -1,9 +1,12 @@
 'use client'
 
+import { useBrand } from '../../brand-context'
+
 import { useActionState } from 'react'
 import { verifyHolder } from './actions'
 
 export function VerificationForm({ certificate }) {
+  const brand = useBrand()
   const [result, action, pending] = useActionState(verifyHolder.bind(null, certificate), null)
   return <section className="panel">
     <form action={action}>
@@ -16,7 +19,7 @@ export function VerificationForm({ certificate }) {
       {result?.record && <>
         <h2>Certificate verified for {result.record.learner_name}</h2>
         <p>{result.record.course_title}</p>
-        <p>Issued <time dateTime={result.record.issued_at}>{result.record.issued_at.slice(0, 10)}</time> by Worxana Technologies.</p>
+        <p>Issued <time dateTime={result.record.issued_at}>{result.record.issued_at.slice(0, 10)}</time> by {brand.organisation}.</p>
         {result.record.expires_at && (Date.parse(result.record.expires_at) <= Date.now()
           ? <p className="notice">This certificate expired on <time dateTime={result.record.expires_at}>{result.record.expires_at.slice(0, 10)}</time>.</p>
           : <p>Valid until <time dateTime={result.record.expires_at}>{result.record.expires_at.slice(0, 10)}</time>.</p>)}

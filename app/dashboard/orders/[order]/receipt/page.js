@@ -1,3 +1,5 @@
+import { platformSettings } from '../../../../../lib/platform-settings'
+import { BrandMark } from '../../../../site-header'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
@@ -7,6 +9,7 @@ import { PrintCertificate as PrintDocument } from '../../../certificates/[certif
 import { Icon } from '../../../../icons'
 
 export default async function OrderReceipt({ params }) {
+  const { brand } = await platformSettings()
   const { order } = await params
   if (!isRecordId(order)) notFound()
   const { client } = await requireLearnerSession()
@@ -21,7 +24,7 @@ export default async function OrderReceipt({ params }) {
   return <main id="main" className="shell workspace-page">
     <p className="no-print"><Link href={`/dashboard/orders/${order}`}>← Back to order</Link></p>
     <article className="panel">
-      <p className="eyebrow">Worxana Technologies</p>
+      <BrandMark /><p className="eyebrow">{brand.organisation}</p>
       <h1>Payment acknowledgement</h1>
       <p>{data.item_title || data.courses?.title || 'Course order'}{data.lesson_id && <> · Special lesson in {data.courses?.title}</>}</p>
       <p>Order <code>{data.id}</code></p>
@@ -39,7 +42,7 @@ export default async function OrderReceipt({ params }) {
           <p>Verified on <time dateTime={event.recorded_at}>{dateInIndia(event.recorded_at)}</time></p>
         </li>)}</ul>
       </section>}
-      <p className="hint">Bank payment acknowledgement. Contact Worxana for a tax invoice.</p>
+      <p className="hint">Bank payment acknowledgement. Contact {brand.short} for a tax invoice.</p>
     </article>
     <div className="account-links no-print"><a className="button button-link" href={`/dashboard/orders/${order}/receipt/pdf`}>Download payment receipt PDF</a><a className="button invoice-button" href={`/dashboard/orders/${order}/invoice`} download><Icon name="download" />Download invoice PDF</a><PrintDocument /></div>
   </main>

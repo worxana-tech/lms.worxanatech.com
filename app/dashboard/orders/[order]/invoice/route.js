@@ -1,6 +1,7 @@
+import { platformSettings } from '../../../../../lib/platform-settings'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { dateInIndia } from '../../../../../lib/dates'
-import { buildInvoicePdf } from '../../../../../lib/invoice'
+import { buildInvoicePdf, invoiceIssuer } from '../../../../../lib/invoice'
 import { printableName } from '../../../../../lib/pdf-text'
 
 // GET /dashboard/orders/:order/invoice -> PDF invoice for a verified (paid) order.
@@ -31,13 +32,17 @@ export async function GET(_request, { params }) {
     learner = { name: row?.full_name || null, email: row?.email || null }
   }
 
+  const settings = await platformSettings()
+  if (settings.unavailable) return new Response('Invoice unavailable', { status: 503 })
+  const { brand } = settings
   const now = new Date()
   const course = data.courses?.title
   const { bytes, number } = await buildInvoicePdf({
+    issuer: invoiceIssuer(process.env, settings),
     order: {
       ...data,
       title: data.item_title || course || 'Course order',
-      subtitle: data.lesson_id ? `Special lesson in ${course ?? 'a Worxana course'}` : 'Online course enrolment',
+      subtitle: data.lesson_id ? `Special lesson in ${course ?? 'a ' + brand.short + ' course'}` : 'Online course enrolment',
       paid_on: dateInIndia(data.paid_at),
       generated_on: dateInIndia(now),
     },
@@ -50,7 +55,7 @@ export async function GET(_request, { params }) {
   return new Response(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="Worxana-Invoice-${number.replaceAll('/', '-')}.pdf"`,
+      'Content-Disposition': `attachment; filename="${brand.filename}-Invoice-${number.replaceAll('/', '-')}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

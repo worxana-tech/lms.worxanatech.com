@@ -1,0 +1,39 @@
+.postal-address { white-space: pre-line; }
+.platform-logo { display: inline-flex; flex: none; align-items: center; }
+.platform-logo img { object-fit: contain; background: none; box-shadow: none; border-radius: 0; }
+.platform-logo img.brand-mark { width: 2.4rem; height: 2.4rem; }
+.platform-logo[data-dark] > :last-child { display: none; }
+:root[data-theme="dark"] .platform-logo[data-dark] > :first-child { display: none; }
+:root[data-theme="dark"] .platform-logo[data-dark] > :last-child { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .platform-logo[data-dark] > :first-child { display: none; }
+  :root:not([data-theme]) .platform-logo[data-dark] > :last-child { display: block; }
+}
+.order-payment-qr-frame[data-uploaded] img { inset: 0; width: 100%; height: 100%; object-fit: contain; background: white; }
+.platform-settings { max-width: 64rem; }
+.settings-links, .settings-save { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.4rem; margin-block: 1.2rem; }
+.settings-links a { font-size: .92rem; font-weight: 600; }
+.settings-panel { scroll-margin-top: 6rem; margin-top: 1.4rem; overflow-wrap: anywhere; }
+.settings-panel form { width: 100%; max-width: none; }
+.settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+.settings-panel :is(input, textarea, label, fieldset, form, .media-field) { min-width: 0; max-width: 100%; }
+.settings-panel :is(input:not([type=radio]), textarea) { width: 100%; }
+.settings-panel small.hint { font-size: .83rem; font-weight: 400; line-height: 1.45; margin: 0; }
+.settings-panel small strong { display: block; color: var(--ink); }
+.settings-panel .wide-field { grid-column: 1 / -1; }
+.media-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.media-field img { width: 3.6rem; height: 4rem; object-fit: contain; }
+.media-field label:first-child, .media-field .rule { grid-column: 1 / -1; }
+.settings-preview { background: linear-gradient(105deg, #8376ff1a, #14b8a61c); padding: 1.2rem; border-radius: var(--r-md); }
+.settings-preview h2 { font-size: clamp(1.45rem, 4vw, 2.15rem); line-height: 1.12; letter-spacing: -.04em; }
+.settings-preview h2 span { font-family: var(--font-serif-face), serif; font-weight: normal; font-style: italic; }
+.settings-preview p:last-child { margin-bottom: 0; }
+.settings-save { margin: 0; }
+.settings-save .notice { margin: 0; }
+.hero-copy, .feature, .brand, .footer-brand { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .settings-fields, .media-field { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .settings-panel { padding: 1rem; }
+  .settings-panel input[type=file] { font-size: .86rem; }
+  .platform-logo img.brand-mark { width: 2.2rem; height: 2.2rem; }
+}

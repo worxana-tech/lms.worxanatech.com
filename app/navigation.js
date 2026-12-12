@@ -34,6 +34,9 @@ export function workspaceLinks(role) {
         { label: 'Payments', href: '/dashboard/orders', icon: 'wallet' },
         { label: 'Coupons and settings', href: '/dashboard/commerce', icon: 'tag' },
       ] },
+      { label: 'Platform', links: [
+        { label: 'Platform settings', href: '/dashboard/settings', icon: 'controls' },
+      ] },
       { label: 'Account access', links: [
         { label: 'Accounts and audit log', href: '/dashboard/access', icon: 'shield' },
         { label: 'Drive sharing', href: '/dashboard/drive-sharing', icon: 'share' },

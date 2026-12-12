@@ -67,3 +67,18 @@ test('invoice reflects partial, excess, refunded and duplicate-refund bank event
   assert.equal(invoicePaymentSummary({ ...order, status: 'cancelled', received_paise: 100000, refunded_paise: 0 }).status, 'ORDER CLOSED')
   assert.notEqual(invoiceNumber({ id: 'd3fad658-0000-4000-8000-000000000001', paid_at: '2026-12-11T06:40:00Z' }), invoiceNumber({ id: 'd3fad658-0000-4000-8000-000000000002', paid_at: '2026-12-11T06:40:00Z' }))
 })
+
+test('invoice settings override deployment defaults and handle missing GSTIN', () => {
+  const env = { INVOICE_BUSINESS_NAME: 'Fallback', INVOICE_EMAIL: 'env@example.invalid',
+    INVOICE_ADDRESS: 'Address', INVOICE_GSTIN: '37ABCDE1234F1Z5' }
+  const configured = invoiceIssuer(env, { short_name: 'Example', product_name: 'Academy', invoice_name: 'Issuer',
+    invoice_email: 'billing@example.invalid', invoice_address: 'Desk 1', invoice_gstin: '29abcde1234f1z4' })
+  assert.equal(configured.brand, 'Example Academy')
+  assert.equal(configured.name, 'Issuer')
+  assert.equal(configured.email, 'billing@example.invalid')
+  assert.equal(configured.address, 'Desk 1')
+  assert.equal(configured.gstin, '29ABCDE1234F1Z4')
+  const fallback = invoiceIssuer(env, { invoice_name: null, invoice_address: '', invoice_email: ' ', invoice_gstin: '' })
+  assert.deepEqual([fallback.name, fallback.address, fallback.email, fallback.gstin], ['Fallback', 'Address', 'env@example.invalid', '37ABCDE1234F1Z5'])
+  assert.equal(invoiceIssuer({}, { invoice_gstin: '' }).gstin, null)
+})

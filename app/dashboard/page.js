@@ -1,3 +1,4 @@
+import { platformSettings } from '../../lib/platform-settings'
 import { recentNotifications, notificationItems } from '../../lib/notifications'
 import { Suspense } from 'react'
 import { PageLoading } from '../page-loading'
@@ -82,6 +83,7 @@ async function StaffOverview({ client, role }) {
 }
 
 async function nextLearningAction(client, user, courses, sessions, orders) {
+  const { brand } = await platformSettings()
   const live = sessions.find(session => session.in_progress)
   if (live) return { label: 'Live now', title: live.title, description: live.course_title, href: lessonHref(live), button: 'Open live session' }
 
@@ -109,9 +111,9 @@ async function nextLearningAction(client, user, courses, sessions, orders) {
     const description = label === 'Partially paid'
       ? 'A partial payment has been recorded. Open your order to see the remaining balance.'
       : label === 'Reconciliation required'
-        ? 'Worxana needs to reconcile an excess payment. Open your order for details.'
+        ? brand.short + ' needs to reconcile an excess payment. Open your order for details.'
         : label === 'Paid · awaiting approval'
-          ? 'Worxana has verified your payment. Access follows approval.'
+          ? brand.short + ' has verified your payment. Access follows approval.'
           : 'Check your order for the payment deadline and next step.'
     return { label, title: order.item_title || order.courses?.title || 'Course order', description,
       href: '/dashboard/orders/' + order.id, button: 'View order status' }

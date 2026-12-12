@@ -1,9 +1,13 @@
+import { platformSettings } from '../../../lib/platform-settings'
 import { redirect } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
 import { CertificateCelebration } from '../certificate-celebration'
 import { CertificateGallery } from '../learner-widgets'
 
-export const metadata = { title: 'Certificates | Worxana' }
+export async function generateMetadata() {
+  const { brand } = await platformSettings()
+  return { title: 'Certificates | ' + brand.short }
+}
 
 export default async function Certificates() {
   const { client, user, role } = await requireLearnerSession()

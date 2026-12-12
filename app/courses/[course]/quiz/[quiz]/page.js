@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../../../lib/platform-settings'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
@@ -10,13 +11,13 @@ import { LEARNER_KIND, RESULT_TIMING, stateLabel, stateMessage, waitText } from 
 
 const NOTICES = {
   submitted: 'Answers submitted.',
-  expired: 'Time ran out before your answers reached Worxana.',
   changed: 'Your trainer changed this quiz while you were taking it, so that attempt could not be scored. Start again when you are ready.',
   'submit-error': 'Your attempt could not be submitted. Refresh the page to check it.',
   'start-error': 'The quiz could not start. Refresh the page to check whether it is open for you.',
 }
 
 export default async function LearnerQuiz({ params, searchParams }) {
+  const { brand } = await platformSettings()
   const { course, quiz: quizId } = await params
   if (!isRecordId(course) || !isRecordId(quizId)) notFound()
   const { client } = await requireLearnerSession()
@@ -47,6 +48,7 @@ export default async function LearnerQuiz({ params, searchParams }) {
         {rules?.time_limit_minutes && <li><strong>{rules.time_limit_minutes}</strong> min time limit</li>}
       </ul>
     </header>
+    {status === 'expired' && <p className="notice" role="status">Time ran out before your answers reached {brand.short}.</p>}
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {attempt ? <QuizPlayer key={quiz.sitting_id} attempt={attempt.data}
       submitAction={submitQuiz.bind(null, course, quizId, quiz.sitting_id)} />

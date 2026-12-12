@@ -68,6 +68,7 @@ function fixtureApi() {
       }
       return send(rows)
     }
+    if (pathname === '/rest/v1/platform_settings') return send({ short_name: 'Worxana' })
     if (!account) return send(null, 401)
     switch (pathname) {
       case '/auth/v1/user': return send(account.session.user)
@@ -280,7 +281,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.waitForURL(app + '/dashboard')
     await desktop.getByRole('heading', { name: 'Try a ServiceNow case' }).waitFor()
     await desktop.getByRole('button', { name: 'Notifications', exact: true }).click()
-    await desktop.getByText('You’re all caught up.').waitFor()
+    await desktop.getByText('You’re all caught up.', { exact: true }).waitFor()
     await desktop.context().clearCookies()
     await desktop.goto(app + '/account')
     await login(desktop, pending)

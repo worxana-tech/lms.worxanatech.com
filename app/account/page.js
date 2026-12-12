@@ -1,3 +1,4 @@
+import { platformSettings } from '../../lib/platform-settings'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { signOut, startGoogleSignIn, submitAccount } from './actions'
@@ -18,6 +19,7 @@ const forms = {
 }
 
 export default async function AccountPage({ searchParams }) {
+  const { brand } = await platformSettings()
   const query = await searchParams
   const mode = typeof query.mode === 'string' && Object.hasOwn(forms, query.mode) ? query.mode : 'login'
   const next = accountReturnTo(query.next)
@@ -40,12 +42,12 @@ export default async function AccountPage({ searchParams }) {
       {showGoogle && <form className="centre-google auth-alternate" action={startGoogleSignIn.bind(null, mode, next)}>
         <AccountSubmit secondary busy="Opening Google…">Continue with Google</AccountSubmit>
       </form>}
-      {mode === 'login' && <p className="auth-switch">New to Worxana? <Link href={accountPath({ mode: 'signup', next })}>Create account</Link></p>}
+      {mode === 'login' && <p className="auth-switch">New to {brand.short}? <Link href={accountPath({ mode: 'signup', next })}>Create account</Link></p>}
       {mode === 'signup' && <p className="auth-switch">Already have an account? <Link href={signIn}>Sign in</Link></p>}
       {mode === 'forgot' && <>
         <p className="auth-switch"><Link href={signIn}>Back to sign in</Link></p>
         <details className="auth-help"><summary>Need help?</summary>
-          <p>If your email doesn’t arrive, <Link href="/contact">contact Worxana</Link>. Staff can verify your identity by phone and send a private reset link on WhatsApp.</p>
+          <p>If your email doesn’t arrive, <Link href="/contact">contact {brand.short}</Link>. Staff can verify your identity by phone and send a private reset link on WhatsApp.</p>
         </details>
       </>}
       {mode === 'reset' && <p className="auth-switch"><Link href={forgot}>Request a new reset link</Link></p>}
@@ -53,9 +55,9 @@ export default async function AccountPage({ searchParams }) {
       {mode === 'login' && demoModeEnabled() && <p className="auth-switch"><Link href="/demo/roles">Try demo accounts</Link></p>}
       {['login', 'signup'].includes(mode) && <p className="auth-practice"><Link href="/practice">Explore free practice cases</Link></p>}
     </section>
-    <aside className="auth-art" aria-label="Worxana Learning Centre">
+    <aside className="auth-art" aria-label={brand.full}>
       <span className="auth-orb" aria-hidden="true" />
-      <p className="eyebrow">Worxana Learning Centre</p>
+      <p className="eyebrow">{brand.full}</p>
       <p className="auth-headline">Keep learning.<br /><span>Move forward.</span></p>
       <p className="auth-points">
         <span><Icon name="video" />Live classes and class recordings</span>

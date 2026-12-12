@@ -1,5 +1,6 @@
 // Small stroke icons for decorative use. Always rendered with aria-hidden.
 const paths = {
+  controls: <><path d="M3 7h4m5 0h9M3 17h9m5 0h4" /><circle cx="9.5" cy="7" r="2.5" /><circle cx="14.5" cy="17" r="2.5" /></>,
   home: <><path d="M3.5 10.6 12 3.8l8.5 6.8" /><path d="M5.8 9v10.2c0 .6.5 1.1 1.1 1.1h3.6v-5.6h3v5.6h3.6c.6 0 1.1-.5 1.1-1.1V9" /></>,
   compass: <><circle cx="12" cy="12" r="9" /><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z" /></>,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /></>,

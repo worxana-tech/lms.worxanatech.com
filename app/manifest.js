@@ -1,8 +1,12 @@
-export default function manifest() {
+import { platformSettings } from '../lib/platform-settings'
+export const dynamic = 'force-dynamic'
+
+export default async function manifest() {
+  const { brand } = await platformSettings()
   return {
-    name: 'Worxana Learning Centre',
-    short_name: 'Worxana',
-    description: 'ServiceNow courses, live classes and certificates from Worxana Technologies.',
+    name: brand.full,
+    short_name: brand.short,
+    description: 'ServiceNow courses, live classes and certificates from ' + brand.organisation + '.',
     id: '/',
     start_url: '/dashboard',
     scope: '/',

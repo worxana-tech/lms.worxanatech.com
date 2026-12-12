@@ -1,5 +1,7 @@
 'use client'
 
+import { useBrand } from './brand-context'
+
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -37,14 +39,24 @@ export function WorkspaceSidebar({ role }) {
 }
 
 function Brand() {
-  return <Link href="/" className="brand" aria-label="Worxana Learning Centre home">
+  const brand = useBrand()
+  return <Link href="/" className="brand" aria-label={brand.full + ' home'}>
     <BrandMark />
-    <span>Worxana<span className="brand-product">Learning Centre</span></span>
+    <span>{brand.short}{brand.product && <span className="brand-product">{brand.product}</span>}</span>
   </Link>
 }
 
 export function BrandMark({ className = 'brand-mark' }) {
   const id = 'wx' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const { logo, darkLogo } = useBrand()
+  if (logo || darkLogo) return <span className="platform-logo" data-dark={darkLogo ? 'yes' : undefined}>
+    {logo ? <img className={className} src={logo} alt="" /> : <DefaultMark className={className} id={id} />}
+    {darkLogo && <img className={className} src={darkLogo} alt="" />}
+  </span>
+  return <DefaultMark className={className} id={id} />
+}
+
+function DefaultMark({ className, id }) {
   return <svg className={className} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id={id + "f"} x1="6" y1="4" x2="42" y2="46" gradientUnits="userSpaceOnUse">
