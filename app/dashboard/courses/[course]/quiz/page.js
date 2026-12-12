@@ -29,7 +29,7 @@ export default async function CourseQuizzes({ params, searchParams }) {
   const waiting = (queue.data ?? []).filter(item => item.course_id === course).length
   const hasFinal = quizzes.data.some(quiz => quiz.is_final)
   return <main id="main" className="shell">
-    <CourseEditorHeader course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
+    <CourseEditorHeader client={client} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {waiting > 0 && <p className="notice quiz-marking-note" role="status">
       {waiting} written {waiting === 1 ? 'answer is' : 'answers are'} waiting to be marked.{' '}

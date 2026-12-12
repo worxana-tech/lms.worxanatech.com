@@ -414,3 +414,61 @@ label.batch-pick { cursor: pointer; }
   .batch-option { grid-template-columns: 1fr; }
   .batch-option-side { justify-items: start; }
 }
+
+/* Course setup stays close to the tabs, including inside an assessment. */
+.course-checklist.panel, .settings-copy.panel { padding: 0 1.25rem; min-width: 0; margin-block-start: .9rem; }
+.course-checklist summary, .settings-copy summary {
+  display: flex; align-items: center; gap: .8rem; cursor: pointer; min-height: 3.35rem;
+  padding-block: .7rem; font-weight: 650; color: var(--ink); list-style: none;
+}
+.course-checklist summary::before, .settings-copy summary::before { content: none; }
+.course-checklist[open] > summary, .settings-copy[open] > summary { margin-bottom: .5rem; }
+.course-checklist summary::-webkit-details-marker, .settings-copy summary::-webkit-details-marker { display: none; }
+.course-checklist summary::after, .settings-copy summary::after {
+  content: ''; height: .48rem; width: .48rem; flex: none; margin-inline-start: auto;
+  border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg);
+}
+.course-checklist[open] summary::after, .settings-copy[open] summary::after { transform: rotate(225deg); }
+.course-checklist progress { width: min(12rem, 23%); height: .55rem; accent-color: var(--accent-fill-2); }
+.course-checklist[open], .settings-copy[open] { padding-bottom: 1.25rem; }
+.checklist-areas { display: grid; gap: 1.4rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem),1fr)); margin-top: 1rem; }
+.checklist-areas h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.checklist-areas ul { list-style: none; padding: 0; margin: 0; gap: 0; }
+.course-checklist .checklist-areas li {
+  margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.course-checklist .checklist-areas a { text-decoration: none; }
+.course-checklist .checklist-areas a:hover { text-decoration: underline; }
+.checklist-areas a { display: flex; align-items: baseline; gap: .55rem; font-size: .91rem; padding: .38rem 0; overflow-wrap: anywhere; }
+.checklist-areas a[data-done="true"] { color: var(--ink-2); }
+.checklist-areas a[data-done="true"] span { color: var(--success); }
+.notification-settings > p { margin-block: .4rem 1rem; }
+.notification-settings form { gap: 0; }
+.notice-rule { padding-block: 1rem; border-top: 1px solid var(--line); display: grid; gap: .9rem; align-items: center; }
+.notice-rule .rule-options { flex-wrap: nowrap; }
+.notice-rule .rule-option span { min-width: 4.6rem; text-align: center; }
+.notification-settings:not(:has(input[name="notify_class"][value="yes"]:checked)) [data-show="notify_class"],
+.notification-settings:not(:has(input[name="notify_access"][value="yes"]:checked)) [data-show="notify_access"] { display: none; }
+.notification-settings button { margin-top: .95rem; justify-self: start; }
+.settings-copy { scroll-margin-top: 6rem; }
+.settings-copy form { display: grid; gap: 1rem; margin-block: .45rem; min-width: 0; }
+.settings-copy form > * { min-width: 0; }
+.settings-copy button { justify-self: start; }
+.copy-preview { border-block-start: 1px solid var(--line); margin-block-start: 1.25rem; padding-top: 1.1rem; overflow-wrap: anywhere; }
+.copy-preview dl { margin: 1rem 0; }
+.copy-preview dl div { display: grid; gap: .25rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.copy-preview dd { margin: 0; color: var(--muted); }
+.copy-preview dd strong { color: var(--ink); }
+.copy-preview form { display: flex; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+@media (min-width: 42rem) {
+  .notice-rule { grid-template-columns: minmax(14rem, 1fr) minmax(15rem, 1fr); }
+  .copy-preview dl div { grid-template-columns: 38% 1fr; }
+}
+@media (max-width: 41.99rem) {
+  .course-checklist summary { display: grid; grid-template-columns: 1fr auto; gap: .45rem; }
+  .course-checklist progress { width: 100%; grid-column: 1 / -1; }
+  .course-checklist summary::after { grid-column: 2; grid-row: 1; }
+  .course-checklist .quiz-chip { justify-self: start; }
+  .checklist-areas a { min-height: 2.75rem; align-items: center; }
+  .settings-copy select { width: 100%; max-width: 100%; }
+}

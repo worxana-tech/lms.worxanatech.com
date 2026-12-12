@@ -39,6 +39,7 @@ async function as(user, check) {
 }
 
 const schedule = {
+  notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true,
   language: 'English', duration_minutes: 600, weekly_effort_hours: 4, lesson_order: 'free', lesson_release: 'all',
   join_window_minutes: 15, recording_access: 'access', access_mode: 'days', default_access_days: 90, after_expiry: 'results',
   certificate_enabled: false, enrolment_kind: 'batches', free_enrolment: true,
@@ -78,8 +79,9 @@ test('a batch course cannot be published without a batch, and cannot switch to b
   let course
   await as(admin, async () => {
     ;({ rows: [{ id: course }] } = await db.query(`insert into public.courses (title,certificate_enabled,language,duration_minutes,
-      weekly_effort_hours,lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,default_access_days,after_expiry)
-      values ('Batch rules',false,'English',600,4,'free','all',15,'access','days',90,'results') returning id`))
+      weekly_effort_hours,lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,default_access_days,after_expiry,
+      notify_class,notify_lesson,notify_access,notify_results,notify_certificate)
+      values ('Batch rules',false,'English',600,4,'free','all',15,'access','days',90,'results',false,false,false,true,true) returning id`))
   })
   const issues = () => as(admin, () => db.query('select public.course_setup_issues($1) as issues', [course]).then(result => result.rows[0].issues))
   assert.deepEqual(await issues(), ['How learners join'])

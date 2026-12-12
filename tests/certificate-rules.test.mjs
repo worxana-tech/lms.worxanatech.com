@@ -32,6 +32,7 @@ async function as(user, check) {
 }
 
 const certificateRules = {
+  default_access_days: 365, notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true,
   certificate_enabled: true, certificate_lessons: 100, certificate_attendance: 0, certificate_quiz: 'none', certificate_min_score: 0,
   certificate_issue: 'claim', certificate_valid_months: 0, certificate_result_display: 'none', certificate_show_hours: false,
 }
@@ -101,7 +102,8 @@ test('a new course cannot be published until an admin chooses its certificate ru
     assert.deepEqual({ ...created, id: null }, { id: null, certificate_enabled: null, certificate_lessons: null, certificate_quiz: null, certificate_attendance: null })
     const issues = () => db.query('select public.course_setup_issues($1) as issues', [created.id]).then(result => result.rows[0].issues)
     await db.query(`update public.courses set language='English', weekly_effort_hours=4, lesson_order='free', lesson_release='all',
-      join_window_minutes=15, recording_access='access', access_mode='days', after_expiry='results', enrolment_kind='open' where id=$1`, [created.id])
+      join_window_minutes=15, recording_access='access', access_mode='days', after_expiry='results', enrolment_kind='open', default_access_days=365,
+      notify_class=false, notify_lesson=false, notify_access=false, notify_results=true, notify_certificate=true where id=$1`, [created.id])
     assert.deepEqual(await issues(), ['Whether the course awards a certificate'])
     await assert.rejects(db.query("update public.courses set status='published' where id=$1", [created.id]),
       { code: '22023', message: /Whether the course awards a certificate/ })
@@ -127,8 +129,8 @@ test('a new course cannot be published until an admin chooses its certificate ru
 
     // A course that awards no certificate needs no certificate rules.
     const { rows: [plain] } = await db.query(`insert into public.courses (title,certificate_enabled,duration_minutes,language,weekly_effort_hours,
-      lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,after_expiry,enrolment_kind)
-      values ('No certificate',false,90,'English',2,'free','all',10,'access','days','results','open') returning id`)
+      lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,after_expiry,enrolment_kind,default_access_days,notify_class,notify_lesson,notify_access,notify_results,notify_certificate)
+      values ('No certificate',false,90,'English',2,'free','all',10,'access','days','results','open',365,false,false,false,true,true) returning id`)
     await db.query("update public.courses set status='published' where id=$1", [plain.id])
   })
   await as(learner, async () => assert.equal((await db.query('select public.course_setup_issues($1) as issues', [created.id])).rows[0].issues, null))

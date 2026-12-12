@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs tests/payment-pdf.test.mjs tests/invoice.test.mjs tests/certificate.test.mjs tests/assessments.test.mjs tests/certificate-rules.test.mjs tests/schedule-rules.test.mjs tests/course-batches.test.mjs",
+    "test": "node --test tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs tests/payment-pdf.test.mjs tests/invoice.test.mjs tests/certificate.test.mjs tests/assessments.test.mjs tests/certificate-rules.test.mjs tests/schedule-rules.test.mjs tests/course-batches.test.mjs tests/notifications-setup.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
     "test:quiz-browser": "node --test tests/quiz-browser.test.mjs",
     "test:workspace-browser": "node --test tests/workspace-browser.test.mjs",

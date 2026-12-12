@@ -1,3 +1,4 @@
+import { recentNotifications, notificationItems } from '../../lib/notifications'
 import { Suspense } from 'react'
 import { PageLoading } from '../page-loading'
 import Link from 'next/link'
@@ -134,8 +135,7 @@ async function LearnerDashboard({ client, user }) {
     client.from('course_orders').select('id,item_title,status,paid_at,payment_due_at,amount_paise,received_paise,refunded_paise,cancellation_requested_at,courses(title)')
       .eq('learner_id', user.id).in('status', ['pending', 'paid']).order('status').order('placed_at', { ascending: false }).limit(10),
     client.from('lesson_progress').select('viewed_at,completed_at').eq('learner_id', user.id).gte('viewed_at', since).limit(2000),
-    client.from('learner_notifications').select('id,kind,entity_id,message,created_at').eq('learner_id', user.id)
-      .order('created_at', { ascending: false }).order('id').limit(4),
+    recentNotifications(client, user.id, 4),
     client.from('course_enrolments').select('course_id,courses(thumbnail_url,category)').eq('learner_id', user.id),
   ])
   const courses = enrolments.data ?? []
@@ -155,7 +155,7 @@ async function LearnerDashboard({ client, user }) {
   const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : ''
   const hello = greeting(fullName)
   const focus = courses.find(course => course.course_id === action.course) ?? null
-  const items = (updates.data ?? []).map(item => ({ ...item, href: notificationHref(item.kind, item.entity_id) }))
+  const items = await notificationItems(client, updates.data ?? [])
   return <main id="main" className="dashboard-overview learner-home">
     <header className="dash-hero">
       <div className="dash-hello">
@@ -206,14 +206,6 @@ async function LearnerDashboard({ client, user }) {
       <CertificateCelebration certificates={certificates.data ?? []} />
     </section>
   </main>
-}
-
-function notificationHref(kind, id) {
-  if (!/^[0-9a-f-]{36}$/i.test(id ?? '')) return null
-  if (kind === 'payment') return '/dashboard/orders/' + id
-  if (kind === 'assessment') return '/courses/' + id + '/quiz'
-  if (kind === 'enrolment') return '/courses/' + id
-  return null
 }
 
 export default async function Dashboard() {

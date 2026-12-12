@@ -78,7 +78,7 @@ export async function saveCertificateSettings(course, form) {
     certificate_issue: choice(form, 'certificate_issue', ['auto', 'claim', 'approve']),
     certificate_valid_months,
     certificate_result_display: choice(form, 'certificate_result_display', ['none', 'score', 'grade', 'both']),
-    certificate_grades,
+    certificate_grades: certificate_grades.length ? certificate_grades : null,
     certificate_show_hours: hours === null ? null : hours === 'yes',
     certificate_signatory_name: printed(form, 'certificate_signatory_name', 80, course),
     certificate_signatory_title: printed(form, 'certificate_signatory_title', 80, course),
