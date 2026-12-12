@@ -1,4 +1,4 @@
-name: Worxana Stage B backup
+name: Apply verified Stage B migration
 
 on:
   push:
@@ -12,81 +12,85 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  snapshot:
-    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == '2f83d00d8ef6a97ef3b0b508741ed3a236afc3d1' && github.run_attempt == 1 && vars.WORXANA_BACKUP_ENABLED == 'true'
+  migrate:
+    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == '92be42638493feeb254e85a772b586b8445152b1' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          ref: ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Install PostgreSQL client and age
+          ref: c44dcf19a6da9d31a0b4a823837e3ef9acdcbfeb
+      - name: Verify release inputs
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
-          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
-      - name: Install locked Node dependencies
-        run: npm ci --omit=dev --ignore-scripts
-      - name: Back up database and private files to Google Drive
-        run: |
-          set -euo pipefail
-          umask 077
-          test "$(git rev-parse HEAD)" = ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
-          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
-          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
-          export PATH="/usr/lib/postgresql/18/bin:$PATH"
-          # Give this release its own archive so the daily backup cannot mask a skipped upload.
-          sed -i 's/worxana-\$backup_day/worxana-pre-stage-b-$backup_day/;s/date +%F/date +%F-%H%M%S/' scripts/backup-to-drive.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('scripts/backup-archive.mjs')
-          path.write_text(path.read_text().replace(r'^worxana-\d{4}-\d{2}-\d{2}', r'^worxana-pre-stage-b-\d{4}-\d{2}-\d{2}-\d{6}'))
-          # Take table counts inside the same exported snapshot as pg_dump.
-          path = Path('scripts/backup-to-drive.sh')
-          text = path.read_text()
-          start = text.index('pg_dump --format')
-          end = text.index('\n', start)
-          path.write_text(text[:start] + r'''(
-            cd "$stage/data"
-            psql -XqAt --set=ON_ERROR_STOP=1 <<'SNAPSHOT'
-          begin isolation level repeatable read read only;
-          select pg_export_snapshot()
-          \g ../snapshot.id
-          \o counts.txt
-          select format('select %L || count(*) from %I.%I', schemaname || '.' || tablename || '=', schemaname, tablename)
-          from pg_tables where schemaname='public' or (schemaname='auth' and tablename in ('users','identities')) order by schemaname,tablename
-          \gexec
-          \o
-          \! pg_dump --snapshot="$(cat ../snapshot.id)" --format=custom --no-owner --no-privileges --schema=public --schema=auth --file=database.dump && touch ../captured
-          commit;
-          SNAPSHOT
-            test -f ../captured
-            test -s counts.txt
-          )''' + text[end:])
-          PY
-          grep -Fq 'worxana-pre-stage-b-$backup_day.tar.gz.age' scripts/backup-to-drive.sh
-          grep -Fq '^worxana-pre-stage-b-\d{4}-\d{2}-\d{2}-\d{6}\.tar' scripts/backup-archive.mjs
-          echo "Starting pre-release backup at $(TZ=Asia/Kolkata date --iso-8601=seconds)"
-          bash -n scripts/backup-to-drive.sh
-          GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/backup-to-drive.sh | tee "$RUNNER_TEMP/result"
-          grep -q '^Verified encrypted backup worxana-pre-stage-b-' "$RUNNER_TEMP/result"
+          test "$(git rev-parse HEAD)" = c44dcf19a6da9d31a0b4a823837e3ef9acdcbfeb
+          test "$(git ls-remote origin refs/heads/codex/manual-password-recovery | cut -f1)" = ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
+          test "$(git ls-remote origin refs/heads/feature/platform-settings | cut -f1)" = c44dcf19a6da9d31a0b4a823837e3ef9acdcbfeb
+          git diff --exit-code -- supabase/migrations
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+      - name: Apply and verify Stage B atomically
         env:
           PGHOST: ${{ vars.WORXANA_DB_HOST }}
           PGUSER: ${{ vars.WORXANA_DB_USER }}
           PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
-          BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
-          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_BACKUP_SUPABASE_URL }}
-          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_BACKUP_SUPABASE_KEY }}
-          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
-          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_BACKUP_DRIVE_FOLDER }}
-          BACKUP_DRIVE_OWNER: info@worxanatech.com
-          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
-          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
-          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
+          DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
+          PGDATABASE: postgres
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '15'
+          PGSSLMODE: verify-full
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          test -n "$PGPASSWORD" && test -n "$DATABASE_CA"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
+          printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
+          psql -X -q --set=ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          set local lock_timeout = '5s';
+          set local statement_timeout = '60s';
+          select pg_advisory_xact_lock(202612120007);
+          do $guard$
+          begin
+            if (select array_agg(version order by version) from supabase_migrations.schema_migrations)
+                 is distinct from array['202612120001','202612120002','202612120003','202612120004','202612120005','202612120006']::text[]
+              or to_regprocedure('public.capture_staff_change()') is null
+              or to_regprocedure('public.is_super_admin()') is null
+              or to_regclass('public.platform_settings') is not null
+              or exists(select from storage.buckets where id='platform-media') then
+              raise exception 'Unexpected Stage B prerequisites';
+            end if;
+          end;
+          $guard$;
+          \i supabase/migrations/202612120007_platform_settings.sql
+          \set source_sql `cat supabase/migrations/202612120007_platform_settings.sql`
+          insert into supabase_migrations.schema_migrations(version,name,statements)
+            values ('202612120007','platform_settings',array[:'source_sql']);
+          do $verify$
+          begin
+            if not exists (select from supabase_migrations.schema_migrations where version='202612120007' and length(statements[1])>5000)
+              or to_regprocedure('public.save_platform_settings(jsonb)') is null
+              or not has_table_privilege('anon','public.platform_settings','select')
+              or has_table_privilege('authenticated','public.platform_settings','update')
+              or has_function_privilege('anon','public.save_platform_settings(jsonb)','execute')
+              or not has_function_privilege('authenticated','public.save_platform_settings(jsonb)','execute')
+              or not exists (select from pg_class where oid='public.platform_settings'::regclass and relrowsecurity)
+              or not exists (select from pg_trigger where tgrelid='public.platform_settings'::regclass and tgname='platform_settings_audit')
+              or not exists (select from public.platform_settings where singleton and upi_vpa is null and upi_name is null and short_name='Worxana')
+              or not exists (select from storage.buckets where id='platform-media' and public and file_size_limit=2097152)
+              or (select count(*) from pg_policies where schemaname='storage' and tablename='objects'
+                 and policyname in ('platform_media_read','platform_media_upload','platform_media_delete')) <> 3 then
+              raise exception 'Stage B verification failed';
+            end if;
+          end;
+          $verify$;
+          notify pgrst, 'reload schema';
+          commit;
+          select version, name from supabase_migrations.schema_migrations order by version;
+          SQL
+          echo 'Committed and verified Stage B migration 202612120007.'
