@@ -1,0 +1,66 @@
+name: Release check - inspect event triggers read only
+
+on:
+  push:
+    branches: [codex/admin-rules-ops]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worxana-drive-backup
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == '11afa456bc0c42bb185692a0f584577df7f34d36' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: 2b10cb8a4dd3de3f1b94333dc0bea54dd400dbd7
+      - name: Verify release inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2b10cb8a4dd3de3f1b94333dc0bea54dd400dbd7
+          test "$(git ls-remote origin refs/heads/codex/manual-password-recovery | cut -f1)" = 2b10cb8a4dd3de3f1b94333dc0bea54dd400dbd7
+          git diff --exit-code -- supabase/migrations
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+      - name: Read catalog fingerprints only
+        env:
+          PGHOST: ${{ vars.WORXANA_DB_HOST }}
+          PGUSER: ${{ vars.WORXANA_DB_USER }}
+          PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
+          DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
+          PGDATABASE: postgres
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '15'
+          PGSSLMODE: verify-full
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          test -n "$PGPASSWORD" && test -n "$DATABASE_CA"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
+          printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
+          PGOPTIONS='-c default_transaction_read_only=on' psql -X -qAt --set=ON_ERROR_STOP=1 <<'SQL'
+          begin isolation level repeatable read read only;
+          set local search_path='';
+          select 'TRIGGER|'||concat_ws('|', e.evtname,e.evtevent,e.evtenabled,e.evttags::text,p.oid::regprocedure)
+            from pg_event_trigger e join pg_proc p on p.oid=e.evtfoid order by 1;
+          select 'AUTORLS|'||concat_ws('|',p.oid::regprocedure,p.prorettype::regtype,p.prosecdef,p.proconfig::text,
+            md5(replace(pg_get_functiondef(p.oid),chr(13),'')),
+            p.prosrc ilike '%pg_event_trigger_ddl_commands()%', p.prosrc ilike '%enable row level security%',
+            p.prosrc ilike '%schema_name%''public''%',p.prosrc ilike '%disable row level security%')
+            from pg_proc p where p.oid=to_regprocedure('public.rls_auto_enable()');
+          select 'HISTORY|'||version||'|'||name from supabase_migrations.schema_migrations order by version;
+          select 'METADATA|'||column_name||'|'||data_type from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations';
+          select 'RLS_STATE|'||count(*)||'|'||count(*) filter(where relrowsecurity) from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p');
+          commit;
+          SQL
