@@ -1,4 +1,4 @@
-name: Worxana Stage F pre-release backup
+name: Apply verified Stage F notifications and setup migration
 
 on:
   push:
@@ -12,58 +12,86 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  snapshot:
-    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == 'eed1d50a62ba914bf7b4bebd98af8e3a5e9eb13f' && github.run_attempt == 1 && vars.WORXANA_BACKUP_ENABLED == 'true'
+  migrate:
+    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == 'b1c5030750577d8b948597a58c890853462ac57d' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          ref: ff91f10bd88d08d7ce4e7a8d4110eda1e11d8c3f
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Install PostgreSQL client and age
+          ref: 96667466bb0127312324ec474013cf375ca625c2
+      - name: Verify release inputs
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
-          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
-      - name: Install locked Node dependencies
-        run: npm ci --omit=dev --ignore-scripts
-      - name: Back up database and private files to Google Drive
-        run: |
-          set -euo pipefail
-          umask 077
-          test "$(git rev-parse HEAD)" = ff91f10bd88d08d7ce4e7a8d4110eda1e11d8c3f
-          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
-          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
-          export PATH="/usr/lib/postgresql/18/bin:$PATH"
-          # Give this release its own archive so the daily backup cannot mask a skipped upload.
-          sed -i 's/worxana-\$backup_day/worxana-pre-stage-f-$backup_day/;s/date +%F/date +%F-%H%M%S/' scripts/backup-to-drive.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('scripts/backup-archive.mjs')
-          path.write_text(path.read_text().replace(r'^worxana-\d{4}-\d{2}-\d{2}', r'^worxana-pre-stage-f-\d{4}-\d{2}-\d{2}-\d{6}'))
-          PY
-          grep -Fq 'worxana-pre-stage-f-$backup_day.tar.gz.age' scripts/backup-to-drive.sh
-          grep -Fq '^worxana-pre-stage-f-\d{4}-\d{2}-\d{2}-\d{6}\.tar' scripts/backup-archive.mjs
-          echo "Starting pre-release backup at $(TZ=Asia/Kolkata date --iso-8601=seconds)"
-          GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/backup-to-drive.sh | tee "$RUNNER_TEMP/result"
-          grep -q '^Verified encrypted backup worxana-pre-stage-f-' "$RUNNER_TEMP/result"
+          test "$(git rev-parse HEAD)" = 96667466bb0127312324ec474013cf375ca625c2
+          test "$(git ls-remote origin refs/heads/codex/manual-password-recovery | cut -f1)" = ff91f10bd88d08d7ce4e7a8d4110eda1e11d8c3f
+          test "$(git ls-remote origin refs/heads/feature/notifications-setup | cut -f1)" = 96667466bb0127312324ec474013cf375ca625c2
+          git diff --exit-code -- supabase/migrations
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+      - name: Apply and verify Stage F atomically
         env:
           PGHOST: ${{ vars.WORXANA_DB_HOST }}
           PGUSER: ${{ vars.WORXANA_DB_USER }}
           PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
-          BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
-          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_BACKUP_SUPABASE_URL }}
-          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_BACKUP_SUPABASE_KEY }}
-          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
-          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_BACKUP_DRIVE_FOLDER }}
-          BACKUP_DRIVE_OWNER: info@worxanatech.com
-          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
-          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
-          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
+          DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
+          PGDATABASE: postgres
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '15'
+          PGSSLMODE: verify-full
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          test -n "$PGPASSWORD" && test -n "$DATABASE_CA"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
+          printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
+          psql -X -q --set=ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          set local lock_timeout = '5s';
+          set local statement_timeout = '60s';
+          select pg_advisory_xact_lock(202612120005);
+          do $guard$
+          begin
+            if (select array_agg(version order by version) from supabase_migrations.schema_migrations)
+                 is distinct from array['202612120001','202612120002','202612120003','202612120004']::text[]
+              or to_regprocedure('public.refresh_my_notifications()') is not null
+              or to_regprocedure('public.course_setup_problems(public.courses)') is null
+              or to_regclass('public.course_batches') is null
+              or not exists (select from storage.buckets where id='certificate-media' and not public)
+              or exists (select from information_schema.columns where table_schema='public'
+                 and table_name='courses' and column_name='notify_class') then
+              raise exception 'Production preflight failed. Recheck the migration history and schema.';
+            end if;
+          end;
+          $guard$;
+          \i supabase/migrations/202612120005_notifications_setup.sql
+          \set source_sql `cat supabase/migrations/202612120005_notifications_setup.sql`
+          insert into supabase_migrations.schema_migrations(version,name,statements)
+            values ('202612120005','notifications_setup',array[:'source_sql']);
+          do $verify$
+          begin
+            if not exists (select from supabase_migrations.schema_migrations where version='202612120005' and length(statements[1])>10000)
+              or to_regprocedure('public.refresh_my_notifications()') is null
+              or to_regprocedure('public.course_setup_checklist(uuid)') is null
+              or to_regprocedure('public.copy_course_settings(uuid,uuid,text[],text)') is null
+              or to_regprocedure('public.confirm_course_settings(uuid,uuid,text[],text,jsonb,jsonb)') is null
+              or to_regclass('public.learner_notification_dedupe') is null
+              or exists (select from public.courses where notify_class is distinct from false
+                   or notify_lesson is distinct from false or notify_access is distinct from false
+                   or notify_results is distinct from true or notify_certificate is distinct from true)
+              or exists (select from information_schema.columns where table_schema='public' and table_name='courses'
+                and column_name in ('default_access_days','certificate_grades') and (column_default is not null or is_nullable='NO')) then
+              raise exception 'Stage F verification failed';
+            end if;
+          end;
+          $verify$;
+          notify pgrst, 'reload schema';
+          commit;
+          select version, name from supabase_migrations.schema_migrations order by version desc limit 6;
+          SQL
+          echo 'Committed and verified Stage F migration 202612120005.'
