@@ -1,65 +1,77 @@
-import { CourseEditorHeader } from '../editor-header'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { CourseEditorHeader } from '../editor-header'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
-import { saveQuestion, saveQuiz } from './actions'
-import { WordQuizImport } from './word-import'
+import { Icon } from '../../../../icons'
+import { createQuiz } from './actions'
+import { KIND_LABELS, quizChecklist } from './quiz-rules'
 
-export default async function QuizEditor({ params, searchParams }) {
+const NOTICES = {
+  invalid: 'Give the quiz a title of up to 150 characters.',
+  'final-exists': 'This course already has a final assessment. Untick "final assessment" or change the other quiz first.',
+  error: 'The quiz could not be created. Try again.',
+  deleted: 'Quiz deleted.',
+}
+
+export default async function CourseQuizzes({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const { status } = await searchParams
-  const [record, quiz, questions] = await Promise.all([
+  const [record, quizzes, questions, queue] = await Promise.all([
     client.from('courses').select('title,status').eq('id', course).maybeSingle(),
-    client.from('course_quizzes').select('*').eq('course_id', course).maybeSingle(),
-    client.from('quiz_questions').select('*').eq('course_id', course).order('position').order('id'),
+    client.from('course_quizzes').select('*').eq('course_id', course).order('is_final').order('position').order('title'),
+    client.from('quiz_questions').select('quiz_id,kind,correct_choices,number_answer,active').eq('course_id', course),
+    client.rpc('staff_grading_queue'),
   ])
-  if (record.error || quiz.error || questions.error) throw new Error('Quiz editor could not load')
+  if (record.error || quizzes.error || questions.error) throw new Error('Quizzes could not load')
   if (!record.data) notFound()
-  const settings = quiz.data
+  const waiting = (queue.data ?? []).filter(item => item.course_id === course).length
+  const hasFinal = quizzes.data.some(quiz => quiz.is_final)
   return <main id="main" className="shell">
     <CourseEditorHeader course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
-    {status === 'saved' && <p className="notice" role="status">Changes saved.</p>}
-    {status === 'empty' && <p className="notice" role="status">Add an active question before publishing the quiz.</p>}
-    {(status === 'invalid' || status === 'error') && <p className="notice" role="status">Check the settings, choices and correct answers and try again.</p>}
-    <section className="panel editor-panel">
-      <h2>Quiz settings</h2>
-      <form action={saveQuiz.bind(null, course)}>
-        <label>Title<input name="title" defaultValue={settings?.title ?? 'Course assessment'} required maxLength={150} /></label>
-        <label>Pass mark (%)<input name="pass" type="number" min="1" max="100" defaultValue={settings?.pass_percent ?? 70} required /></label>
-        <label>Attempts allowed<input name="limit" type="number" min="1" max="20" defaultValue={settings?.attempt_limit ?? 3} required /></label>
-        <label>Time limit in minutes<input name="duration" type="number" min={1} max={240} defaultValue={settings?.time_limit_minutes ?? ''} /></label>
-        <p className="hint">Leave the time limit blank for an untimed quiz.</p>
-        <label className="inline-check"><input name="published" type="checkbox" defaultChecked={settings?.published} /> Publish quiz</label>
-        <button className="button">Save quiz</button>
+    {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
+    {waiting > 0 && <p className="notice quiz-marking-note" role="status">
+      {waiting} written {waiting === 1 ? 'answer is' : 'answers are'} waiting to be marked.{' '}
+      <Link href="/dashboard/marking">Open the marking queue</Link>
+    </p>}
+    <section className="panel editor-panel" aria-labelledby="quiz-list-title">
+      <div className="quiz-list-head">
+        <h2 id="quiz-list-title">Quizzes in this course</h2>
+        <p className="hint">Each quiz has its own rules. Nothing is preset: a quiz can be published once every rule is chosen.</p>
+      </div>
+      {quizzes.data.length === 0 ? <p className="hint">No quizzes yet. Create the first one below.</p>
+        : <ul className="quiz-admin-list">{quizzes.data.map(quiz => {
+          const own = questions.data.filter(question => question.quiz_id === quiz.id)
+          const open = quizChecklist(quiz, own).filter(item => !item.done).length
+          const count = own.filter(question => question.active).length
+          return <li key={quiz.id}>
+            <Link href={`/dashboard/courses/${course}/quiz/${quiz.id}`} className="quiz-admin-row">
+              <span className="quiz-admin-icon" aria-hidden="true"><Icon name="clipboard" /></span>
+              <span className="quiz-admin-main">
+                <strong>{quiz.title}</strong>
+                <span className="quiz-admin-meta">
+                  {quiz.is_final && <span className="quiz-chip" data-tone="accent">Final assessment</span>}
+                  <span className="quiz-chip">{quiz.kind ? KIND_LABELS[quiz.kind] : 'Type not chosen'}</span>
+                  <span>{count} {count === 1 ? 'question' : 'questions'}</span>
+                  {quiz.module_title && <span>· {quiz.module_title}</span>}
+                </span>
+              </span>
+              <span className="quiz-admin-state" data-state={quiz.published ? 'live' : open ? 'setup' : 'ready'}>
+                {quiz.published ? 'Published' : open ? `${open} to set up` : 'Ready to publish'}
+              </span>
+            </Link>
+          </li>
+        })}</ul>}
+    </section>
+    <section className="panel editor-panel" aria-labelledby="new-quiz-title">
+      <h2 id="new-quiz-title">Create a quiz</h2>
+      <form action={createQuiz.bind(null, course)} className="quiz-create">
+        <label>Quiz title<input name="title" required maxLength={150} placeholder="For example: Module 1 check" /></label>
+        <label className="inline-check"><input name="final" type="checkbox" disabled={hasFinal} />
+          {' '}Final assessment for this course{hasFinal ? ' (another quiz is already the final one)' : ''}</label>
+        <button className="button"><Icon name="plus" />Create quiz</button>
       </form>
     </section>
-    {settings && <WordQuizImport course={course} published={settings.published} />}
-    {settings && <section className="panel editor-panel">
-      <h2>Questions</h2>
-      {questions.data.map(question => <details key={question.id}>
-        <summary>{question.position}. {question.prompt}</summary>
-          {settings.published ? <p>Unpublish the quiz to edit this question.</p>
-            : <QuestionForm course={course} question={question} position={question.position} />}
-      </details>)}
-      {!settings.published && <details><summary>Add a question</summary>
-        <QuestionForm course={course} position={Math.min((questions.data.at(-1)?.position ?? 0) + 1, 100)} />
-      </details>}
-    </section>}
   </main>
-}
-
-function QuestionForm({ course, question, position }) {
-  return <form action={saveQuestion.bind(null, course, question?.id ?? null)}>
-    <label>Question<textarea name="prompt" rows={3} defaultValue={question?.prompt} maxLength={1000} required /></label>
-    <label>Order<input name="position" type="number" min="1" max="100" defaultValue={position} required /></label>
-    {[1, 2, 3, 4, 5].map(number => <fieldset key={number}>
-      <legend>Choice {number}</legend>
-      <label>Answer text<input name={`choice-${number}`} defaultValue={question?.choices[number - 1]} maxLength={300} required={number < 3} /></label>
-      <label className="inline-check"><input name="correct" type="checkbox" value={number}
-        defaultChecked={question?.correct_choices.includes(number)} /> Correct answer</label>
-    </fieldset>)}
-    <label className="inline-check"><input name="active" type="checkbox" defaultChecked={question?.active ?? true} /> Show in quiz</label>
-    <button className="button">Save question</button>
-  </form>
 }

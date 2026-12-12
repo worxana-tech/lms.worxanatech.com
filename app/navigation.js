@@ -25,6 +25,7 @@ export function workspaceLinks(role) {
     { label: 'Teaching', links: [
       { label: 'Courses', href: '/dashboard/courses', icon: 'book' },
       { label: 'Learning paths', href: '/dashboard/paths', icon: 'route' },
+      { label: 'Marking', href: '/dashboard/marking', icon: 'pen' },
     ] },
     { label: 'People', links: [{ label: 'Learners', href: '/dashboard/learners', icon: 'users' }] },
     ...(role === 'super_admin' ? [

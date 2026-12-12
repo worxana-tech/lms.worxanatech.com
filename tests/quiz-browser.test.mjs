@@ -8,6 +8,7 @@ import { startNextFixture, stopNextFixtures } from './helpers/next-fixture.mjs'
 const course = '00000000-0000-4000-8000-000000000060'
 const sitting = '00000000-0000-4000-8000-000000000061'
 const question = '00000000-0000-4000-8000-000000000062'
+const quiz = '00000000-0000-4000-8000-000000000064'
 const user = { id: '00000000-0000-4000-8000-000000000063', email: 'quiz-audit@example.invalid', aud: 'authenticated' }
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 
@@ -19,6 +20,12 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
   const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, exp: expires_at }), 'Zml4dHVyZQ'].join('.')
   const cookie = 'base64-' + encode({ user, access_token, expires_at, refresh_token: 'fixture' })
   let submissions = []
+  let saves = []
+  const body = async request => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    return JSON.parse(Buffer.concat(chunks).toString() || 'null')
+  }
   const api = createServer(async (request, response) => {
     const reply = (value, status = 200) => {
       response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
@@ -27,16 +34,27 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
     switch (new URL(request.url, 'http://127.0.0.1').pathname) {
       case '/auth/v1/user': return reply(user)
       case '/rest/v1/profiles': return reply({ role: 'learner', deactivated_at: null, terms_required: false })
-      case '/rest/v1/rpc/read_course_quiz': return reply({
-        title: 'Timed audit fixture', pass_percent: 80, attempts_used: submissions.length, attempt_limit: 2,
-        time_limit_minutes: 1, sitting_id: submissions.length ? null : sitting, expires_at: expiresAt,
-        questions: [{ id: question, prompt: 'Choose one', choices: ['First answer', 'Second answer'] }],
+      case '/rest/v1/rpc/learner_course_quizzes': return reply([{
+        id: quiz, title: 'Timed audit fixture', kind: 'graded', is_final: true, instructions: '',
+        rules: { pass_mode: 'percent', pass_percent: 80, attempt_limit: 2, cooldown_minutes: 0, time_limit_minutes: 1,
+          result_timing: 'submit', navigation: 'free', score_policy: 'highest', question_count: 1 },
+        attempts_used: 1, attempts_allowed: 2,
+        ...(submissions.length ? { state: 'ready' } : { state: 'in_progress', sitting_id: sitting }),
+      }])
+      case '/rest/v1/rpc/learner_quiz_results': return reply([])
+      case '/rest/v1/rpc/read_quiz_attempt': return reply({
+        sitting_id: sitting, quiz_id: quiz, course_id: course, title: 'Timed audit fixture', kind: 'graded', instructions: '',
+        navigation: 'free', result_timing: 'submit', instant_retry: false, tab_warning: false, question_count: 1, current_index: 0,
+        submitted: submissions.length > 0, expires_at: expiresAt, remaining_ms: Math.max(0, expiry - Date.now()),
+        questions: [{ id: question, kind: 'single', prompt: 'Choose one', marks: 1, image_path: null, index: 0, answer: null, locked: false,
+          choices: [{ value: 1, label: 'First answer' }, { value: 2, label: 'Second answer' }] }],
       })
-      case '/rest/v1/quiz_attempts': return reply([])
-      case '/rest/v1/rpc/submit_course_quiz': {
-        const chunks = []
-        for await (const chunk of request) chunks.push(chunk)
-        submissions.push(JSON.parse(Buffer.concat(chunks).toString()))
+      case '/rest/v1/rpc/save_quiz_answer': {
+        saves.push(await body(request))
+        return reply({ saved: true, current_index: 0, feedback: null })
+      }
+      case '/rest/v1/rpc/submit_quiz_attempt': {
+        submissions.push(await body(request))
         return reply(sitting)
       }
       default: return reply(null, 404)
@@ -57,6 +75,7 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
 
     for (const phase of ['beforeExpiry', 'afterExpiry']) {
       submissions = []
+      saves = []
       const page = await browser.newPage()
       page.setDefaultTimeout(8000)
       await page.context().addCookies([{ name: 'sb-127-auth-token', value: cookie, url: app }])
@@ -84,7 +103,7 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
         submitDisabled: await page.getByRole('button', { name: 'Submit answers' }).isDisabled(),
       })
       try {
-        await page.goto(app + '/courses/' + course + '/quiz', { waitUntil: 'commit' })
+        await page.goto(app + '/courses/' + course + '/quiz/' + quiz, { waitUntil: 'commit' })
         await page.getByRole('timer').getByText('Checking time remaining…').waitFor()
         const beforeHydration = await controls()
         const outage = page.waitForResponse(response => response.url().endsWith('/api/quiz-clock') && response.status() === 503)
@@ -122,8 +141,11 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
             window.dispatchEvent(new Event('pageshow'))
           })
         }
-        await page.getByText('Quiz scored. Your latest result is below.').waitFor({ timeout: 12000 })
-        observed[phase] = { beforeHydration, afterFailure, remainingFitsOriginalDeadline, enabledBeforeExpiry, submissions }
+        await page.getByText('Answers submitted.').waitFor({ timeout: 12000 })
+        observed[phase] = {
+          beforeHydration, afterFailure, remainingFitsOriginalDeadline, enabledBeforeExpiry, submissions,
+          savedAnswers: [...new Set(saves.map(save => JSON.stringify([save.sitting, save.question, save.answer])))],
+        }
       } finally {
         enableScripts()
         await page.close()
@@ -133,11 +155,11 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
     assert.deepEqual(observed, {
       beforeExpiry: {
         beforeHydration: locked, afterFailure: locked, remainingFitsOriginalDeadline: true, enabledBeforeExpiry: true,
-        submissions: [{ course, submission: sitting, answers: { [question]: ['2'] } }],
+        submissions: [{ sitting }], savedAnswers: [JSON.stringify([sitting, question, [2]])],
       },
       afterExpiry: {
         beforeHydration: locked, afterFailure: locked, remainingFitsOriginalDeadline: null, enabledBeforeExpiry: null,
-        submissions: [{ course, submission: sitting, answers: {} }],
+        submissions: [{ sitting }], savedAnswers: [],
       },
     })
   } finally {

@@ -50,6 +50,12 @@ const bankEvent = (order, kind, amount, reference, refundCredit = null) => db.qu
   "select public.record_dated_bank_event($1,$2,$3,$4,'Bank fixture',(now() at time zone 'Asia/Kolkata')::date,$5)",
   [order, kind, amount, reference, refundCredit])
 const approveOrder = order => db.query('select public.approve_paid_course($1)', [order])
+// Every quiz rule that course staff must choose before publishing, set to the original behaviour.
+const quizRules = 'kind,pass_mode,cooldown_minutes,retake_after_pass,score_policy,result_timing,show_score,show_pass_fail,' +
+  'show_question_results,show_correct_answers,show_explanations,navigation,shuffle_questions,shuffle_choices,question_selection,' +
+  'tab_warning,timed,negative_marking,partial_marks,availability,prerequisite,show_rules'
+const quizRuleValues = "'graded','percent',0,true,'highest','submit',true,true,true,false,false,'free',false,false,'all'," +
+  "false,false,false,false,'always','none',true"
 
 test('manual recovery is restricted to Super Admin and active learners and records the verification note', async () => {
   const recovery = () => db.query('select public.record_manual_recovery($1,$2) as email', ['learner@example.com', 'Verified by phone'])
@@ -207,7 +213,7 @@ test('quizzes hide the answers, score selections and require completion before i
   const multiple = id(21)
   const attempt = id(22)
   await db.query("update public.courses set status='published' where id=$1", [course])
-  await db.query("insert into public.course_quizzes (course_id,title,pass_percent,attempt_limit,published) values ($1,'Quiz',100,2,false)", [course])
+  await db.query(`insert into public.course_quizzes (course_id,title,pass_percent,attempt_limit,published,${quizRules}) values ($1,'Quiz',100,2,false,${quizRuleValues})`, [course])
   await db.query("insert into public.quiz_questions (id,course_id,prompt,choices,correct_choices,position) values ($1,$3,'Single',array['One','Two'],array[1],1),($2,$3,'Multiple',array['One','Two','Three'],array[1,3],2)", [single, multiple, course])
   await db.query('update public.course_quizzes set published=true where course_id=$1', [course])
   const getQuiz = () => db.query('select public.read_course_quiz($1) as quiz', [course])
@@ -928,7 +934,7 @@ test('Word import previews the template and commits one complete batch only for 
   assert.deepEqual(parseQuizText('Question?\nA. One\nB. Two\nANSWER: B\n\nBad question\nA) Duplicate\nB) duplicate\nANSWER: A').errors,
     ['Question 2: choices must be different.'])
   await db.query("insert into public.courses(id,title,status) values($1,'Bulk quiz','published')", [offer])
-  await db.query("insert into public.course_quizzes(course_id,title) values($1,'Draft quiz')", [offer])
+  await db.query(`insert into public.course_quizzes(course_id,title,pass_percent,attempt_limit,${quizRules}) values($1,'Draft quiz',70,3,${quizRuleValues})`, [offer])
   const importFile = (request, mode, questions = preview.questions) => db.query(
     'select public.import_quiz_questions($1,$2,$3,$4,$5) as added',
     [offer, request, preview.name, mode, JSON.stringify(questions)])
@@ -1231,7 +1237,7 @@ test('learning paths reveal only published courses and checkout keeps its origin
 test('timed quizzes keep the deadline, accept a delayed submission once and refuse work beyond the grace window', async () => {
   const offer = id(130), question = id(131)
   await db.query("insert into public.courses(id,title,status) values($1,'Timed quiz','published')", [offer])
-  await db.query("insert into public.course_quizzes(course_id,title,time_limit_minutes,attempt_limit) values($1,'Timed',5,2)", [offer])
+  await db.query("insert into public.course_quizzes(course_id,title,time_limit_minutes,attempt_limit,pass_percent) values($1,'Timed',5,2,70)", [offer])
   await db.query("insert into public.quiz_questions(id,course_id,prompt,choices,correct_choices) values($1,$2,'Choose A',array['A','B'],array[1])", [question, offer])
   await db.query('update public.course_quizzes set published=true where course_id=$1', [offer])
   await as(owner, () => grant(offer))

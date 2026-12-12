@@ -8,6 +8,7 @@ import { nextCourseLesson } from '../../../lib/next-lesson'
 import { joinCourse, openLesson } from './actions'
 import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
 import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
+import { stateLabel } from './quiz/quiz-labels'
 import { claimCertificate } from './quiz/actions'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
@@ -38,7 +39,7 @@ export default async function CoursePage({ params, searchParams }) {
   const [{ data: { user } }, outline] = await Promise.all([
     client.auth.getUser(), client.rpc('public_course_outline', { course }),
   ])
-  let enrolment, lessons, progress, quizAvailable, loadError, profile, existingOrder, expired
+  let enrolment, lessons, progress, quizzes = [], loadError, profile, existingOrder, expired
   if (user) {
     const [access, identity] = await Promise.all([
       client.rpc('has_course_access', { course }),
@@ -65,11 +66,11 @@ export default async function CoursePage({ params, searchParams }) {
       client.rpc('learner_lesson_outline', { course }),
       client.from('lesson_progress').select('lesson_id,completed_at,viewed_at').eq('course_id', course).eq('learner_id', user.id)
         .order('viewed_at', { ascending: false }).order('lesson_id'),
-      client.rpc('can_take_quiz', { course }),
+      client.rpc('learner_course_quizzes', { course }),
     ])
     lessons = learning.data
     progress = activity.data
-    quizAvailable = quiz.data
+    quizzes = Array.isArray(quiz.data) ? quiz.data.filter(item => item.state !== 'unavailable') : []
     loadError = learning.error || activity.error
   }
   const completionTimes = new Map(progress?.map(entry => [entry.lesson_id, entry.completed_at]))
@@ -190,7 +191,16 @@ export default async function CoursePage({ params, searchParams }) {
             <p className="buy-next">Up next · <strong>{next.title}</strong></p>
             <LessonSubmit arrow>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
           </form> : regularLessons.length > 0 && <p className="hint">You’re up to date with this course.</p>}
-          {quizAvailable && <Link className="button secondary buy-cta" href={`/courses/${course}/quiz`}><Icon name="clipboard" />Course assessment</Link>}
+          {quizzes.length > 0 && <div className="buy-quizzes">
+            <p className="buy-label">Quizzes</p>
+            <ul>{quizzes.map(item => {
+              const label = stateLabel(item)
+              return <li key={item.id}><Link href={`/courses/${course}/quiz/${item.id}`}>
+                <Icon name="clipboard" /><span>{item.title}</span>
+                {label && <span className="quiz-chip" data-tone={label.tone}>{label.text}</span>}
+              </Link></li>
+            })}</ul>
+          </div>}
         </> : <>
           <p className="buy-label">{record.price_paise > 0 ? (expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price')
             : record.free_enrolment ? 'Enrolment' : 'Access'}</p>

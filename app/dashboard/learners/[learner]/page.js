@@ -38,7 +38,7 @@ export default async function LearnerDetail({ params, searchParams }) {
   const [enrolments, progress, attempts, certificates, attendance, courses, restorable, pastAccess] = await Promise.all([
     client.from('course_enrolments').select('granted_at,revoked_at,expires_at,courses(id,title,status)').eq('learner_id', learner).order('granted_at', { ascending: false }),
     client.from('lesson_progress').select('lesson_id,completed_at,viewed_at,lessons(title,courses(title))').eq('learner_id', learner).order('viewed_at', { ascending: false }).limit(30),
-    client.from('quiz_attempts').select('id,course_id,correct_count,question_count,passed,submitted_at').eq('learner_id', learner).order('submitted_at', { ascending: false }).limit(30),
+    client.from('quiz_attempts').select('id,course_id,correct_count,question_count,passed,submitted_at,score,max_score,status,course_quizzes(title)').eq('learner_id', learner).order('submitted_at', { ascending: false }).limit(30),
     client.from('course_certificates').select('id,course_title,issued_at,revoked_at').eq('learner_id', learner).order('issued_at', { ascending: false }).limit(30),
     client.from('course_attendance').select('lesson_id,marked_at,present,lessons(title,courses(title))').eq('learner_id', learner).order('marked_at', { ascending: false }).limit(30),
     finance ? client.from('courses').select('id,title').eq('status', 'published').order('title') : null,
@@ -108,7 +108,9 @@ export default async function LearnerDetail({ params, searchParams }) {
         {progress.data?.map(row => <li key={row.lesson_id}>{row.lessons?.courses?.title} · {row.lessons?.title} · {row.completed_at ? 'Completed' : 'Viewed'}</li>)}
       </RecordList>
       <RecordList title="Recent quiz attempts" error={attempts.error} rows={attempts.data}>
-        {attempts.data?.map(row => <li key={row.id}>{titles.get(row.course_id) ?? 'Course quiz'} · {row.correct_count}/{row.question_count} · {row.passed ? 'Passed' : 'Did not pass'}</li>)}
+        {attempts.data?.map(row => <li key={row.id}>{titles.get(row.course_id) ?? 'Course'} · {row.course_quizzes?.title ?? 'Quiz'} · {row.max_score
+          ? `${Number(row.score)}/${Number(row.max_score)} marks` : `${row.correct_count}/${row.question_count}`} · {row.status === 'pending_review'
+          ? 'Waiting for marking' : row.passed === true ? 'Passed' : row.passed === false ? 'Did not pass' : 'Submitted'}</li>)}
       </RecordList>
       <RecordList title="Recent attendance" error={attendance.error} rows={attendance.data}>
         {attendance.data?.map(row => <li key={row.lesson_id}>{row.lessons?.courses?.title} · {row.lessons?.title} · {row.present ? 'Present' : 'Absent'} · {dateTimeInIndia(row.marked_at)}</li>)}
