@@ -31,7 +31,7 @@ do $$
 declare source_table record; has_data boolean;
 begin
   if exists (select from auth.users) then raise exception 'Restore requires an empty Auth project'; end if;
-  for source_table in select tablename from pg_tables where schemaname='public' and tablename<>'checkout_settings' loop
+  for source_table in select tablename from pg_tables where schemaname='public' and tablename not in ('checkout_settings','platform_settings') loop
     execute format('select exists (select from public.%I)',source_table.tablename) into has_data;
     if has_data then raise exception 'Restore requires a fresh migrated database'; end if;
   end loop;
@@ -40,6 +40,10 @@ $$;
 set session_replication_role = replica;
 delete from public.checkout_settings;
 SQL
+# Keep the seeded defaults when recovering a pre-settings archive.
+if grep -q ' TABLE DATA public platform_settings ' "$stage/restore-list"; then
+  echo 'delete from public.platform_settings;' >> "$stage/prepare.sql"
+fi
 
 psql --no-psqlrc --set=ON_ERROR_STOP=1 --single-transaction --file="$stage/prepare.sql" --file="$stage/restore.sql"
 node scripts/backup-archive.mjs restore "$stage/data"

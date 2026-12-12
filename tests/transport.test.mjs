@@ -116,3 +116,11 @@ test('payment verification uses the Indian calendar date', () => {
   assert.equal(dateInIndia('2026-12-09T19:30:00Z'), '10 December 2026')
   assert.equal(dateInIndia('2026-12-09'), '9 December 2026')
 })
+
+test('backup captures each platform image reference and accepts legacy dumps', async () => {
+  const { referencedPlatformImages } = await import('../scripts/backup-archive.mjs')
+  assert.deepEqual(await referencedPlatformImages([]), [])
+  const header = 'COPY public.platform_settings (singleton, logo_path, dark_logo_path, qr_path) FROM stdin;'
+  assert.deepEqual(await referencedPlatformImages([header, 't\tlogo/1.png\t\\N\tqr/2.webp', '\\.']), ['logo/1.png', 'qr/2.webp'])
+  await assert.rejects(referencedPlatformImages([header, 't\tlogo/1.png']), /Incomplete/)
+})

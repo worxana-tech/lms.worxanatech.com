@@ -70,15 +70,15 @@ export async function referencedHandouts(lines) {
   return paths
 }
 
-async function dumpHandouts(file) {
-  const dump = spawn('pg_restore', ['--exit-on-error', '--data-only', '--schema=public', '--table=lessons', '--file=-', file],
+async function dumpReferences(file, table, read) {
+  const dump = spawn('pg_restore', ['--exit-on-error', '--data-only', '--schema=public', '--table=' + table, '--file=-', file],
     { stdio: ['ignore', 'pipe', 'ignore'] })
   const finished = once(dump, 'close').then(([code]) => {
-    if (code !== 0) throw new Error('pg_restore could not read the archived lessons table')
+    if (code !== 0) throw new Error('pg_restore could not read archived references')
   })
   const lines = createInterface({ input: dump.stdout, crlfDelay: Infinity })
   try {
-    const [paths] = await Promise.all([referencedHandouts(lines), finished])
+    const [paths] = await Promise.all([read(lines), finished])
     return paths
   } finally {
     lines.close()
@@ -111,11 +111,11 @@ function databaseMatches(ref) {
 async function exportStorage(directory) {
   const { ref, storage } = storageClient('BACKUP')
   if (!databaseMatches(ref)) throw new Error('Source database and Storage must point to the same project')
-  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => !bucket.public)
+  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => !bucket.public || bucket.id === 'platform-media')
   await mkdir(join(directory, 'objects'))
   const manifest = { format: 1, source: ref, commit: process.env.GITHUB_SHA, buckets: [], objects: [] }
   for (const bucket of buckets) {
-    manifest.buckets.push({ id: bucket.id, fileSizeLimit: bucket.file_size_limit, allowedMimeTypes: bucket.allowed_mime_types })
+    manifest.buckets.push({ id: bucket.id, public: bucket.public, fileSizeLimit: bucket.file_size_limit, allowedMimeTypes: bucket.allowed_mime_types })
     const store = storage.from(bucket.id)
     for await (const object of storageObjects(store)) {
       const file = String(manifest.objects.length)
@@ -127,7 +127,7 @@ async function exportStorage(directory) {
     }
   }
   await writeFile(join(directory, 'storage.json'), JSON.stringify(manifest), { flag: 'wx' })
-  console.log(`Archived ${manifest.objects.length} private Storage objects.`)
+  console.log(`Archived ${manifest.objects.length} Storage objects.`)
 }
 
 export async function validateArchiveFiles(directory, manifest, handouts) {
@@ -151,8 +151,29 @@ export async function validateArchiveFiles(directory, manifest, handouts) {
   }
 }
 
+export async function referencedPlatformImages(lines) {
+  let columns, images
+  for await (const line of lines) {
+    if (line.startsWith('COPY public.platform_settings (')) {
+      columns = line.slice(line.indexOf('(') + 1, line.indexOf(')')).split(', ')
+    } else if (columns && line === '\\.' && images) {
+      return images
+    } else if (columns) {
+      const row = line.split('\t')
+      images = ['logo_path', 'dark_logo_path', 'qr_path'].map(key => row[columns.indexOf(key)]).filter(path => path !== '\\N')
+      if (row.length !== columns.length || images.includes(undefined)) break
+    }
+  }
+  if (columns) throw new Error('Incomplete platform settings in archive')
+  return [] // Pre-settings archives have no platform table.
+}
+
 async function verifyArchive(directory, manifest) {
-  await validateArchiveFiles(directory, manifest, await dumpHandouts(join(directory, 'database.dump')))
+  const file = join(directory, 'database.dump')
+  await validateArchiveFiles(directory, manifest, await dumpReferences(file, 'lessons', referencedHandouts))
+  const paths = await dumpReferences(file, 'platform_settings', referencedPlatformImages)
+  const images = new Set(manifest.objects.filter(row => row.bucket === 'platform-media').map(row => row.key))
+  if (paths.some(path => !images.has(path))) throw new Error('Database dump references missing platform media')
 }
 
 async function verifyRestore(directory) {
@@ -171,20 +192,23 @@ async function restoreStorage(directory) {
   const existing = checked(await storage.listBuckets(), 'read target buckets')
   for (const bucket of manifest.buckets) {
     const target = existing.find(item => item.id === bucket.id)
-    if (target?.public) throw new Error('The destination bucket is public')
-    if (!target) checked(await storage.createBucket(bucket.id, { public: false, fileSizeLimit: bucket.fileSizeLimit ?? undefined,
-      allowedMimeTypes: bucket.allowedMimeTypes ?? undefined }), 'create a private bucket')
+    const isPublic = bucket.id === 'platform-media' && bucket.public === true
+    if (Boolean(bucket.public) !== isPublic || (target && target.public !== isPublic)) {
+      throw new Error('The destination bucket visibility is unsafe')
+    }
+    if (!target) checked(await storage.createBucket(bucket.id, { public: isPublic, fileSizeLimit: bucket.fileSizeLimit ?? undefined,
+      allowedMimeTypes: bucket.allowedMimeTypes ?? undefined }), 'create a Storage bucket')
   }
   for (const entry of manifest.objects) {
     const store = storage.from(entry.bucket)
     const file = await openAsBlob(join(directory, 'objects', entry.file))
-    checked(await store.upload(entry.key, file, { upsert: false, contentType: entry.contentType }), 'restore a private object')
-    const uploaded = checked(await store.download(entry.key), 'verify a restored private object')
+    checked(await store.upload(entry.key, file, { upsert: false, contentType: entry.contentType }), 'restore a Storage object')
+    const uploaded = checked(await store.download(entry.key), 'verify a restored Storage object')
     if (createHash('sha256').update(Buffer.from(await uploaded.arrayBuffer())).digest('hex') !== entry.sha256) {
-      throw new Error('A restored private object failed checksum validation')
+      throw new Error('A restored Storage object failed checksum validation')
     }
   }
-  console.log(`Restored and verified ${manifest.objects.length} private Storage objects.`)
+  console.log(`Restored and verified ${manifest.objects.length} Storage objects.`)
 }
 
 export function ownerOnly(permissions, owner) {

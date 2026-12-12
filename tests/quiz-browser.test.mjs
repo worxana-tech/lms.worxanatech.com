@@ -30,6 +30,7 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
     const reply = (value, status = 200) => {
       response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
     }
+    if (request.url.startsWith('/rest/v1/platform_settings')) return reply({ short_name: 'Worxana' })
     if (request.headers.authorization !== 'Bearer ' + access_token) return reply(null, 401)
     switch (new URL(request.url, 'http://127.0.0.1').pathname) {
       case '/auth/v1/user': return reply(user)

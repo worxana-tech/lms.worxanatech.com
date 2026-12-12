@@ -1,3 +1,4 @@
+import { platformSettings } from '../../lib/platform-settings'
 import Link from 'next/link'
 import { Icon } from '../icons'
 import { CountUp } from '../motion'
@@ -121,9 +122,10 @@ export function StreakCard({ counts, streak, weeks = 20, now = new Date() }) {
   </section>
 }
 
-export function UpdatesCard({ items, error }) {
+export async function UpdatesCard({ items, error }) {
+  const { brand } = await platformSettings()
   return <section className="panel dash-card updates-card" aria-labelledby="updates-title">
-    <h2 id="updates-title">Updates from Worxana</h2>
+    <h2 id="updates-title">Updates from {brand.short}</h2>
     {error ? <p className="hint" role="status">Updates could not be loaded.</p>
       : !items?.length ? <p className="hint">You’re all caught up. Announcements, payment updates and results appear here.</p>
       : <ul className="update-list">{items.map((item, index) => <li key={item.id} style={{ '--i': index }}>

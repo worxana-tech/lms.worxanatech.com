@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../lib/platform-settings'
 import Link from 'next/link'
 import { claimCertificate, requestCertificate } from './quiz/actions'
 import { dateInIndia } from '../../../lib/dates'
@@ -5,7 +6,6 @@ import { Icon } from '../../icons'
 
 const NOTICES = {
   ineligible: 'The certificate is not available yet. Finish the requirements below first.',
-  requested: 'Request sent. Worxana staff will review it and you will be notified.',
   'request-error': 'Your request could not be sent. Check the requirements below and try again.',
 }
 
@@ -39,7 +39,8 @@ function requirements(status) {
   return items
 }
 
-export function CertificateCard({ course, status, notice }) {
+export async function CertificateCard({ course, status, notice }) {
+  const { brand } = await platformSettings()
   if (!status?.enabled) return null
   status = { ...status, course }
   const items = requirements(status)
@@ -50,6 +51,7 @@ export function CertificateCard({ course, status, notice }) {
     <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>
     <div>
       <h2 id="certificate-title">Completion certificate</h2>
+      {notice === 'requested' && <p className="notice" role="status">Request sent. {brand.short} staff will review it and you will be notified.</p>}
       {NOTICES[notice] && <p className="notice" role="status">{NOTICES[notice]}</p>}
       {certificate ? <>
         <p>Issued {dateInIndia(certificate.issued_at)}{certificate.expires_at
@@ -61,19 +63,19 @@ export function CertificateCard({ course, status, notice }) {
             <Icon name={item.met ? 'circleCheck' : 'clock'} />
             <span>{item.href ? <Link href={item.href}>{item.label}</Link> : item.label}<small>{item.detail}</small></span>
           </li>)}
-          {status.issue === 'approve' && <li><Icon name="user" /><span>Approval by Worxana staff<small>{request?.status === 'pending' ? 'Requested, waiting for staff' : 'After you request it'}</small></span></li>}
+          {status.issue === 'approve' && <li><Icon name="user" /><span>Approval by {brand.short} staff<small>{request?.status === 'pending' ? 'Requested, waiting for staff' : 'After you request it'}</small></span></li>}
         </ul> : <p>There is nothing to complete: the certificate is ready for you.</p>}
-        <CertificateAction course={course} status={status} request={request} />
+        <CertificateAction brand={brand} course={course} status={status} request={request} />
       </>}
     </div>
   </section>
 }
 
-function CertificateAction({ course, status, request }) {
+function CertificateAction({ brand, course, status, request }) {
   if (!status.eligible) return <p className="hint">{{
     auto: 'Your certificate is issued automatically once you finish.',
     claim: 'A Claim certificate button appears here once you finish.',
-    approve: 'Once you finish, request the certificate and Worxana staff will approve it.',
+    approve: 'Once you finish, request the certificate and ' + brand.short + ' staff will approve it.',
   }[status.issue]}</p>
   if (status.issue === 'approve') {
     if (request?.status === 'pending') return <p className="certificate-pending">

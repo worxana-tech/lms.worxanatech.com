@@ -1,3 +1,4 @@
+import { platformSettings } from '../lib/platform-settings'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAccountSession } from '../lib/course-access'
@@ -9,14 +10,9 @@ import { LegacyHomeLinks } from './legacy-home-links'
 import { Icon } from './icons'
 import { LinkPending } from './navigation-feedback'
 
-export const dynamic = 'force-dynamic'
+import { HomeCopy } from './home-copy'
 
-const features = [
-  { icon: 'video', title: 'Live classes', text: 'Join scheduled sessions on Google Meet, with your attendance recorded.' },
-  { icon: 'layers', title: 'Learn at your pace', text: 'Lessons, notes and class recordings in one place, whenever you need them.' },
-  { icon: 'clipboard', title: 'Assessments', text: 'Timed course assessments that show exactly where you stand.' },
-  { icon: 'award', title: 'Certificates', text: 'Complete a course and earn a certificate anyone can verify online.' },
-]
+export const dynamic = 'force-dynamic'
 
 // Decorative preview of the real learner app (sample data), framed as a phone.
 function HeroVisual() {
@@ -55,6 +51,10 @@ function HeroVisual() {
 }
 
 export default async function Home({ searchParams }) {
+  const settings = await platformSettings()
+  const features = ['video', 'layers', 'clipboard', 'award'].map((icon, i) => ({
+    icon, title: settings['card_' + (i + 1) + '_title'], text: settings['card_' + (i + 1) + '_text'],
+  }))
   const session = await getAccountSession()
   if (session.user && session.role === 'learner' && !session.termsRequired) redirect('/dashboard')
   const demo = demoModeEnabled()
@@ -70,9 +70,7 @@ export default async function Home({ searchParams }) {
     <section className="training-hero" aria-labelledby="hero-title">
       <div className="shell hero-inner">
         <div className="hero-copy">
-          <p className="eyebrow">Worxana Learning Centre</p>
-          <h1 id="hero-title">Build skills for<br className="desktop-break" /> <span>what’s next.</span></h1>
-          <p>Learn ServiceNow through practical courses, hands-on exercises, and paths for the role you want to grow into.</p>
+          <HomeCopy settings={settings} />
           <div className="hero-actions">
             <Link className="button hero-primary transition-link" href={hasCourses ? '/catalogue' : featuredCase}>
               {hasCourses ? 'Browse courses' : 'Try a free case'} <span aria-hidden="true">→</span><LinkPending />
@@ -92,7 +90,7 @@ export default async function Home({ searchParams }) {
     </section>
     <div className="shell training-content">
       <section className="feature-row" aria-label="How learning works">
-        {features.map(feature => <article className="feature" key={feature.title}>
+        {features.map(feature => <article className="feature" key={feature.icon}>
           <span className="feature-icon"><Icon name={feature.icon} /></span>
           <h3>{feature.title}</h3>
           <p>{feature.text}</p>

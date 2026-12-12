@@ -112,6 +112,11 @@ let response
 let request
 let courseRequest
 const api = createServer(async (incoming, outgoing) => {
+  if (incoming.url.startsWith('/rest/v1/platform_settings')) {
+    outgoing.writeHead(200, { 'Content-Type': 'application/json' })
+    return outgoing.end(JSON.stringify({ short_name: 'Studio', product_name: 'Lessons', hero_eyebrow: 'Welcome to Studio',
+      hero_headline: 'Learn from the team', hero_highlight: 'the team', card_1_title: 'Join a workshop' }))
+  }
   request = { url: incoming.url, key: incoming.headers.apikey }
   if (incoming.url?.startsWith('/rest/v1/courses')) courseRequest = request
   if (incoming.url === '/auth/v1/token?grant_type=pkce') {
@@ -214,6 +219,15 @@ test('the public site uses the Worxana wordmark and serves only the current poli
     assert.doesNotMatch(page, /href="\/refunds\/?"/)
   }
   assert.equal((await fetch(setup + '/refunds')).status, 404)
+})
+
+test('Home, feature cards and the header use the public platform row', async () => {
+  response = { status: 200, body: [] }
+  const page = await html(configured + '/')
+  assert.match(page, /aria-label="Studio Lessons home"/)
+  assert.match(page, /Welcome to Studio/)
+  assert.match(page, /Learn from.*<span>the team<\/span>/)
+  assert.match(page, /Join a workshop/)
 })
 
 test('responses include frame, MIME type and referrer protections', async () => {

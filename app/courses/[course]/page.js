@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../lib/platform-settings'
 import { LessonSubmit } from '../../navigation-feedback'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -66,6 +67,7 @@ function BatchOption({ row, course, pick, only }) {
 }
 
 export default async function CoursePage({ params, searchParams }) {
+  const { brand } = await platformSettings()
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const client = await sessionClient()
@@ -142,7 +144,8 @@ export default async function CoursePage({ params, searchParams }) {
     return completedAt && (!lesson.session_starts_at || Date.parse(completedAt) >= Date.parse(lesson.session_starts_at))
   }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
-  const orderNotice = typeof order === 'string' && Object.hasOwn(checkoutMessages, order) ? checkoutMessages[order] : ''
+  const messages = checkoutMessages(brand.short)
+  const orderNotice = typeof order === 'string' && Object.hasOwn(messages, order) ? messages[order] : ''
   // Batch and waitlist messages show inside the batch section, where the page scrolls to.
   const batchNotice = batchCourse && /^(batch|waitlist)-/.test(order ?? '') ? orderNotice : ''
   const price = coursePrice(record, expired)
@@ -165,11 +168,11 @@ export default async function CoursePage({ params, searchParams }) {
       <Link className="button buy-cta" href={accountPath({ next: '/courses/' + course })}>Sign in to enrol</Link>
       <p className="buy-note">Already enrolled? Sign in to open your lessons.</p>
     </div>
-    : profile?.deactivated_at ? <p className="notice">Contact Worxana to restore access to your account.</p>
+    : profile?.deactivated_at ? <p className="notice">Contact {brand.short} to restore access to your account.</p>
     : profile?.role !== 'learner' && !enrolment ? <Link className="button buy-cta" href={`/dashboard/courses/${course}`}>Manage this course</Link>
     : !enrolment ? <div className="buy-action">
       {expired && <p className="hint">Your previous access has ended.</p>}
-      {existingOrder?.status === 'approved' ? <p className="hint">Your payment is on record. Contact Worxana to restore course access.</p>
+      {existingOrder?.status === 'approved' ? <p className="hint">Your payment is on record. Contact {brand.short} to restore course access.</p>
         : existingOrder ? <Link className="button buy-cta" href={`/dashboard/orders/${existingOrder.id}`}>View your order</Link>
         : closed ? <p className="hint">Enrolment has closed: this course’s access period has ended.</p>
         : noBatch && (record.price_paise || record.free_enrolment) ? <p className="hint">No batch is taking enrolments right now. See the batches on this page.</p>
@@ -181,7 +184,7 @@ export default async function CoursePage({ params, searchParams }) {
         : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)} id="enrol-form">
           {batchCourse && <p className="hint">Choose your batch on this page first.</p>}
           <button className="button buy-cta">Enrol for free</button>
-        </form> : <p className="hint">Contact your Worxana training coordinator to get enrolled.</p>}
+        </form> : <p className="hint">Contact your {brand.short} training coordinator to get enrolled.</p>}
     </div> : null
   const showLessons = enrolment || readOnly
   const quizList = <ul className="quiz-links">{quizzes.map(item => {
@@ -241,7 +244,7 @@ export default async function CoursePage({ params, searchParams }) {
           <div>{lesson.module_title && <span className="hint">{lesson.module_title}</span>}<strong>{lesson.title}</strong></div>
         </li>)}</ol>
       </section>}
-      {showLessons && !loadError && (lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>
+      {showLessons && !loadError && (lessons.length === 0 ? <p className="notice">Lessons will appear here when {brand.short} publishes them.</p>
         : <section aria-labelledby="lesson-list" className="course-lessons">
           {readOnly && <p className="notice read-only-notice"><Icon name="book" /><span>Your access ended on {dateInIndia(expiredAt)}.
             Lesson notes and handouts stay readable; live classes, recordings, quizzes and progress have ended.</span></p>}
@@ -268,7 +271,7 @@ export default async function CoursePage({ params, searchParams }) {
                   <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
                     label={`Unlock lesson · ${formatInr(lesson.special_price_paise + checkoutTax(lesson.special_price_paise, taxRate))}`} />
                 </div>
-                : <p className="hint">Worxana has not opened this lesson for purchase yet.</p>
+                : <p className="hint">{brand.short} has not opened this lesson for purchase yet.</p>
                 : held ? null
                 : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
                   <LessonSubmit>{readOnly ? 'Read' : 'Open'}</LessonSubmit>

@@ -1,5 +1,7 @@
 'use client'
 
+import { useBrand } from '../brand-context'
+
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
@@ -12,7 +14,7 @@ export const accountMessages = {
   'password-short': 'Use at least 8 characters.',
   policies: 'Accept the Terms and Privacy Policy to continue.',
   unavailable: 'Account services are temporarily unavailable. Please try again later.',
-  inactive: 'This account is deactivated. Contact Worxana if you need help.',
+  inactive: short => 'This account is deactivated. Contact ' + short + ' if you need help.',
   'rate-limited': 'Too many account requests. Wait a minute and try again.',
   'captcha-required': 'Complete the security check and try again.',
   'login-error': 'Sign-in failed. Check your email and password, and confirm your email if you just registered.',
@@ -31,12 +33,14 @@ export function AccountSubmit({ children, busy, secondary = false }) {
 }
 
 export function AccountForm({ mode, action, form, forgotHref, siteKey, initialStatus, permalink }) {
+  const brand = useBrand()
   const [state, submit] = useActionState(action, { status: initialStatus }, permalink)
   const [visible, showPassword] = useState(false)
   const terms = mode === 'terms'
   const passwordHint = mode === 'signup' || mode === 'reset'
   const success = ['sent', 'recovery-sent'].includes(state.status)
-  const message = Object.hasOwn(accountMessages, state.status) ? accountMessages[state.status] : ''
+  const entry = Object.hasOwn(accountMessages, state.status) ? accountMessages[state.status] : ''
+  const message = typeof entry === 'function' ? entry(brand.short) : entry
   const errorId = field => state.field === field ? 'account-feedback' : undefined
   function feedback(field) {
     if (!message || state.field !== field) return null
@@ -78,7 +82,7 @@ export function AccountForm({ mode, action, form, forgotHref, siteKey, initialSt
     {(mode === 'signup' || terms) && <div>
       <label className="inline-check">
         <input type="checkbox" name="acceptPolicies" required aria-describedby={errorId('policies')} />
-        <span>I agree to Worxana’s <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</span>
+        <span>I agree to {brand.short}’s <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</span>
       </label>
       {feedback('policies')}
     </div>}

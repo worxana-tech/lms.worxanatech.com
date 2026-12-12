@@ -1,3 +1,4 @@
+import { platformSettings } from '../../../../../lib/platform-settings'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { dateInIndia } from '../../../../../lib/dates'
 import { trustedOrigin, isHostedDeployment } from '../../../../../lib/transport'
@@ -27,10 +28,12 @@ export async function GET(request, { params }) {
   const configuredOrigin = trustedOrigin(process.env.APP_URL)
   if (!configuredOrigin && isHostedDeployment()) return new Response('Certificate verification is temporarily unavailable.', { status: 503 })
   const origin = configuredOrigin ?? new URL(request.url).origin
+  const { brand } = await platformSettings()
   const now = new Date()
   let bytes
   try {
     ;({ bytes } = await buildCertificatePdf({
+    issuer: { name: brand.legal, brand: brand.full, short: brand.short, logo: brand.logo },
     certificate: {
       ...data, issued_on: dateInIndia(data.issued_at), details: details || null,
       expires_on: data.expires_at ? dateInIndia(data.expires_at) : null,
@@ -48,7 +51,7 @@ export async function GET(request, { params }) {
   return new Response(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${certificateFileName(data.course_title)}"`,
+      'Content-Disposition': `attachment; filename="${certificateFileName(data.course_title, brand.filename)}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

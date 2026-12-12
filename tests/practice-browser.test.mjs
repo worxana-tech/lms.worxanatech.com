@@ -9,7 +9,7 @@ test('guests can discover a case, retry a decision and continue through all thre
   const apps = []
   let courses = []
   const api = createServer((request, response) => {
-    const body = request.url.startsWith('/rest/v1/courses') ? courses : []
+    const body = request.url.startsWith('/rest/v1/platform_settings') ? { short_name: 'Worxana' } : request.url.startsWith('/rest/v1/courses') ? courses : []
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
   })
   let browser

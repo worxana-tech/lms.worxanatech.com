@@ -1,9 +1,11 @@
+import { platformSettings } from '../../../../lib/platform-settings'
 import { notFound } from 'next/navigation'
 import { requireCourseStaff } from '../../../../lib/course-access'
 import { csvCell, financeFilters } from '../../../../lib/finance'
 import { indiaTimestamp } from '../../../../lib/dates'
 
 export async function GET(request) {
+  const { brand } = await platformSettings()
   const { client, role } = await requireCourseStaff()
   if (role !== 'super_admin') notFound()
   const { args, invalid } = financeFilters(Object.fromEntries(new URL(request.url).searchParams))
@@ -31,7 +33,7 @@ export async function GET(request) {
   return new Response([columns.join(','), ...entries].join('\r\n'), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="worxana-bank-ledger.csv"',
+      'Content-Disposition': 'attachment; filename="' + brand.filename.toLowerCase() + '-bank-ledger.csv"',
       'Cache-Control': 'private, no-store',
     },
   })
