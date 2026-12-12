@@ -1,1 +1,3 @@
 app/demo/materials/*.pdf binary
+# Preserve literal line breaks in SQL text values across Windows and Linux.
+supabase/migrations/*.sql text eol=lf

@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 
 const publishableKey = 'sb_publishable_local_fixture'
 let passwordRequests = 0
+const recoveryRequests = []
 let orderAudit = null
 let financeAudit = null
 const fixtureCourse = '00000000-0000-4000-8000-000000000006'
@@ -115,9 +116,17 @@ const api = createServer(async (incoming, outgoing) => {
   if (incoming.url.startsWith('/rest/v1/platform_settings')) {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' })
     return outgoing.end(JSON.stringify({ short_name: 'Studio', product_name: 'Lessons', hero_eyebrow: 'Welcome to Studio',
+      support_email: 'help@example.invalid', support_phone: '+91 98765 43210',
       hero_headline: 'Learn from the team', hero_highlight: 'the team', card_1_title: 'Join a workshop' }))
   }
   request = { url: incoming.url, key: incoming.headers.apikey }
+  if (incoming.url.startsWith('/auth/v1/recover')) {
+    let body = ''
+    for await (const chunk of incoming) body += chunk
+    recoveryRequests.push({ email: JSON.parse(body).email, redirect: new URL(incoming.url, googleCallbackOrigin).searchParams.get('redirect_to') })
+    outgoing.writeHead(200, { 'Content-Type': 'application/json' })
+    return outgoing.end('{}')
+  }
   if (incoming.url?.startsWith('/rest/v1/courses')) courseRequest = request
   if (incoming.url === '/auth/v1/token?grant_type=pkce') {
     let body = ''
@@ -192,7 +201,7 @@ before(async () => {
   const apiUrl = `http://127.0.0.1:${api.address().port}`
   configured = await startApp({ SUPABASE_URL: apiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey,
     AUTH_CAPTCHA: 'turnstile', TURNSTILE_SITE_KEY: 'fixture-site-key', WORXANA_DEMO_MODE: '0',
-    UPI_PAYEE_VPA: 'vyapar.176686389336@hdfcbank', AUTH_GOOGLE: 'on', APP_URL: googleCallbackOrigin })
+    UPI_PAYEE_VPA: 'vyapar.176686389336@hdfcbank', AUTH_GOOGLE: 'on', AUTH_RESET_EMAIL: undefined, APP_URL: googleCallbackOrigin })
   setup = await startApp({ SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: publishableKey, WORXANA_DEMO_MODE: '0', AUTH_GOOGLE: 'off' })
 })
 
@@ -295,7 +304,6 @@ test('account forms distinguish sign-in, registration, and recovery', async () =
   assert.match(signup, /Create account/)
   assert.match(signup, /autoComplete="new-password"/i)
   const forgot = await html(`${configured}/account?mode=forgot`)
-  assert.match(forgot, /Send reset link/)
   assert.doesNotMatch(forgot.split('<main')[1].split('</main>')[0], /name="password"/)
 })
 
@@ -316,6 +324,39 @@ async function accountForm(origin, { path = '/account', cookie, button } = {}) {
   assert.ok([...body.keys()].length > 0)
   return body
 }
+
+test('forgot password defaults to platform support and never promises a reset email', async () => {
+  const view = async status => (await html(configured + '/account?mode=forgot&status=' + status))
+    .split('<main')[1].split('</main>')[0]
+  const page = await view('recovery-sent')
+  assert.match(page.replaceAll('<!-- -->', ''), /Contact Studio support/)
+  assert.match(page, /href="mailto:help@example.invalid">help@example.invalid/)
+  assert.match(page, /href="tel:\+919876543210">\+91 98765 43210/)
+  assert.match(page, /private reset link on WhatsApp/)
+  assert.match(page, /Back to sign in/)
+  assert.doesNotMatch(page, /<form|Send reset link|a reset link will arrive shortly/)
+  assert.match(await view('link-error'), /invalid or has expired/)
+})
+
+test('only AUTH_RESET_EMAIL=on sends recovery requests, including when an old form is submitted', async () => {
+  const origin = await startApp({
+    SUPABASE_URL: 'http://127.0.0.1:' + api.address().port, SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    AUTH_CAPTCHA: 'off', AUTH_RESET_EMAIL: 'on', APP_URL: googleCallbackOrigin,
+  })
+  const path = '/account?mode=forgot&next=%2Fdashboard'
+  const body = await accountForm(origin, { path, button: 'Send reset link' })
+  body.set('email', 'learner@example.invalid')
+  const submit = host => fetch(host + path, { method: 'POST', body, redirect: 'manual', headers: { Origin: host } })
+  const stale = await submit(configured)
+  assert.equal(stale.status, 303)
+  assert.equal(new URL(stale.headers.get('location'), configured).search, '?mode=forgot&next=%2Fdashboard')
+  assert.deepEqual(recoveryRequests, [])
+
+  const sent = await submit(origin)
+  assert.equal(sent.status, 200)
+  assert.match(await sent.text(), /a reset link will arrive shortly/)
+  assert.deepEqual(recoveryRequests, [{ email: 'learner@example.invalid', redirect: googleCallbackOrigin + '/auth/callback?flow=recovery' }])
+})
 
 test('invalid challenges and wrong passwords do not lock an account or a shared network', async () => {
   const body = await accountForm(configured)

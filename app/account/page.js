@@ -8,7 +8,7 @@ import { demoModeEnabled } from '../../lib/demo-courses'
 import { accountCaptcha } from '../../lib/account-captcha'
 import { getAccountSession } from '../../lib/course-access'
 import { accountPath, accountReturnTo } from '../../lib/account-navigation'
-import { googleSignInEnabled } from '../../lib/transport'
+import { googleSignInEnabled, resetEmailEnabled } from '../../lib/transport'
 
 const forms = {
   login: { title: 'Sign in', button: 'Sign in', busy: 'Signing in…' },
@@ -19,7 +19,7 @@ const forms = {
 }
 
 export default async function AccountPage({ searchParams }) {
-  const { brand } = await platformSettings()
+  const { brand, support_email: email, support_phone: phone } = await platformSettings()
   const query = await searchParams
   const mode = typeof query.mode === 'string' && Object.hasOwn(forms, query.mode) ? query.mode : 'login'
   const next = accountReturnTo(query.next)
@@ -32,13 +32,22 @@ export default async function AccountPage({ searchParams }) {
   const form = forms[mode]
   const signIn = accountPath({ next })
   const forgot = accountPath({ mode: 'forgot', next })
+  const manualReset = mode === 'forgot' && !resetEmailEnabled()
   const showGoogle = ['login', 'signup'].includes(mode) && googleSignInEnabled()
   return <main id="main" className="shell auth-layout centre-auth">
     <section className="panel auth-panel" aria-labelledby="account-title">
       <h1 id="account-title">{form.title}</h1>
-      <AccountForm key={mode + ':' + next + ':' + query.status} mode={mode} form={form} action={submitAccount.bind(null, mode, next)}
+      {manualReset ? <div className="centre-auth-form reset-support">
+        {query.status === 'link-error' && <p className="account-feedback" role="alert">This link is invalid or has expired.</p>}
+        <p>Contact {brand.short} support to reset your password.</p>
+        <p>Staff can verify your identity by phone and send a private reset link on WhatsApp.</p>
+        <div>
+          <a href={'mailto:' + email}>{email}</a>
+          {phone && <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a>}
+        </div>
+      </div> : <AccountForm key={mode + ':' + next + ':' + query.status} mode={mode} form={form} action={submitAccount.bind(null, mode, next)}
         initialStatus={typeof query.status === 'string' ? query.status : undefined} siteKey={accountCaptcha().siteKey}
-        forgotHref={forgot} permalink={accountPath({ mode, next })} />
+        forgotHref={forgot} permalink={accountPath({ mode, next })} />}
       {showGoogle && <form className="centre-google auth-alternate" action={startGoogleSignIn.bind(null, mode, next)}>
         <AccountSubmit secondary busy="Opening Google…">Continue with Google</AccountSubmit>
       </form>}
@@ -46,9 +55,9 @@ export default async function AccountPage({ searchParams }) {
       {mode === 'signup' && <p className="auth-switch">Already have an account? <Link href={signIn}>Sign in</Link></p>}
       {mode === 'forgot' && <>
         <p className="auth-switch"><Link href={signIn}>Back to sign in</Link></p>
-        <details className="auth-help"><summary>Need help?</summary>
+        {!manualReset && <details className="auth-help"><summary>Need help?</summary>
           <p>If your email doesn’t arrive, <Link href="/contact">contact {brand.short}</Link>. Staff can verify your identity by phone and send a private reset link on WhatsApp.</p>
-        </details>
+        </details>}
       </>}
       {mode === 'reset' && <p className="auth-switch"><Link href={forgot}>Request a new reset link</Link></p>}
       {mode === 'terms' && <form action={signOut} className="centre-google auth-alternate"><AccountSubmit secondary busy="Signing out…">Sign out</AccountSubmit></form>}
