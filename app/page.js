@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { getAccountSession } from '../lib/course-access'
+import { BrandMark } from './site-header'
 import { CatalogueBrowser } from './catalogue-browser'
 import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-courses'
 import { getCatalogue } from './catalogue-data'
@@ -15,28 +18,36 @@ const features = [
   { icon: 'award', title: 'Certificates', text: 'Complete a course and earn a certificate anyone can verify online.' },
 ]
 
-// Decorative product preview that replaces the old stock photo.
+// Decorative preview of the real learner app (sample data), framed as a phone.
 function HeroVisual() {
-  return <div className="hero-visual" aria-hidden="true">
+  return <div className="hero-visual product-preview" aria-hidden="true">
     <span className="hv-orb hv-orb-a" />
-    <div className="hv-glass hv-main">
-      <div className="hv-head">
-        <span className="hv-icon"><Icon name="play" /></span>
-        <span><span className="hv-kicker">Continue learning</span><span className="hv-title">ServiceNow Fundamentals</span></span>
-        <span className="hv-ring"><span>68%</span></span>
-      </div>
-      <div className="hv-bar"><span /></div>
-      <div className="hv-meta"><span>14 of 20 lessons</span><span>6 left</span></div>
-      <div className="hv-rows">
-        <div className="hv-row"><Icon name="circleCheck" className="done" />Platform overview<em>12 min</em></div>
-        <div className="hv-row"><Icon name="circleCheck" className="done" />Lists, forms and filters<em>18 min</em></div>
-        <div className="hv-row is-next"><Icon name="play" className="next" />Incident management<em>Up next</em></div>
+    <div className="pv-phone">
+      <div className="pv-screen">
+        <div className="pv-status"><span>9:41</span><span className="pv-island" /><span className="pv-signal" /></div>
+        <div className="pv-header"><BrandMark className="pv-logo" /><span className="pv-avatar">AK</span></div>
+        <p className="pv-date">Monday, 14 December</p>
+        <p className="pv-hello">Good evening, Ananya</p>
+        <div className="pv-stats">
+          <span><b className="tone-violet"><Icon name="book" /></b><strong>3</strong><small>Courses</small></span>
+          <span><b className="tone-rose"><Icon name="flame" /></b><strong>12</strong><small>Day streak</small></span>
+        </div>
+        <div className="pv-card pv-next">
+          <div><small>Up next</small><strong>Incident management</strong><span className="pv-button">Continue <Icon name="arrow" /></span></div>
+          <span className="pv-ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" /><circle cx="22" cy="22" r="18" /></svg><em>68%</em></span>
+        </div>
+        <div className="pv-card pv-session">
+          <span className="pv-cal"><small>DEC</small><strong>14</strong></span>
+          <div><small>Today · 7:00 PM IST</small><strong>Live class: Flow Designer</strong></div>
+        </div>
+        <div className="pv-tabbar">
+          <span className="is-active"><Icon name="home" /></span><span><Icon name="book" /></span>
+          <span><Icon name="target" /></span><span><Icon name="compass" /></span><span><Icon name="user" /></span>
+        </div>
       </div>
     </div>
     <div className="hv-glass hv-chip hv-cert"><span className="hv-chip-icon"><Icon name="award" /></span>
       <span>Certificate earned<small>Verifiable online</small></span></div>
-    <div className="hv-glass hv-chip hv-live"><span className="hv-chip-icon"><span className="hv-pulse" /></span>
-      <span>Live class<small>Today · 7:00 PM IST</small></span></div>
     <div className="hv-glass hv-chip hv-score"><span className="hv-chip-icon"><Icon name="clipboard" /></span>
       <span>Assessment<small>Passed · 92%</small></span></div>
     <span className="hv-orb hv-orb-b" />
@@ -44,6 +55,8 @@ function HeroVisual() {
 }
 
 export default async function Home({ searchParams }) {
+  const session = await getAccountSession()
+  if (session.user && session.role === 'learner' && !session.termsRequired) redirect('/dashboard')
   const demo = demoModeEnabled()
   const { courses, message } = demo ? { courses: getDemoCourses() } : await getCatalogue()
   const query = await searchParams

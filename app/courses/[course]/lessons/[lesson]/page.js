@@ -6,6 +6,9 @@ import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { openLesson } from '../../actions'
 import { dateTimeInIndia } from '../../../../../lib/dates'
+import { Icon } from '../../../../icons'
+import { ProgressRing } from '../../../../dashboard/learner-widgets'
+import { LessonBar } from './lesson-bar'
 
 function drivePreview(link) {
   if (!link) return null
@@ -24,6 +27,9 @@ export default async function LessonPage({ params, searchParams }) {
     client.from('lesson_progress').select('completed_at').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
     client.from('course_attendance').select('marked_at,present').eq('lesson_id', lesson).eq('learner_id', user.id).maybeSingle(),
     client.rpc('read_lesson_recording', { course, lesson }),
+    client.rpc('learner_lesson_outline', { course }),
+    client.from('lesson_progress').select('lesson_id,completed_at').eq('course_id', course).eq('learner_id', user.id),
+    client.from('courses').select('title').eq('id', course).maybeSingle(),
   ])
   const [entry, enrolment] = await Promise.all([
     client.from('lessons').select('title,module_title,body,meet_url,has_handout,session_starts_at')
@@ -37,8 +43,21 @@ export default async function LessonPage({ params, searchParams }) {
   </Suspense>
 }
 
+function OutlineRow({ course, item, current, done }) {
+  const state = item.locked ? 'locked' : item.id === current ? 'current' : done ? 'done' : undefined
+  const icon = item.locked ? 'lock' : done ? 'check' : item.session_starts_at ? 'video' : 'play'
+  return <li data-state={state}>
+    {item.locked || item.id === current ? <div className="outline-row" aria-current={item.id === current ? 'page' : undefined}>
+      <span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span><span className="outline-title">{item.title}</span>
+    </div> : <form action={openLesson.bind(null, course, item.id, false)}>
+      <button className="outline-row"><span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span>
+        <span className="outline-title">{item.title}</span></button>
+    </form>}
+  </li>
+}
+
 async function LessonContent({ course, lesson, record, searchParams, lessonDetails }) {
-  const [progress, attendance, recording] = await lessonDetails
+  const [progress, attendance, recording, outline, courseProgress, courseRecord] = await lessonDetails
   if (progress.error) throw new Error('Lesson could not load')
   const query = await searchParams
   const startsAt = record.session_starts_at && Date.parse(record.session_starts_at)
@@ -46,30 +65,72 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
   const completedAt = progress.data?.completed_at
   const completed = completedAt && (!startsAt || Date.parse(completedAt) >= startsAt)
   const preview = drivePreview(recording.data)
-  return <main id="main" className="shell">
-    <p className="crumbs"><Link href="/dashboard">My learning</Link> <span aria-hidden="true"> / </span> <Link href={`/courses/${course}`}>Course</Link></p>
-    {record.module_title && <p className="subject">{record.module_title}</p>}
-    <h1>{record.title}</h1>
-    <article className="panel">
-      {record.body && <div className="lesson-content"><Markdown skipHtml components={{
-        img: ({ node, ...props }) => <img {...props} loading="lazy" referrerPolicy="no-referrer" />,
-      }}>{record.body}</Markdown></div>}
-      {record.session_starts_at && <p>Session <time dateTime={record.session_starts_at}>{dateTimeInIndia(record.session_starts_at)} IST</time></p>}
-      {preview && <iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`} loading="lazy"
-        referrerPolicy="no-referrer" allowFullScreen />}
-      <div className="account-links">
-        {recording.data && <a href={recording.data}>Open recording in Google Drive</a>}
-        {record.meet_url && <a href={record.meet_url}>Join on Google Meet</a>}
-        {record.has_handout && <a href={`/courses/${course}/lessons/${lesson}/handout`}>Download the PDF</a>}
-      </div>
+  const items = outline.data ?? []
+  const finishedAt = new Map((courseProgress.data ?? []).map(row => [row.lesson_id, row.completed_at]))
+  const isDone = item => {
+    const at = finishedAt.get(item.id)
+    return Boolean(at) && (!item.session_starts_at || Date.parse(at) >= Date.parse(item.session_starts_at))
+  }
+  const index = items.findIndex(item => item.id === lesson)
+  const open = item => item && !item.locked
+  const previous = index > 0 ? items.slice(0, index).reverse().find(open) : null
+  const following = index >= 0 ? items.slice(index + 1).find(open) : null
+  const regular = items.filter(item => !item.is_special)
+  const doneCount = regular.filter(item => item.id === lesson && completed ? true : isDone(item)).length
+  const courseTitle = courseRecord.data?.title ?? 'Course'
+  const modules = []
+  for (const item of items) {
+    const key = item.module_title || ''
+    if (!modules.length || modules.at(-1).title !== key) modules.push({ title: key, items: [] })
+    modules.at(-1).items.push(item)
+  }
+  return <main id="main" className="shell lesson-layout">
+    <p className="crumbs"><Link href={`/courses/${course}`}>{courseTitle}</Link></p>
+    <article className="lesson-main">
+      {preview && <div className="lesson-player"><iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`}
+        referrerPolicy="no-referrer" allowFullScreen /></div>}
+      <header className="lesson-head">
+        {record.module_title && <p className="subject">{record.module_title}</p>}
+        <h1>{record.title}</h1>
+        {record.session_starts_at && <p className="lesson-when"><Icon name="calendar" />Live session ·{' '}
+          <time dateTime={record.session_starts_at}>{dateTimeInIndia(record.session_starts_at)} IST</time></p>}
+      </header>
+      {(record.meet_url || recording.data || record.has_handout) && <div className="lesson-resources">
+        {record.meet_url && <a className="resource-chip resource-live" href={record.meet_url} target="_blank" rel="noopener noreferrer"><Icon name="video" />Join on Google Meet</a>}
+        {recording.data && <a className="resource-chip" href={recording.data} target="_blank" rel="noopener noreferrer"><Icon name="play" />Open recording in Google Drive</a>}
+        {record.has_handout && <a className="resource-chip" href={`/courses/${course}/lessons/${lesson}/handout`}><Icon name="download" />Download the PDF</a>}
+      </div>}
       {query.progress === 'error' && <p className="notice" role="status">Progress could not be saved. Please try again.</p>}
       {attendance.data && (!startsAt || Date.parse(attendance.data.marked_at) >= startsAt) &&
-        <p>Google Meet attendance: {attendance.data.present ? 'Present' : 'Absent'}</p>}
-      {upcoming || query.progress === 'early' ? <p role="status">You can mark this lesson complete after the session starts.</p>
-        : completed ? <p role="status">Lesson completed</p>
-        : <form className="lesson-action" action={openLesson.bind(null, course, lesson, true)}>
-          <button className="button">Mark complete</button>
+        <p className="notice">Google Meet attendance: {attendance.data.present ? 'Present' : 'Absent'}</p>}
+      {record.body && <div className="panel lesson-content"><Markdown skipHtml components={{
+        img: ({ node, ...props }) => <img {...props} loading="lazy" referrerPolicy="no-referrer" />,
+      }}>{record.body}</Markdown></div>}
+      {(previous || following) && <nav className="lesson-pager" aria-label="Lesson navigation">
+        {previous ? <form action={openLesson.bind(null, course, previous.id, false)}>
+          <button className="pager-link"><Icon name="chevronLeft" /><span><small>Previous</small>{previous.title}</span></button>
+        </form> : <span />}
+        {following && <form action={openLesson.bind(null, course, following.id, false)}>
+          <button className="pager-link pager-next"><span><small>Next</small>{following.title}</span><Icon name="chevronRight" /></button>
         </form>}
+      </nav>}
+      <LessonBar completed={Boolean(completed)} completeAction={openLesson.bind(null, course, lesson, true)}
+        blocked={upcoming || query.progress === 'early' ? 'You can mark this lesson complete after the session starts.' : null}
+        nextAction={following ? openLesson.bind(null, course, following.id, false) : null} nextTitle={following?.title}
+        progressLabel={regular.length ? `${doneCount} of ${regular.length} done` : null} />
     </article>
+    {items.length > 0 && <aside className="lesson-outline" aria-label="Lessons in this course">
+      <div className="lesson-outline-card">
+        <div className="lesson-outline-head">
+          <ProgressRing value={doneCount} max={regular.length || 1} size={48} stroke={5} label={`${doneCount} of ${regular.length} lessons complete`} />
+          <div><p className="buy-label">Course</p><p className="lesson-outline-title">{courseTitle}</p></div>
+        </div>
+        <div className="lesson-outline-list">{modules.map((group, groupIndex) => <div key={groupIndex} className="outline-group">
+          {group.title && <p className="outline-module">{group.title}</p>}
+          <ol>{group.items.map(item => <OutlineRow key={item.id} course={course} item={item} current={lesson}
+            done={item.id === lesson ? Boolean(completed) : isDone(item)} />)}</ol>
+        </div>)}</div>
+      </div>
+    </aside>}
   </main>
 }

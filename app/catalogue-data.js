@@ -10,13 +10,14 @@ export async function getCatalogue() {
   try {
     const db = createClient(connection.url, connection.key, { auth: { persistSession: false } })
     const { data, error } = await db.from('courses')
-      .select('id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment')
+      .select('id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment,thumbnail_url')
       .eq('status', 'published')
       .order('title')
       .order('id')
       .abortSignal(AbortSignal.timeout(5000))
     if (!error && Array.isArray(data)) return { courses: data.map(course => ({
       id: course.id, title: course.title, summary: course.summary, category: course.category, level: course.level,
+      thumbnail: course.thumbnail_url || null,
       duration: courseLength(course.duration_minutes),
       price: course.price_paise ? `${formatInr(course.price_paise).replace(/\.00$/, '')}${course.tax_basis_points > 0 ? ' + tax' : ''}`
         : course.free_enrolment ? 'Free' : null,

@@ -236,7 +236,7 @@ test('catalogue requests only public fields and published status, and renders te
   const url = new URL(request.url, 'http://127.0.0.1')
   assert.equal(url.pathname, '/rest/v1/courses')
   // Card details are the same public fields the course page already shows to signed-out visitors.
-  assert.equal(url.searchParams.get('select'), 'id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment')
+  assert.equal(url.searchParams.get('select'), 'id,title,summary,category,level,duration_minutes,price_paise,tax_basis_points,free_enrolment,thumbnail_url')
   assert.equal(url.searchParams.get('status'), 'eq.published')
   assert.equal(url.searchParams.get('order'), 'title.asc,id.asc')
   assert.equal(request.key, publishableKey)

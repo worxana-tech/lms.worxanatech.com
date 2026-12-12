@@ -13,6 +13,8 @@ import { dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
 import { PurchaseAccess } from '../../purchase-access'
 import { courseLength } from '../../course-length'
+import { Icon } from '../../icons'
+import { ProgressRing } from '../../dashboard/learner-widgets'
 
 function CheckoutForm({ action, label }) {
   return <form action={action} className="checkout-form">
@@ -83,100 +85,126 @@ export default async function CoursePage({ params, searchParams }) {
   const total = (price ?? 0) + tax
   const regularLessons = lessons?.filter(lesson => !lesson.is_special) ?? []
   const next = nextCourseLesson(regularLessons, progress ?? [])
-  return <main id="main" className="shell course-page">
-    <p className="crumbs"><Link href={enrolment ? "/dashboard" : "/catalogue"}>{enrolment ? "My learning" : "Course catalogue"}</Link></p>
-    <section className="panel course-hero" aria-labelledby="course-title">
-      <div>
-        <h1 id="course-title">{record.title}</h1>
-        {record.summary && <p className="course-copy">{record.summary}</p>}
-        <ul className="course-facts">
-          {record.category && <li>{record.category}</li>}
-          {record.level && <li className="course-level">{record.level}</li>}
-          {record.duration_minutes && <li>{courseLength(record.duration_minutes)}</li>}
-          {record.instructor && <li>Instructor {record.instructor}</li>}
-        </ul>
-      </div>
-      {record.thumbnail_url && <img className="course-thumbnail" src={record.thumbnail_url} width="480" height="270"
-        referrerPolicy="no-referrer" loading="lazy" alt="" />}
-    </section>
-    {enrolment && next && <section className="panel dashboard-card next-learning centre-course-next">
-      <p className="dashboard-kicker">Up next</p>
-      <h2>{next.title}</h2>
-      <p>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} lessons complete</p>
-      <form action={openLesson.bind(null, course, next.id, false)}>
-        <LessonSubmit>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
-      </form>
-    </section>}
-    <div className="course-body">
-    {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
-      {record.description && <p className="course-copy">{record.description}</p>}
-      {(record.prerequisites || record.outcomes) && <div className="course-about-grid">
-        {record.prerequisites && <div><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></div>}
-        {record.outcomes && <div><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></div>}
-      </div>}
-    </section>}
-    {!enrolment && record.price_paise > 0 && <>
-      <p className="course-price">{expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price'} {formatInr(price)}
-        {tax > 0 && <> · Tax {formatInr(tax)} · <strong>Total {formatInr(total)}</strong></>}
-      </p>
-      <PurchaseAccess days={record.default_access_days} />
-    </>}
-    {!enrolment && outline.data?.length > 0 && <section className="panel editor-panel">
-      <h2>Course outline</h2>
-      <ol>{outline.data.map((lesson, index) => <li key={index}>
-        {lesson.module_title && <span className="hint">{lesson.module_title} · </span>}{lesson.title}
-      </li>)}</ol>
-    </section>}
-    {orderNotice && <p className="notice" role="status">{orderNotice}</p>}
-    {quizAvailable && <p><Link href={`/courses/${course}/quiz`}>Course assessment</Link></p>}
-    {loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
-      : !user ? <p className="notice"><Link href={accountPath({ next: "/courses/" + course })}>Sign in</Link> to open your lessons.</p>
-      : profile?.deactivated_at ? <p className="notice">Contact Worxana to restore access to your account.</p>
-      : profile?.role !== 'learner' && !enrolment ? <p><Link href={`/dashboard/courses/${course}`}>Manage this course</Link></p>
-      : !enrolment ? <div className="notice">
-        {expired && <p>Your previous access has ended.</p>}
-        {existingOrder?.status === 'approved' ? <p>Your payment is on record. Contact Worxana to restore course access.</p>
-          : existingOrder ? <p><Link href={`/dashboard/orders/${existingOrder.id}`}>View your existing order</Link></p>
-          : record.price_paise ? <CheckoutForm action={startOrder.bind(null, course)}
-            label={`${expired ? 'Buy this course again' : 'Start order'} · ${formatInr(total)}`} />
-          : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)}>
-          <button className="button">Enrol for free</button>
-        </form> : <p>Contact your Worxana training coordinator to get enrolled.</p>}
-      </div>
-      : lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>
-      : <section aria-labelledby="lesson-list">
-        <h2 id="lesson-list">Lessons</h2>
-        <div className="lesson-summary">
-          <label>{regularLessons.filter(lesson => completed.has(lesson.id)).length} of {regularLessons.length} required lessons completed
-            <progress value={regularLessons.filter(lesson => completed.has(lesson.id)).length} max={regularLessons.length || 1} /></label>
-        </div>
-        <ul className="lesson-grid">{lessons.map(lesson => <li key={lesson.id} data-special={lesson.is_special || undefined}
-          data-state={lesson.locked ? 'locked' : completed.has(lesson.id) ? 'done' : undefined}>
-          {lesson.module_title && <p className="lesson-module">{lesson.module_title}</p>}
-          <h3>{lesson.title}</h3>
-          {lesson.is_special && <p className="lesson-badge">{lesson.locked ? 'Locked special lesson' :
-            `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
-          {!lesson.locked && completed.has(lesson.id) && <p className="lesson-badge">Completed</p>}
-          {lesson.locked ? lesson.special_price_paise ? <>
-            <PurchaseAccess days={lesson.special_access_days} special courseExpiry={lesson.course_expires_at} />
-            <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
-              label={`Unlock lesson · ${formatInr(lesson.special_price_paise + checkoutTax(lesson.special_price_paise, taxRate))}`} />
-            </>
-            : <p>Worxana has not opened this lesson for purchase yet.</p>
-            : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
-            <LessonSubmit>Open lesson</LessonSubmit>
-          </form>}
-        </li>)}</ul>
-      </section>}
-    {enrolment && <section className="panel editor-panel">
-      <h2>Completion certificate</h2>
-      {record.certificate_lessons > 0 && <p>Complete at least {record.certificate_lessons}% of the required lessons.</p>}
-      {record.certificate_quiz === 'required' && <p>Pass the course assessment.</p>}
-      {record.certificate_quiz === 'if_configured' && <p>Pass the course assessment if this course has published one.</p>}
-      {record.certificate_attendance > 0 && <p>Attend at least {record.certificate_attendance}% of the required Meet sessions.</p>}
-      {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
-      <form action={claimCertificate.bind(null, course)}><button className="button">Claim certificate</button></form>
-    </section>}
+  const doneCount = regularLessons.filter(lesson => completed.has(lesson.id)).length
+  const enrolCta = loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
+    : !user ? <div className="buy-action">
+      <Link className="button buy-cta" href={accountPath({ next: '/courses/' + course })}>Sign in to enrol</Link>
+      <p className="buy-note">Already enrolled? Sign in to open your lessons.</p>
     </div>
+    : profile?.deactivated_at ? <p className="notice">Contact Worxana to restore access to your account.</p>
+    : profile?.role !== 'learner' && !enrolment ? <Link className="button buy-cta" href={`/dashboard/courses/${course}`}>Manage this course</Link>
+    : !enrolment ? <div className="buy-action">
+      {expired && <p className="hint">Your previous access has ended.</p>}
+      {existingOrder?.status === 'approved' ? <p className="hint">Your payment is on record. Contact Worxana to restore course access.</p>
+        : existingOrder ? <Link className="button buy-cta" href={`/dashboard/orders/${existingOrder.id}`}>View your order</Link>
+        : record.price_paise ? <CheckoutForm action={startOrder.bind(null, course)}
+          label={`${expired ? 'Buy this course again' : 'Start order'} · ${formatInr(total)}`} />
+        : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)}>
+          <button className="button buy-cta">Enrol for free</button>
+        </form> : <p className="hint">Contact your Worxana training coordinator to get enrolled.</p>}
+    </div> : null
+  return <main id="main" className="shell course-page course-layout">
+    <p className="crumbs"><Link href={enrolment ? '/dashboard/learning' : '/catalogue'}>
+      {enrolment ? 'My courses' : 'Course catalogue'}</Link></p>
+    <div className="course-main">
+      <section className="course-hero-card" aria-labelledby="course-title">
+        <div className="course-hero-art" data-has-image={record.thumbnail_url ? '' : undefined}>
+          {record.thumbnail_url ? <img src={record.thumbnail_url} width="960" height="540" referrerPolicy="no-referrer" alt="" />
+            : <span className="course-card-glyph" aria-hidden="true">{record.title.trim().charAt(0).toUpperCase()}</span>}
+        </div>
+        <div className="course-hero-copy">
+          {record.category && <p className="eyebrow">{record.category}</p>}
+          <h1 id="course-title">{record.title}</h1>
+          {record.summary && <p className="course-copy">{record.summary}</p>}
+          <ul className="course-facts">
+            {record.level && <li className="course-level"><Icon name="layers" />{record.level}</li>}
+            {record.duration_minutes && <li><Icon name="clock" />{courseLength(record.duration_minutes)}</li>}
+            {record.instructor && <li><Icon name="user" />{record.instructor}</li>}
+          </ul>
+        </div>
+      </section>
+      {orderNotice && <p className="notice" role="status">{orderNotice}</p>}
+      {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
+        {record.description && <><h2>About this course</h2><p className="course-copy">{record.description}</p></>}
+        {(record.prerequisites || record.outcomes) && <div className="course-about-grid">
+          {record.prerequisites && <div><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></div>}
+          {record.outcomes && <div><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></div>}
+        </div>}
+      </section>}
+      {!enrolment && outline.data?.length > 0 && <section className="panel course-outline" aria-labelledby="outline-title">
+        <h2 id="outline-title">Course outline</h2>
+        <ol className="outline-list">{outline.data.map((lesson, index) => <li key={index}>
+          <span className="outline-index" aria-hidden="true">{index + 1}</span>
+          <div>{lesson.module_title && <span className="hint">{lesson.module_title}</span>}<strong>{lesson.title}</strong></div>
+        </li>)}</ol>
+      </section>}
+      {enrolment && !loadError && (lessons.length === 0 ? <p className="notice">Lessons will appear here when Worxana publishes them.</p>
+        : <section aria-labelledby="lesson-list" className="course-lessons">
+          <div className="section-heading"><h2 id="lesson-list">Lessons</h2><span className="hint">{doneCount} of {regularLessons.length} required complete</span></div>
+          <ul className="lesson-grid">{lessons.map((lesson, index) => <li key={lesson.id} data-special={lesson.is_special || undefined}
+            data-state={lesson.locked ? 'locked' : completed.has(lesson.id) ? 'done' : next?.id === lesson.id ? 'next' : undefined}
+            style={{ '--i': Math.min(index, 10) }}>
+            <span className="lesson-state" aria-hidden="true"><Icon name={lesson.locked ? 'lock' : completed.has(lesson.id) ? 'check' : lesson.session_starts_at ? 'video' : 'play'} /></span>
+            <div className="lesson-text">
+              {lesson.module_title && <p className="lesson-module">{lesson.module_title}</p>}
+              <h3>{lesson.title}</h3>
+              {lesson.is_special && <p className="lesson-badge">{lesson.locked ? 'Locked special lesson' :
+                `Special lesson · Access ends ${dateTimeInIndia(lesson.expires_at)} IST`}</p>}
+              {!lesson.locked && completed.has(lesson.id) && <p className="lesson-badge">Completed</p>}
+            </div>
+            {lesson.locked ? lesson.special_price_paise ? <div className="lesson-unlock">
+              <PurchaseAccess days={lesson.special_access_days} special courseExpiry={lesson.course_expires_at} />
+              <CheckoutForm action={startLessonOrder.bind(null, course, lesson.id)}
+                label={`Unlock lesson · ${formatInr(lesson.special_price_paise + checkoutTax(lesson.special_price_paise, taxRate))}`} />
+            </div>
+              : <p className="hint">Worxana has not opened this lesson for purchase yet.</p>
+              : <form action={openLesson.bind(null, course, lesson.id, false)} className="lesson-action">
+                <LessonSubmit>Open</LessonSubmit>
+              </form>}
+          </li>)}</ul>
+        </section>)}
+      {enrolment && <section className="panel course-certificate" aria-labelledby="certificate-title">
+        <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>
+        <div>
+          <h2 id="certificate-title">Completion certificate</h2>
+          <ul className="check-list">
+            {record.certificate_lessons > 0 && <li>Complete at least {record.certificate_lessons}% of the required lessons.</li>}
+            {record.certificate_quiz === 'required' && <li>Pass the course assessment.</li>}
+            {record.certificate_quiz === 'if_configured' && <li>Pass the course assessment if this course has published one.</li>}
+            {record.certificate_attendance > 0 && <li>Attend at least {record.certificate_attendance}% of the required Meet sessions.</li>}
+          </ul>
+          {certificate === 'ineligible' && <p className="notice" role="status">The certificate is unavailable until the requirements are met.</p>}
+          <form action={claimCertificate.bind(null, course)}><button className="button secondary">Claim certificate</button></form>
+        </div>
+      </section>}
+    </div>
+    <aside className="buy-panel" aria-label={enrolment ? 'Your progress' : 'Enrolment'}>
+      <div className="buy-card">
+        {enrolment ? <>
+          <div className="buy-progress">
+            <ProgressRing value={doneCount} max={regularLessons.length || 1} size={76} stroke={8}
+              label={`${doneCount} of ${regularLessons.length} lessons complete`} />
+            <div><p className="buy-label">Your progress</p><p className="buy-big">{doneCount}<small> / {regularLessons.length} lessons</small></p></div>
+          </div>
+          {next ? <form action={openLesson.bind(null, course, next.id, false)}>
+            <p className="buy-next">Up next · <strong>{next.title}</strong></p>
+            <LessonSubmit arrow>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
+          </form> : regularLessons.length > 0 && <p className="hint">You’re up to date with this course.</p>}
+          {quizAvailable && <Link className="button secondary buy-cta" href={`/courses/${course}/quiz`}><Icon name="clipboard" />Course assessment</Link>}
+        </> : <>
+          <p className="buy-label">{record.price_paise > 0 ? (expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price')
+            : record.free_enrolment ? 'Enrolment' : 'Access'}</p>
+          <p className="buy-big">{record.price_paise > 0 ? formatInr(price).replace(/\.00$/, '') : record.free_enrolment ? 'Free' : 'By invitation'}</p>
+          {record.price_paise > 0 && tax > 0 && <p className="buy-tax">+ {formatInr(tax)} tax · <strong>Total {formatInr(total)}</strong></p>}
+          {record.price_paise > 0 && <PurchaseAccess days={record.default_access_days} />}
+          {enrolCta}
+          <ul className="buy-includes">
+            <li><Icon name="video" />Live classes on Google Meet</li>
+            <li><Icon name="layers" />Lessons and recordings</li>
+            <li><Icon name="award" />Verifiable certificate</li>
+          </ul>
+        </>}
+      </div>
+    </aside>
   </main>
 }
