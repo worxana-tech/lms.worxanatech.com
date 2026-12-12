@@ -1,7 +1,9 @@
+import { SetupChecklist, loadChecklist } from './setup-checklist'
 import Link from 'next/link'
 import { courseEditorUrl } from '../editor-links'
 
-export function CourseEditorHeader({ course, title, role, active, status }) {
+export async function CourseEditorHeader({ course, title, role, active, status, client, checklist }) {
+  const setup = checklist === undefined ? await loadChecklist(client, course) : checklist
   const assessment = active === 'assessment'
   return <>
     <p className="crumbs"><Link href="/dashboard/courses">All courses</Link></p>
@@ -17,10 +19,12 @@ export function CourseEditorHeader({ course, title, role, active, status }) {
         ['schedule', 'Schedule', courseEditorUrl(course, { view: 'schedule' })],
         ['batches', 'Batches', courseEditorUrl(course, { view: 'batches' })],
         ['certificate', 'Certificate', courseEditorUrl(course, { view: 'certificate' })],
+        ['notifications', 'Notifications', courseEditorUrl(course, { view: 'notifications' })],
         ['assessment', 'Assessment', courseEditorUrl(course) + '/quiz'],
         ['attendance', 'Attendance', courseEditorUrl(course, { view: 'attendance' })],
         ...(role === 'super_admin' ? [['access', 'Pricing and access', courseEditorUrl(course, { view: 'access' })]] : []),
       ].map(([key, label, href]) => <Link key={key} prefetch={false} href={href} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}
     </nav>
+    <SetupChecklist checklist={setup} course={course} />
   </>
 }

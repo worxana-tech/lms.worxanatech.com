@@ -32,6 +32,7 @@ async function as(user, check) {
 }
 
 const schedule = {
+  notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true,
   language: 'English', duration_minutes: 600, weekly_effort_hours: 4, lesson_order: 'free', lesson_release: 'all',
   join_window_minutes: 15, recording_access: 'access', access_mode: 'days', default_access_days: 90, after_expiry: 'results', enrolment_kind: 'open',
   certificate_enabled: false,
@@ -60,7 +61,7 @@ const issues = course => as(admin, () => db.query('select public.course_setup_is
 test('a new course cannot be published until every schedule rule is chosen, and live courses cannot lose one', async () => {
   let course
   await as(admin, async () => {
-    ;({ rows: [{ id: course }] } = await db.query("insert into public.courses (title,certificate_enabled) values ('Blank schedule',false) returning id"))
+    ;({ rows: [{ id: course }] } = await db.query("insert into public.courses (title,certificate_enabled,notify_class,notify_lesson,notify_access,notify_results,notify_certificate) values ('Blank schedule',false,false,false,false,true,true) returning id"))
   })
   assert.deepEqual(await issues(course), ['Course language', 'Total hours', 'Weekly effort', 'Lesson order', 'How lessons are released',
     'When the Join button appears', 'How long recordings stay available', 'How learners join', 'Access period',

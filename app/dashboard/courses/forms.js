@@ -16,7 +16,14 @@ export const messages = {
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   'special-sold': 'Archive this special lesson if it has already been ordered.',
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
-  blocked: 'This course can’t be published yet. Choose the settings listed below first.',
+  blocked: 'Finish the required items in Setup before publishing.',
+  copied: 'Settings copied. Review the setup checklist before publishing.',
+  'copy-blocked': 'Copying would leave required settings missing on a published course. Finish the source settings or copy fewer groups.',
+  'copy-changed': 'The settings changed after your preview. Review them again before copying.',
+  'copy-invalid': 'Settings could not be copied. Check the source and groups and try again.',
+  'copy-image': 'Could not copy the signature image. The course settings are unchanged.',
+  'copy-orders': 'Close or approve open orders before switching to batches.',
+  'copy-cleanup': 'Copy failed. Ask a Super Admin to check for an unused signature upload.',
   'session-end': 'A live session needs an end time after its start time.',
   'batch-special': 'A special lesson is for every batch. Choose “Every batch” or untick “Special paid lesson”.',
   'batch-required': 'Choose the learner’s batch.',
@@ -28,7 +35,7 @@ export function StudioNotice({ status }) {
   return <p className="notice" role="status">{messages[status]}</p>
 }
 
-export function CourseForm({ course }) {
+export function CourseForm({ course, ready = false }) {
   return <form action={saveCourse.bind(null, course?.id ?? null)}>
     <fieldset>
       <legend>Course basics</legend>
@@ -54,10 +61,11 @@ export function CourseForm({ course }) {
       <legend>Publishing</legend>
       <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
         <option value="draft">Draft</option>
-        <option value="published">Published</option>
+        <option value="published" disabled={!ready && course?.status !== 'published'}>Published{!ready && course?.status !== 'published' ? ' · Finish setup first' : ''}</option>
         <option value="unpublished">Unpublished</option>
         <option value="archived">Archived</option>
       </select></label>
+      {!ready && course?.status !== 'published' && <p className="hint">Finish setup first to enable publishing.</p>}
     </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
   </form>

@@ -49,7 +49,7 @@ export default async function QuizEditor({ params, searchParams }) {
   const done = checklist.filter(item => item.done).length
   const base = `/dashboard/courses/${course}/quiz/${quizId}`
   return <main id="main" className="shell quiz-editor">
-    <CourseEditorHeader course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
+    <CourseEditorHeader client={client} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
     <p className="crumbs"><Link href={`/dashboard/courses/${course}/quiz`}>All quizzes in this course</Link></p>
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     <section className="panel quiz-overview" aria-labelledby="quiz-title">

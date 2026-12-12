@@ -9,7 +9,9 @@ import { courseEditorUrl } from '../editor-links'
 import { CertificateSettings } from './certificate-settings'
 import { ScheduleSettings } from './schedule-settings'
 import { Batches } from './batches'
-import { scheduleChecklist } from '../schedule-rules'
+import { NotificationSettings } from './notification-settings'
+import { CopySettings } from './copy-settings'
+import { loadChecklist } from './setup-checklist'
 
 const lessonFields = 'id,title,module_title,position,published,archived_at,is_special,release_at,release_after_days,batch_id'
 
@@ -18,11 +20,14 @@ export default async function EditCourse({ params, searchParams }) {
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
-  const view = ['settings', 'schedule', 'batches', 'certificate', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
+  const view = ['settings', 'schedule', 'batches', 'certificate', 'notifications', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
   if (view === 'access' && role !== 'super_admin') notFound()
-  const { data: record, error } = await client.from('courses')
-    .select(['settings', 'schedule', 'certificate', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind')
-    .eq('id', course).maybeSingle()
+  const [{ data: record, error }, checklist] = await Promise.all([
+    client.from('courses')
+      .select(['settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind')
+      .eq('id', course).maybeSingle(),
+    loadChecklist(client, course),
+  ])
   if (error) throw new Error('Course editor could not load')
   if (!record) notFound()
   // Active batches, for the schedule checklist and the batch pickers on lessons and grants.
@@ -31,9 +36,15 @@ export default async function EditCourse({ params, searchParams }) {
     : []
 
   return <main id="main" className="shell workspace-page">
-    <CourseEditorHeader course={course} title={record.title} role={role} active={view} status={record.status} />
-    {!['certificate', 'schedule', 'batches'].includes(view) && <StudioNotice status={query.status} />}
-    {view === 'settings' && <CourseSettings client={client} course={record} />}
+    <CourseEditorHeader checklist={checklist} course={course} title={record.title} role={role} active={view} status={record.status} />
+    {!['certificate', 'notifications', 'schedule', 'batches'].includes(view) && <StudioNotice status={query.status} />}
+    {view === 'settings' && <>
+      <CopySettings client={client} course={record} query={query} />
+      <section className="panel editor-panel"><h2>Course settings</h2>
+        <CourseForm course={record} ready={Boolean(checklist && checklist.done === checklist.total)} />
+      </section>
+    </>}
+    {view === 'notifications' && <NotificationSettings course={record} status={query.status} />}
     {view === 'schedule' && <ScheduleSettings course={record} status={query.status} batchCount={batches.length} />}
     {view === 'batches' && <Batches client={client} course={record} selected={query.batch} status={query.status} />}
     {view === 'certificate' && <CertificateView client={client} course={record} status={query.status} />}
@@ -41,24 +52,6 @@ export default async function EditCourse({ params, searchParams }) {
     {view === 'attendance' && <Attendance client={client} course={course} batches={batches} />}
     {view === 'lessons' && <Lessons client={client} course={course} role={role} selected={query.lesson} batches={record.enrolment_kind === 'batches' ? batches : null} />}
   </main>
-}
-
-async function CourseSettings({ client, course }) {
-  const scheduleLabels = new Set([...scheduleChecklist({}).map(item => item.label), 'Access end date has passed'])
-  const batchLabel = 'At least one batch'
-  const { data: issues } = await client.rpc('course_setup_issues', { course: course.id })
-  return <section className="panel editor-panel"><h2>Course settings</h2>
-    {issues?.length > 0 && <div className="notice setup-issues" role="status">
-      <p><strong>Before this course can be published, choose:</strong></p>
-      <ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
-      <p className="setup-links">
-        {issues.some(issue => scheduleLabels.has(issue)) && <Link href={courseEditorUrl(course.id, { view: 'schedule' })}>Open schedule</Link>}
-        {issues.includes(batchLabel) && <Link href={courseEditorUrl(course.id, { view: 'batches', batch: 'new' })}>Add a batch</Link>}
-        {issues.some(issue => !scheduleLabels.has(issue) && issue !== batchLabel) && <Link href={courseEditorUrl(course.id, { view: 'certificate' })}>Open certificate settings</Link>}
-      </p>
-    </div>}
-    <CourseForm course={course} />
-  </section>
 }
 
 async function CertificateView({ client, course, status }) {

@@ -60,7 +60,8 @@ function fixtureApi() {
     if (pathname === '/auth/v1/logout') return response.writeHead(204).end()
     if (pathname === '/rest/v1/courses') {
       if (request.method === 'PATCH') return send({ id: course })
-      const rows = account && (account !== admin || searchParams.has('id')) ? [{ id: course, title: courseTitle, status: 'published' }] : []
+      const rows = account && (account !== admin || searchParams.has('id')) ? [{ id: course, title: courseTitle, status: 'published',
+        notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true }] : []
       if (request.method === 'HEAD') {
         const count = searchParams.get('status') === 'eq.draft' ? 0 : rows.length
         return send([], 200, { 'Content-Range': count ? '0-0/1' : '*/0' })
@@ -71,9 +72,16 @@ function fixtureApi() {
     switch (pathname) {
       case '/auth/v1/user': return send(account.session.user)
       case '/rest/v1/profiles': return send({ role: account.role, deactivated_at: null, terms_required: false })
+      case '/rest/v1/rpc/refresh_my_notifications': return send(null)
+      case '/rest/v1/rpc/course_setup_checklist': return send([
+        { area: 'Notifications', label: 'Results notice', done: true, applies: true },
+      ])
       case '/rest/v1/learner_notifications': return send(account === learner && searchParams.get('learner_id') === 'eq.' + learner.session.user.id ? [
         { id: record(13), kind: 'assessment', entity_id: course, message: 'Your assessment is ready.', created_at: placed },
         { id: record(14), kind: 'coupon', entity_id: order, message: 'You have a reward coupon.', created_at: placed },
+        { id: record(15), kind: 'class', entity_id: lesson, message: 'Class reminder', created_at: placed },
+        { id: record(16), kind: 'lesson', entity_id: lesson, message: 'New lesson open', created_at: placed },
+        { id: record(17), kind: 'access', entity_id: course, message: 'Access ending soon', created_at: placed },
       ] : [])
       case '/rest/v1/rpc/learner_course_overview': return send(account === learner ? [{
         course_id: course, title: courseTitle, total_lessons: 2, completed_lessons: 1,
@@ -82,6 +90,7 @@ function fixtureApi() {
       case '/rest/v1/rpc/learner_lesson_outline': return send(outline)
       case '/rest/v1/lesson_progress': return send(searchParams.has('lesson_id') ? null : [{ lesson_id: finishedLesson, completed_at: placed }])
       case '/rest/v1/lessons': {
+        if (searchParams.get('select') === 'id,course_id') return send([{ id: lesson, course_id: course }])
         if (request.method === 'PATCH') {
           managedLesson = { ...managedLesson, ...await payload() }
           return send({ id: lesson })
@@ -215,6 +224,10 @@ test('Home, account forms and workspace navigation work across roles and display
     await assessment.waitFor()
     assert.equal(await assessment.getAttribute('href'), '/courses/' + course + '/quiz')
     assert.equal(await sheet.getByText('You have a reward coupon.').evaluate(node => node.closest('a')), null)
+    for (const message of ['Class reminder', 'New lesson open']) {
+      assert.equal(await sheet.getByText(message).evaluate(node => node.closest('a').getAttribute('href')), lessonPath)
+    }
+    assert.equal(await sheet.getByText('Access ending soon').evaluate(node => node.closest('a').getAttribute('href')), '/courses/' + course)
     const notifications = await phone.locator('.notification-sheet').boundingBox()
     assert.ok(notifications && notifications.x >= 0 && notifications.x + notifications.width <= 320)
     await assessment.focus()
@@ -373,12 +386,23 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByRole('button', { name: 'Save course', exact: true }).click()
     await desktop.getByText('Changes saved.', { exact: true }).waitFor()
     assert.equal(new URL(desktop.url()).searchParams.get('view'), 'settings')
+    await sections.getByRole('link', { name: 'Notifications', exact: true }).click()
+    const ruleForm = desktop.locator('.notification-settings')
+    await ruleForm.getByRole('heading', { name: 'Notifications' }).waitFor()
+    const minutes = ruleForm.locator('input[name="reminder_minutes"]')
+    assert.equal(await minutes.isVisible(), false)
+    await ruleForm.locator('input[name="notify_class"][value="yes"] + span').click()
+    await minutes.fill('30')
+    await ruleForm.getByRole('button', { name: 'Save notifications' }).click()
+    await ruleForm.getByText('Notification settings saved.').waitFor()
     await sections.getByRole('link', { name: 'Attendance', exact: true }).click()
     await desktop.getByRole('link', { name: 'Prioritise a major incident', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Attendance register', exact: true }).waitFor()
     await desktop.getByRole('link', { name: 'Back to attendance', exact: true }).click()
     await sections.getByRole('link', { name: 'Assessment', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Manage assessment', exact: true }).waitFor()
+    await desktop.locator('.course-checklist summary').click()
+    await desktop.locator('.course-checklist').getByRole('link', { name: /Results notice/ }).waitFor()
     await sections.getByRole('link', { name: 'Pricing and access', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Grant course access', exact: true }).waitFor()
 
