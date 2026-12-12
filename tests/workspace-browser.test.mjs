@@ -74,6 +74,8 @@ function fixtureApi() {
       case '/rest/v1/profiles': return send({ role: account.role, deactivated_at: null, terms_required: false })
       case '/rest/v1/rpc/refresh_my_notifications': return send(null)
       case '/rest/v1/rpc/course_setup_checklist': return send([
+        { area: 'Schedule', label: 'Language', done: true, applies: true },
+        { area: 'Certificate', label: 'Quizzes', done: true, applies: true },
         { area: 'Notifications', label: 'Results notice', done: true, applies: true },
       ])
       case '/rest/v1/learner_notifications': return send(account === learner && searchParams.get('learner_id') === 'eq.' + learner.session.user.id ? [
@@ -389,12 +391,38 @@ test('Home, account forms and workspace navigation work across roles and display
     await sections.getByRole('link', { name: 'Notifications', exact: true }).click()
     const ruleForm = desktop.locator('.notification-settings')
     await ruleForm.getByRole('heading', { name: 'Notifications' }).waitFor()
+    const previousViewport = desktop.viewportSize()
+    await desktop.setViewportSize({ width: 1440, height: 950 })
+    await desktop.locator('.course-checklist summary').click()
+    const headings = await desktop.locator('.checklist-areas h3').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+    assert.equal(headings.length, 3)
+    assert.ok(Math.max(...headings) - Math.min(...headings) < 1)
+    await desktop.locator('.course-checklist summary').click()
+    const optionHeights = () => ruleForm.locator('.notice-rule').first().locator('.rule-option > span')
+      .evaluateAll(nodes => nodes.map(node => node.offsetHeight))
+    const before = await optionHeights()
+    assert.equal(before.length, 2)
+    assert.equal(before[0], before[1])
     const minutes = ruleForm.locator('input[name="reminder_minutes"]')
     assert.equal(await minutes.isVisible(), false)
     await ruleForm.locator('input[name="notify_class"][value="yes"] + span').click()
     await minutes.fill('30')
+    assert.deepEqual(await optionHeights(), before)
     await ruleForm.getByRole('button', { name: 'Save notifications' }).click()
     await ruleForm.getByText('Notification settings saved.').waitFor()
+    await desktop.setViewportSize({ width: 375, height: 844 })
+    await desktop.reload()
+    await desktop.waitForFunction(() => {
+      const nav = document.querySelector('.course-editor-tabs')
+      const tab = nav?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+      const box = nav?.getBoundingClientRect()
+      return nav?.scrollWidth > nav?.clientWidth && nav.scrollLeft > 0 && tab.left >= box.left && tab.right <= box.right
+    })
+    const lines = await sections.getByRole('link').evaluateAll(links => links.map(link => link.offsetTop))
+    assert.ok(lines.length >= 8)
+    assert.equal(new Set(lines).size, 1)
+    await assertFits(desktop)
+    await desktop.setViewportSize(previousViewport)
     await sections.getByRole('link', { name: 'Attendance', exact: true }).click()
     await desktop.getByRole('link', { name: 'Prioritise a major incident', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Attendance register', exact: true }).waitFor()

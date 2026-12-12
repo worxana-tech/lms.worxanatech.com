@@ -2,6 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'
 import { applyLearningMigrations } from './helpers/learning-schema.mjs'
+import { accessSummary } from '../app/course-schedule.js'
 import { joinState, recordingUntil } from '../lib/live-session.js'
 
 const db = new PGlite()
@@ -11,7 +12,14 @@ let sequence = 100
 const nextId = () => id(sequence++)
 
 before(async () => {
-  await applyLearningMigrations(db)
+  await applyLearningMigrations(db, async file => {
+    if (!file.startsWith('202612120006')) return
+    await db.query(`insert into public.courses
+      (id,title,access_mode,default_access_days,access_until,enrolment_kind,access_after_end_days)
+      values ($1,'Date course','date',365,'2030-12-09T19:30:00Z','open',null),
+        ($2,'Batch course','batch_end',365,null,'batches',3),
+        ($3,'Days course','days',60,null,'open',null)`, [id(61), id(62), id(63)])
+  })
   for (const [user, email] of [[learner, 'learner'], [admin, 'admin'], [owner, 'owner']]) {
     await db.query('insert into auth.users (id,email,email_confirmed_at) values ($1,$2,now())', [user, `${email}@example.com`])
   }
@@ -227,4 +235,13 @@ test('the Join button opens the set minutes before the class and closes when it 
   assert.equal(recordingUntil({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() },
     { recording_access: 'days', recording_days: 3 }), end + 3 * 86400000)
   assert.equal(recordingUntil({ startsAt: new Date(start).toISOString() }, { recording_access: 'access', recording_days: null }), null)
+})
+
+test('006 removes obsolete access days only from fixed and batch courses, without auditing the backfill', async () => {
+  const ids = [id(61), id(62), id(63)]
+  const { rows } = await db.query('select * from public.courses where id=any($1) order by id', [ids])
+  assert.deepEqual(rows.map(row => row.default_access_days), [null, null, 60])
+  assert.deepEqual(rows.map(accessSummary), ['Access until 10 December 2030', 'Access until 3 days after your batch ends', '2 months of access'])
+  const audit = await db.query("select from public.staff_audit_log where subject_id=any($1) and operation='UPDATE'", [ids])
+  assert.equal(audit.rows.length, 0)
 })

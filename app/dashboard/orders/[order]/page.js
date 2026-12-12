@@ -8,7 +8,7 @@ import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/d
 import { OrderCouponForm } from './coupon-form'
 import { PurchaseAccess } from '../../../purchase-access'
 import { Icon } from '../../../icons'
-import { batchDates, classDays, classTimes } from '../../../course-schedule'
+import { accessSummary, batchDates, classDays, classTimes } from '../../../course-schedule'
 
 const paymentQr = {
   vpa: 'vyapar.176686389336@hdfcbank',
@@ -21,7 +21,7 @@ export default async function OrderPage({ params, searchParams }) {
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
   const entry = await client.from('course_orders')
-    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title,default_access_days),course_batches(name,starts_on,ends_on,class_days,class_starts,class_ends)')
+    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title,access_mode,access_until,access_after_end_days,default_access_days),course_batches(name,starts_on,ends_on,class_days,class_starts,class_ends)')
     .eq('id', order).maybeSingle()
   if (entry.error) throw new Error('Order could not load')
   if (!entry.data) notFound()
@@ -106,8 +106,10 @@ export default async function OrderPage({ params, searchParams }) {
       {status === 'course-inactive' && <p className="notice" role="status">The learner needs active course access before the lesson can be unlocked.</p>}
       {status === 'special-access-error' && <p className="notice" role="status">The date must fit within the learner’s course access period.</p>}
       {(status === 'error' || status === 'invalid') && <p className="notice" role="status">The update could not be saved. Check the details and current order stage.</p>}
-      {pending && <PurchaseAccess days={data.lesson_id ? lessonTerms?.data?.special_access_days : data.courses?.default_access_days}
-        special={Boolean(data.lesson_id)} courseExpiry={lessonTerms?.data?.course_expires_at} />}
+      {pending && (!data.lesson_id && ['date', 'batch_end'].includes(data.courses?.access_mode)
+        ? <p className="hint">{accessSummary(data.courses)}</p>
+        : <PurchaseAccess days={data.lesson_id ? lessonTerms?.data?.special_access_days : data.courses?.default_access_days}
+          special={Boolean(data.lesson_id)} courseExpiry={lessonTerms?.data?.course_expires_at} />)}
       {ownsOrder && windowOpen && payable > 0 && data.lesson_id && !lessonTerms?.data && <p className="notice">
         {lessonTerms?.error ? 'The lesson access terms could not be loaded. Refresh before paying.' : 'Active course access is required before paying for this special lesson.'}
       </p>}

@@ -1,4 +1,5 @@
 import { SetupChecklist, loadChecklist } from './setup-checklist'
+import { EditorTabs } from './editor-tabs'
 import Link from 'next/link'
 import { courseEditorUrl } from '../editor-links'
 
@@ -12,7 +13,7 @@ export async function CourseEditorHeader({ course, title, role, active, status, 
       <h1>{assessment ? 'Manage assessment' : title}</h1>
       {status && <span className="editor-course-status">{status}</span>}
     </header>
-    <nav className="staff-section-nav" aria-label="Course editor sections">
+    <EditorTabs active={active}>
       {[
         ['lessons', 'Lessons and materials', courseEditorUrl(course)],
         ['settings', 'Course settings', courseEditorUrl(course, { view: 'settings' })],
@@ -24,7 +25,7 @@ export async function CourseEditorHeader({ course, title, role, active, status, 
         ['attendance', 'Attendance', courseEditorUrl(course, { view: 'attendance' })],
         ...(role === 'super_admin' ? [['access', 'Pricing and access', courseEditorUrl(course, { view: 'access' })]] : []),
       ].map(([key, label, href]) => <Link key={key} prefetch={false} href={href} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}
-    </nav>
+    </EditorTabs>
     <SetupChecklist checklist={setup} course={course} />
   </>
 }

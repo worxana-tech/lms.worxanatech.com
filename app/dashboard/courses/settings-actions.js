@@ -56,5 +56,18 @@ export async function copySettings(course, source, chosen, digest, form) {
   if (error?.code === '40001') back('copy-changed')
   if (error?.message?.includes('open orders')) back('copy-orders')
   if (error?.message?.includes('gaps')) back('copy-blocked')
-  back(error ? 'copy-invalid' : 'copied')
+  if (error) back('copy-invalid')
+
+  // Only a successful certificate copy can retire this target's previous signature.
+  // Storage rechecks all references under RLS at deletion, even if they changed after this call.
+  const previous = to.certificate_signature_path
+  if (groups.includes('certificate') && previous?.startsWith(course + '/') && previous !== signature_path) {
+    const unused = await client.rpc('unused_course_signature', { path: previous })
+    if (unused.error) back('copied-cleanup')
+    if (unused.data === true) {
+      const removed = await bucket.remove([previous])
+      if (removed.error || !removed.data?.length) back('copied-cleanup')
+    }
+  }
+  back('copied')
 }

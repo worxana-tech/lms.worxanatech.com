@@ -87,7 +87,7 @@
 .rule legend { padding: 0; margin-bottom: .45rem; font-weight: 650; color: var(--ink); }
 .rule-hint { margin: -.2rem 0 .1rem; color: var(--muted); font-size: .86rem; }
 .rule-options { display: flex; flex-wrap: wrap; gap: .45rem; }
-.rule-option { position: relative; display: flex; cursor: pointer; }
+.rule-options > .rule-option { position: relative; display: flex; cursor: pointer; margin-block: 0; }
 .rule-option input { position: absolute; opacity: 0; inline-size: 1px; block-size: 1px; }
 .rule-option > span {
   display: grid; gap: .1rem; padding: .55rem .95rem; border-radius: 1rem; min-block-size: 2.75rem; align-content: center;
@@ -431,7 +431,11 @@ label.batch-pick { cursor: pointer; }
 .course-checklist[open] summary::after, .settings-copy[open] summary::after { transform: rotate(225deg); }
 .course-checklist progress { width: min(12rem, 23%); height: .55rem; accent-color: var(--accent-fill-2); }
 .course-checklist[open], .settings-copy[open] { padding-bottom: 1.25rem; }
-.checklist-areas { display: grid; gap: 1.4rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem),1fr)); margin-top: 1rem; }
+.checklist-areas { display: grid; align-items: start; gap: 1.4rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem),1fr)); margin-top: 1rem; }
+.checklist-areas > section { margin-top: 0; min-width: 0; }
+@media (min-width: 64rem) {
+  .checklist-areas { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
 .checklist-areas h3 { font-size: 1rem; margin: 0 0 .4rem; }
 .checklist-areas ul { list-style: none; padding: 0; margin: 0; gap: 0; }
 .course-checklist .checklist-areas li {
@@ -471,4 +475,25 @@ label.batch-pick { cursor: pointer; }
   .course-checklist .quiz-chip { justify-self: start; }
   .checklist-areas a { min-height: 2.75rem; align-items: center; }
   .settings-copy select { width: 100%; max-width: 100%; }
+}
+
+@media (width < 640px) {
+  .staff-section-nav.course-editor-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1.25rem;
+    padding-block: .3rem;
+    --left-edge: black;
+    --right-edge: transparent;
+    mask-image: linear-gradient(to right, var(--left-edge), black 1.25rem, black calc(100% - 1.25rem), var(--right-edge));
+  }
+  .course-editor-tabs::-webkit-scrollbar { display: none; }
+  .course-editor-tabs[data-left] { --left-edge: transparent; }
+  .course-editor-tabs[data-end] { --right-edge: black; }
+  .course-editor-tabs a { flex: none; white-space: nowrap; scroll-snap-align: center; }
 }

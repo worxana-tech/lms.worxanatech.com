@@ -18,6 +18,7 @@ export const messages = {
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
   blocked: 'Finish the required items in Setup before publishing.',
   copied: 'Settings copied. Review the setup checklist before publishing.',
+  'copied-cleanup': 'Settings copied. Ask a Super Admin to check the previous signature file before removing it.',
   'copy-blocked': 'Copying would leave required settings missing on a published course. Finish the source settings or copy fewer groups.',
   'copy-changed': 'The settings changed after your preview. Review them again before copying.',
   'copy-invalid': 'Settings could not be copied. Check the source and groups and try again.',
