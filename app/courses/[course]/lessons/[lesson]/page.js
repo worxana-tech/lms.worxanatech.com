@@ -85,7 +85,7 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
     modules.at(-1).items.push(item)
   }
   return <main id="main" className="shell lesson-layout">
-    <p className="crumbs"><Link href={`/courses/${course}`}>{courseTitle}</Link></p>
+    <p className="crumbs"><Link href="/dashboard">My learning</Link><span aria-hidden="true"> / </span><Link href={`/courses/${course}`}>{courseTitle}</Link></p>
     <article className="lesson-main">
       {preview && <div className="lesson-player"><iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`}
         referrerPolicy="no-referrer" allowFullScreen /></div>}
