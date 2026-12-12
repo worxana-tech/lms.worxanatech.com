@@ -1,0 +1,76 @@
+name: Stage B read-only catalog comparison
+
+on:
+  push:
+    branches: [codex/admin-rules-ops]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worxana-drive-backup
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == '565226c3c027533f9e1cee0d20ce40b4fec7012d' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
+      - name: Verify release inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
+          test "$(git ls-remote origin refs/heads/codex/manual-password-recovery | cut -f1)" = ca34cd8727b02b2f9498c8ba4fe5075bbb36a9fc
+          git diff --exit-code -- supabase/migrations
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+      - name: Read catalog fingerprints only
+        env:
+          PGHOST: ${{ vars.WORXANA_DB_HOST }}
+          PGUSER: ${{ vars.WORXANA_DB_USER }}
+          PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
+          DATABASE_CA: ${{ secrets.WORXANA_DB_CA }}
+          PGDATABASE: postgres
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '15'
+          PGSSLMODE: verify-full
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          test -n "$PGPASSWORD" && test -n "$DATABASE_CA"
+          export PGSSLROOTCERT="$RUNNER_TEMP/worxana-production-ca.pem"
+          printf '%s\n' "$DATABASE_CA" > "$PGSSLROOTCERT"
+          PGOPTIONS='-c default_transaction_read_only=on' psql -X -qAt --set=ON_ERROR_STOP=1 <<'SQL'
+          begin isolation level repeatable read read only;
+          set local search_path='';
+          with rel as (select * from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p','v','S','m')),
+          proc as (select * from pg_proc where pronamespace='public'::regnamespace and prokind='f' and not exists (select from pg_depend where classid='pg_proc'::regclass and objid=pg_proc.oid and deptype='e')),
+          items(kind,key,value) as (
+           select 'table',relname::text,concat_ws('|',relkind,relrowsecurity,relforcerowsecurity,relpersistence,reloptions,case when relkind in ('v','m') then pg_get_viewdef(oid) end) from rel
+           union all select 'columns',relname,string_agg(concat_ws('|',attname,format_type(atttypid,atttypmod),attnotnull,attidentity,attgenerated,attcollation::regcollation,pg_get_expr(adbin,adrelid)),',' order by attnum)
+           from rel join pg_attribute a on attrelid=rel.oid left join pg_attrdef on adrelid=rel.oid and adnum=attnum where attnum>0 and not attisdropped group by relname
+           union all select 'constraint',relname||'.'||conname,pg_get_constraintdef(c.oid) from pg_constraint c join rel on conrelid=rel.oid
+           union all select 'index',indexname,indexdef from pg_indexes where schemaname='public'
+           union all select 'function',p.oid::regprocedure::text,replace(pg_get_functiondef(p.oid),chr(13),'') from proc p
+           union all select 'trigger',tgrelid::regclass||'.'||tgname,pg_get_triggerdef(oid)||tgenabled::text from pg_trigger where not tgisinternal and (tgrelid in(select oid from rel) or tgfoid in(select oid from proc))
+           union all select 'policy',schemaname||'.'||tablename||'.'||policyname,concat_ws('|',permissive,roles,cmd,qual,with_check) from pg_policies where schemaname in ('storage','public')
+           union all select 'grant',k,coalesce((select string_agg(g,',' order by g collate "C") from unnest(grants::text[]) g),'') from (
+           select 'table.'||relname k,relacl grants from rel union all select 'function.'||p.oid::regprocedure::text,proacl from proc p
+           union all select 'column.'||relname||'.'||attname,attacl from pg_attribute join rel on rel.oid=attrelid where attacl is not null
+           union all select 'schema.public',nspacl from pg_namespace where nspname='public'
+           ) acl
+           union all select 'bucket',id,concat_ws('|',name,public,file_size_limit,allowed_mime_types) from storage.buckets
+          )
+          select 'CAT:'||kind||':'||key||'='||md5(value) from items order by 1;
+          select 'HISTORY:'||version from supabase_migrations.schema_migrations order by version;
+          commit;
+          SQL
