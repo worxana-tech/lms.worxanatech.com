@@ -15,6 +15,11 @@ export async function openLesson(course, lesson, complete) {
   const { client } = await requireLearnerSession(true)
   const path = `/courses/${course}/lessons/${lesson}`
   const { error } = await client.rpc('record_lesson_progress', { course, lesson, complete })
-  if (error?.code === '42501') notFound()
+  if (error?.code === '42501') {
+    // Read-only lessons after access ends open without recording progress.
+    const readable = complete ? null : await client.rpc('has_lesson_read_access', { course, lesson })
+    if (readable?.data === true) redirect(path)
+    notFound()
+  }
   redirect(error ? `${path}?progress=${error.code === '22023' ? 'early' : 'error'}` : path)
 }

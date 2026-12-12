@@ -22,15 +22,12 @@ export async function saveCourse(course, form) {
   const description = read(form, 'description')
   const category = read(form, 'category')
   const level = read(form, 'level')
-  const duration = read(form, 'duration')
-  const duration_minutes = duration ? Number(duration) : null
   const prerequisites = read(form, 'prerequisites')
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
   const thumbnail_url = read(form, 'thumbnail') || null
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
-      (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
@@ -40,8 +37,9 @@ export async function saveCourse(course, form) {
       if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
     } catch { staffPage(course, 'invalid', { view: 'settings' }) }
   }
+  // Total hours are set on the Schedule tab.
   const values = { title, summary, status, description, category, level,
-    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url }
+    prerequisites, outcomes, instructor, thumbnail_url }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
@@ -95,9 +93,22 @@ export async function saveLesson(course, lesson, form) {
       (sessionEnd && (!session || !validTime(sessionEnd) || sessionEnd <= session))) {
     staffPage(course, 'invalid', target)
   }
+  if (session && !sessionEnd) staffPage(course, 'session-end', target)
   const record = { title, module_title, body, position, published: form.get('published') === 'on', is_special: form.get('special') === 'on', ...links,
     session_starts_at: session ? `${session}:00+05:30` : null,
     session_ends_at: sessionEnd ? `${sessionEnd}:00+05:30` : null }
+  // Only the release field for the course's chosen release mode is on the form.
+  const releaseMode = read(form, 'releaseMode')
+  if (releaseMode === 'date') {
+    const releaseAt = read(form, 'releaseAt')
+    if (releaseAt && !validTime(releaseAt)) staffPage(course, 'invalid', target)
+    record.release_at = releaseAt ? `${releaseAt}:00+05:30` : null
+  } else if (releaseMode === 'days') {
+    const releaseDays = read(form, 'releaseDays')
+    const days = Number(releaseDays)
+    if (releaseDays && (!Number.isInteger(days) || days < 0 || days > 3650)) staffPage(course, 'invalid', target)
+    record.release_after_days = releaseDays && days > 0 ? days : null
+  }
   const query = lesson
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })
@@ -136,12 +147,12 @@ export async function saveCourseCommerce(course, form) {
   const input = read(form, 'price')
   const price = input ? parseInr(input) : null
   const allow_free = form.get('free') === 'on'
-  const access_days = Number(read(form, 'accessDays'))
+  // The access period is set on the Schedule tab; null leaves it unchanged.
+  const access_days = null
   const returning_kind = read(form, 'returningKind') || null
   const returning_value = returning_kind ? parseInr(read(form, 'returningValue')) : null
   const reason = read(form, 'reason')
   if ((input && (price === null || price < 100 || price > 100000000)) || (allow_free && price !== null) ||
-    !Number.isInteger(access_days) || access_days < 1 || access_days > 3650 ||
     ![null, 'fixed', 'percent'].includes(returning_kind) || (returning_kind && (price === null || returning_value === null ||
       (returning_kind === 'fixed' && returning_value > price) ||
       (returning_kind === 'percent' && (returning_value < 1 || returning_value > 10000)))) ||

@@ -17,7 +17,7 @@ before(async () => {
   }
   await db.query("update public.profiles set role='admin' where id=$1", [admin])
   await db.query("update public.profiles set role='super_admin' where id=$1", [owner])
-  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours) values ($1,'Assessment course','published',100,'if_configured',0,true,0,'claim',0,'none',false)", [course])
+  await db.query("insert into public.courses (id,title,status,certificate_lessons,certificate_quiz,certificate_attendance,certificate_enabled,certificate_min_score,certificate_issue,certificate_valid_months,certificate_result_display,certificate_show_hours,language,weekly_effort_hours,lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,after_expiry) values ($1,'Assessment course','published',100,'if_configured',0,true,0,'claim',0,'none',false,'English',4,'free','all',15,'access','days','results')", [course])
   await as(owner, async () => {
     await db.query("select public.grant_course_access($1,'learner@example.com','Assessment tests')", [course])
     await db.query("select public.grant_course_access($1,'other@example.com','Assessment tests')", [course])

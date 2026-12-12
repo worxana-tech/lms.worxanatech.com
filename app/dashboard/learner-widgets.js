@@ -64,7 +64,7 @@ export function StatTiles({ stats }) {
   </div>)}</dl>
 }
 
-export function SessionCard({ session, meetUrl, error }) {
+export function SessionCard({ session, meetUrl, joinOpensAt, error }) {
   return <section className="panel dash-card session-card" aria-labelledby="session-title">
     <h2 id="session-title">Next live session</h2>
     {error ? <p className="hint" role="status">Sessions could not be loaded.</p>
@@ -86,6 +86,7 @@ export function SessionCard({ session, meetUrl, error }) {
         </div>
         <div className="session-actions">
           {meetUrl && <a className="button" href={meetUrl} target="_blank" rel="noopener noreferrer"><Icon name="video" />Join on Meet</a>}
+          {joinOpensAt && <p className="hint session-join-note"><Icon name="clock" />Join opens at {timeOnly.format(new Date(joinOpensAt))} IST</p>}
           <Link className={meetUrl ? 'button secondary' : 'button'} href={`/courses/${session.course_id}/lessons/${session.id}`}>Open session</Link>
         </div>
       </>}

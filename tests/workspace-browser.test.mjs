@@ -31,7 +31,8 @@ const paid = { id: order, learner_id: pending.session.user.id, course_id: course
 
 function fixtureApi() {
   let managedLesson = { id: lesson, title: lessonTitle, position: 1, published: true, meet_url: 'https://meet.google.com/abc-defg-hij',
-    session_starts_at: placed, body: 'Record impact and urgency before you route the ticket.' }
+    session_starts_at: placed, session_ends_at: new Date(Date.parse(placed) + 3600000).toISOString(),
+    body: 'Record impact and urgency before you route the ticket.' }
   const coupons = [{ id: record(30), code: 'PILOT15', discount_kind: 'percent', discount_value: 1500, scope: 'all',
     valid_from: placed, valid_to: new Date(Date.now() + 24 * 3600000).toISOString(), total_limit: 25, learner_limit: 1, enabled: true }]
   const paths = [{ id: record(31), title: 'Service desk pathway', course_ids: [course], published: true }]

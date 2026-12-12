@@ -10,6 +10,7 @@ import { LessonSubmit, LinkPending } from '../navigation-feedback'
 import { openLesson } from '../courses/[course]/actions'
 import { getCatalogue } from '../catalogue-data'
 import { CertificateCelebration } from './certificate-celebration'
+import { joinState } from '../../lib/live-session'
 import { CertificateGallery, CourseTiles, EmptyLearning, ProgressRing, SessionCard, StatTiles, StreakCard, UpdatesCard,
   activityDays, currentStreak, greeting } from './learner-widgets'
 
@@ -142,9 +143,11 @@ async function LearnerDashboard({ client, user }) {
   const nextSession = upcoming.find(session => session.in_progress) ?? upcoming[0]
   const [action, meet, catalogue] = await Promise.all([
     nextLearningAction(client, user, courses, upcoming, orders.data ?? []),
-    nextSession ? client.from('lessons').select('meet_url').eq('id', nextSession.id).maybeSingle() : null,
+    nextSession ? client.from('lessons').select('meet_url,session_starts_at,session_ends_at,courses(join_window_minutes)').eq('id', nextSession.id).maybeSingle() : null,
     !courses.length && !enrolments.error ? getCatalogue() : null,
   ])
+  const join = meet?.data?.meet_url ? joinState({ startsAt: meet.data.session_starts_at, endsAt: meet.data.session_ends_at,
+    windowMinutes: meet.data.courses?.join_window_minutes ?? null }) : null
   const counts = activityDays(activity.data)
   const streak = currentStreak(counts)
   const thumbnails = new Map((art.data ?? []).map(row => [row.course_id, row.courses]))
@@ -178,7 +181,7 @@ async function LearnerDashboard({ client, user }) {
         {focus && <ProgressRing value={focus.completed_lessons} max={focus.total_lessons || 1} size={112} stroke={11}
           label={`${focus.title}: ${focus.completed_lessons} of ${focus.total_lessons} lessons complete`} />}
       </section>
-      <SessionCard session={nextSession} meetUrl={meet?.data?.meet_url} error={sessions.error} />
+      <SessionCard session={nextSession} meetUrl={join?.state === 'open' ? meet.data.meet_url : null} joinOpensAt={join?.state === 'early' ? join.opensAt : null} error={sessions.error} />
     </div>
     {enrolments.error ? <p className="notice" role="status">Your courses could not be loaded.</p>
       : courses.length ? <section id="your-courses" className="dash-section" aria-labelledby="courses-title">

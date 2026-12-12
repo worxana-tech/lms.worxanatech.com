@@ -100,6 +100,8 @@ test('a new course cannot be published until an admin chooses its certificate ru
     ;({ rows: [created] } = await db.query("insert into public.courses (title,duration_minutes) values ('Blank course',120) returning id, certificate_enabled, certificate_lessons, certificate_quiz, certificate_attendance"))
     assert.deepEqual({ ...created, id: null }, { id: null, certificate_enabled: null, certificate_lessons: null, certificate_quiz: null, certificate_attendance: null })
     const issues = () => db.query('select public.course_setup_issues($1) as issues', [created.id]).then(result => result.rows[0].issues)
+    await db.query(`update public.courses set language='English', weekly_effort_hours=4, lesson_order='free', lesson_release='all',
+      join_window_minutes=15, recording_access='access', access_mode='days', after_expiry='results' where id=$1`, [created.id])
     assert.deepEqual(await issues(), ['Whether the course awards a certificate'])
     await assert.rejects(db.query("update public.courses set status='published' where id=$1", [created.id]),
       { code: '22023', message: /Whether the course awards a certificate/ })
@@ -124,7 +126,9 @@ test('a new course cannot be published until an admin chooses its certificate ru
     await db.query("update public.courses set certificate_enabled=false, certificate_issue=null where id=$1", [created.id])
 
     // A course that awards no certificate needs no certificate rules.
-    const { rows: [plain] } = await db.query("insert into public.courses (title,certificate_enabled) values ('No certificate',false) returning id")
+    const { rows: [plain] } = await db.query(`insert into public.courses (title,certificate_enabled,duration_minutes,language,weekly_effort_hours,
+      lesson_order,lesson_release,join_window_minutes,recording_access,access_mode,after_expiry)
+      values ('No certificate',false,90,'English',2,'free','all',10,'access','days','results') returning id`)
     await db.query("update public.courses set status='published' where id=$1", [plain.id])
   })
   await as(learner, async () => assert.equal((await db.query('select public.course_setup_issues($1) as issues', [created.id])).rows[0].issues, null))

@@ -111,7 +111,7 @@ export function CertificateSettings({ course, signatureUrl, pending, status }) {
           </div>
         </fieldset>
         <Options name="certificate_show_hours" value={boolValue(course.certificate_show_hours)} legend="Show course hours"
-          hint={course.duration_minutes ? `This course lasts ${courseLength(course.duration_minutes)}.` : 'Add the course duration in Course settings to show hours.'}
+          hint={course.duration_minutes ? `This course lasts ${courseLength(course.duration_minutes)}.` : 'Set the total hours on the Schedule tab to show them.'}
           options={YES_NO} />
         <div className="rule-row">
           <label>Signatory name <span className="optional">optional</span>

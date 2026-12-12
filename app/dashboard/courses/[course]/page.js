@@ -7,26 +7,29 @@ import { changeLesson, saveCourseTax } from '../actions'
 import { CourseEditorHeader } from './editor-header'
 import { courseEditorUrl } from '../editor-links'
 import { CertificateSettings } from './certificate-settings'
+import { ScheduleSettings } from './schedule-settings'
+import { scheduleChecklist } from '../schedule-rules'
 
-const lessonFields = 'id,title,module_title,position,published,archived_at,is_special'
+const lessonFields = 'id,title,module_title,position,published,archived_at,is_special,release_at,release_after_days'
 
 export default async function EditCourse({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
-  const view = ['settings', 'certificate', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
+  const view = ['settings', 'schedule', 'certificate', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
   if (view === 'access' && role !== 'super_admin') notFound()
   const { data: record, error } = await client.from('courses')
-    .select(['settings', 'certificate', 'access'].includes(view) ? '*' : 'id,title,status')
+    .select(['settings', 'schedule', 'certificate', 'access'].includes(view) ? '*' : 'id,title,status')
     .eq('id', course).maybeSingle()
   if (error) throw new Error('Course editor could not load')
   if (!record) notFound()
 
   return <main id="main" className="shell workspace-page">
     <CourseEditorHeader course={course} title={record.title} role={role} active={view} status={record.status} />
-    {view !== 'certificate' && <StudioNotice status={query.status} />}
+    {!['certificate', 'schedule'].includes(view) && <StudioNotice status={query.status} />}
     {view === 'settings' && <CourseSettings client={client} course={record} />}
+    {view === 'schedule' && <ScheduleSettings course={record} status={query.status} />}
     {view === 'certificate' && <CertificateView client={client} course={record} status={query.status} />}
     {view === 'access' && <AccessSettings course={record} />}
     {view === 'attendance' && <Attendance client={client} course={course} />}
@@ -35,12 +38,16 @@ export default async function EditCourse({ params, searchParams }) {
 }
 
 async function CourseSettings({ client, course }) {
+  const scheduleLabels = new Set([...scheduleChecklist({}).map(item => item.label), 'Access end date has passed'])
   const { data: issues } = await client.rpc('course_setup_issues', { course: course.id })
   return <section className="panel editor-panel"><h2>Course settings</h2>
     {issues?.length > 0 && <div className="notice setup-issues" role="status">
       <p><strong>Before this course can be published, choose:</strong></p>
       <ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
-      <Link href={courseEditorUrl(course.id, { view: 'certificate' })}>Open certificate settings</Link>
+      <p className="setup-links">
+        {issues.some(issue => scheduleLabels.has(issue)) && <Link href={courseEditorUrl(course.id, { view: 'schedule' })}>Open schedule</Link>}
+        {issues.some(issue => !scheduleLabels.has(issue)) && <Link href={courseEditorUrl(course.id, { view: 'certificate' })}>Open certificate settings</Link>}
+      </p>
     </div>}
     <CourseForm course={course} />
   </section>
@@ -58,7 +65,7 @@ async function CertificateView({ client, course, status }) {
 
 function AccessSettings({ course }) {
   return <div className="editor-grid">
-    <section className="panel editor-panel"><h2>Pricing and access period</h2>
+    <section className="panel editor-panel"><h2>Pricing</h2>
       <CourseCommerceForm course={course} />
       {course.price_paise > 0 && <form className="subsection" action={saveCourseTax.bind(null, course.id)}>
         <label>Approved checkout tax rate (%)<input name="taxRate" type="number" min={0} max={100} step="0.01" required
@@ -71,16 +78,18 @@ function AccessSettings({ course }) {
 }
 
 async function Lessons({ client, course, role, selected }) {
+  const { data: rules } = await client.from('courses').select('lesson_release').eq('id', course).maybeSingle()
+  const release = rules?.lesson_release ?? null
   if (selected === 'new') {
     const { data, error } = await client.from('lessons').select('position').eq('course_id', course)
       .order('position', { ascending: false }).limit(1)
     if (error) throw new Error('The lesson order could not be loaded')
     return <section className="panel editor-panel">
       <div className="editor-heading"><h2>Add lesson</h2><Link href={courseEditorUrl(course)}>All lessons</Link></div>
-      <LessonForm course={course} position={Math.min((data[0]?.position ?? 0) + 1, 9999)} />
+      <LessonForm course={course} release={release} position={Math.min((data[0]?.position ?? 0) + 1, 9999)} />
     </section>
   }
-  if (isRecordId(selected)) return <LessonEditor client={client} course={course} lessonId={selected} role={role} />
+  if (isRecordId(selected)) return <LessonEditor client={client} course={course} lessonId={selected} role={role} release={release} />
 
   const { data, error } = await client.from('lessons').select(lessonFields)
     .eq('course_id', course).order('position').order('id')
@@ -94,14 +103,16 @@ async function Lessons({ client, course, role, selected }) {
       const status = lesson.archived_at ? 'Archived' : lesson.published ? 'Published' : 'Draft'
       return <li key={lesson.id}>
         <div><Link prefetch={false} href={courseEditorUrl(course, { lesson: lesson.id })}>{lesson.title}</Link>
-          <p>Lesson {lesson.position}{lesson.module_title ? ' · ' + lesson.module_title : ''}{lesson.is_special ? ' · Special lesson' : ''}</p></div>
+          <p>Lesson {lesson.position}{lesson.module_title ? ' · ' + lesson.module_title : ''}{lesson.is_special ? ' · Special lesson' : ''}
+            {!lesson.is_special && release === 'date' && lesson.release_at ? ' · Opens ' + dateTimeInIndia(lesson.release_at) + ' IST' : ''}
+            {!lesson.is_special && release === 'days' && lesson.release_after_days ? ` · Opens on day ${lesson.release_after_days}` : ''}</p></div>
         <span className="course-state" data-state={status.toLowerCase()}>{status}</span>
       </li>
     })}</ul> : <p className="hint">Add your first lesson to start building this course.</p>}
   </section>
 }
 
-async function LessonEditor({ client, course, lessonId, role }) {
+async function LessonEditor({ client, course, lessonId, role, release }) {
   const { data: lesson, error } = await client.from('lessons')
     .select(lessonFields + ',body,meet_url,has_handout,drive_restricted,session_starts_at,session_ends_at,special_price_paise,special_access_days')
     .eq('course_id', course).eq('id', lessonId).maybeSingle()
@@ -121,7 +132,7 @@ async function LessonEditor({ client, course, lessonId, role }) {
     {lesson.archived_at ? <form action={changeLesson.bind(null, course, lessonId, 'restore')}>
       <button className="button">Restore as draft</button>
     </form> : <>
-      <LessonForm course={course} lesson={{ ...lesson, drive_url: recording }} />
+      <LessonForm course={course} release={release} lesson={{ ...lesson, drive_url: recording }} />
       <HandoutForm course={course} lesson={lesson} />
       {lesson.is_special && role === 'super_admin' && <SpecialLessonCommerceForm course={course} lesson={lesson} />}
       <details className="subsection">

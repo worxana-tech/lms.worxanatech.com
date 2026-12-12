@@ -19,9 +19,6 @@ export function certificateChecklist(course) {
   )
   if (['grade', 'both'].includes(course.certificate_result_display)) items.push({ label: 'Grade bands', done: grades.length > 0 })
   items.push({ label: 'Course hours on the certificate', done: course.certificate_show_hours !== null })
-  if (course.certificate_show_hours) {
-    items.push({ label: 'Course duration (shown as hours on the certificate)', done: (course.duration_minutes ?? 0) > 0 })
-  }
   return items
 }
 
