@@ -21,7 +21,7 @@ This guide describes the settings observed on 10 December 2026. Check the hostin
 4. Vercel production requires `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL`, `AUTH_CAPTCHA=off` and `AUTH_GOOGLE=on`. Manual recovery requires the server-only `SUPABASE_RECOVERY_SECRET`. `UPI_PAYEE_VPA` and `UPI_PAYEE_NAME` configure the manual UPI payee. Store secrets only in the appropriate private server-side settings.
 5. On a fresh Supabase project, apply the migrations in filename order, then deploy the `special-handout` Edge Function. Run `202612110032`, `202612110033`, and `202612110034` together in a single transaction: `202612110034` preserves the audited session-time attendance rules that `202612110033` would otherwise replace. Existing projects require only unapplied migrations after checking the current schema and backup. Keep staging and production credentials separate.
 
-The three `20261211` migrations were applied to production together through the SQL Editor on 11 December 2026. SQL Editor execution does not automatically add entries to Supabase's migration history; verify the live schema and reconcile migration tracking before using an automated migration runner.
+Production history was reconciled through `202612120007_platform_settings`. The 38 older versions were recorded without replaying their SQL. For future releases verify a fresh backup, check the linked project, compare `supabase migration list` and review `supabase db push --dry-run`. Use `supabase db push` only for the expected pending migrations. Keep the hosted automatic RLS event trigger in place and explicitly enable RLS on new application tables.
 
 ## Authentication and traffic protection
 
@@ -43,7 +43,9 @@ The three `20261211` migrations were applied to production together through the 
 
 ## Email and domain
 
-Resend was selected, but the sending domain must be verified through DNS before sending as `info@worxanatech.com`. When the domain vendor is available, complete Resend's DNS verification, configure custom SMTP in Supabase, and send signup and reset emails to a controlled outside inbox. Verify sender, arrival and links. Confirm with Worxana whether to re-enable email confirmation before changing that setting.
+Leave `AUTH_RESET_EMAIL` unset until delivery is ready. Forgot password shows the platform support email and phone, and the server rejects stale email requests. Super Admins can still generate a private recovery link under Access.
+
+Verify `worxanatech.com` in Resend. Configure Supabase Auth custom SMTP with `smtp.resend.com`, port 465, username `resend` and a domain-scoped sending key in the password field. Use `no-reply@worxanatech.com` and the platform short name. Raise the email limit to at least 100 per hour. Set `AUTH_RESET_EMAIL=on` in Vercel, redeploy and verify one reset email and its link in an authorised external inbox. If delivery fails, unset the flag and redeploy. Email confirmation is a separate setting and stays off.
 
 For the custom site hostname, add `lms.worxanatech.com` to the Vercel project and give the vendor the exact DNS record Vercel displays. After the certificate is active, update `APP_URL`, Supabase's site URL and allowed callbacks, and retest Google sign-in and recovery. Retain the existing Vercel hostname until the replacement is verified.
 

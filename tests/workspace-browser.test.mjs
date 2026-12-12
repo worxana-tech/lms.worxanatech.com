@@ -162,7 +162,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await once(api, 'listening')
     const app = await startNextFixture({
       SUPABASE_URL: 'http://127.0.0.1:' + api.address().port, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_fixture',
-      AUTH_CAPTCHA: 'off', AUTH_GOOGLE: 'on', APP_URL: 'http://127.0.0.1:8988', WORXANA_DEMO_MODE: '0',
+      AUTH_CAPTCHA: 'off', AUTH_GOOGLE: 'on', AUTH_RESET_EMAIL: 'on', APP_URL: 'http://127.0.0.1:8988', WORXANA_DEMO_MODE: '0',
     }, apps)
     const channel = process.env.WORXANA_AUDIT_BROWSER
     browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) })

@@ -95,6 +95,9 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .auth-switch, .auth-practice { text-align: center; font-size: .9rem; color: var(--muted); }
 .auth-switch { margin: 1.15rem 0 0; }
 .auth-practice { margin: 1.25rem 0 0; }
+.reset-support { display: grid; min-width: 0; }
+.reset-support p { margin: 0; }
+.reset-support a { display: block; width: fit-content; padding-block: .4rem; overflow-wrap: anywhere; }
 .auth-help { margin-top: 1.2rem; color: var(--muted); font-size: .9rem; }
 .account-feedback { margin: .4rem 0 0; color: light-dark(#991b1b, rgb(237 174 174)); font-size: .9rem; }
 .account-feedback[role=alert]:first-child { margin: 0; }

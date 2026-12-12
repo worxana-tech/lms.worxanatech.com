@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'node:crypto'
 import { sessionClient } from '../../lib/supabase'
-import { authCookieOptions, googleSignInEnabled, trustedOrigin } from '../../lib/transport'
+import { authCookieOptions, googleSignInEnabled, resetEmailEnabled, trustedOrigin } from '../../lib/transport'
 import { accountCaptcha } from '../../lib/account-captcha'
 import { readAccountProfile, requireLearnerSession } from '../../lib/course-access'
 import { accountPath, accountReturnCookie, accountReturnTo } from '../../lib/account-navigation'
@@ -47,6 +47,8 @@ export async function startGoogleSignIn(mode, value) {
 export async function submitAccount(mode, value, _previous, form) {
   if (!['login', 'signup', 'forgot', 'reset', 'terms'].includes(mode)) redirect('/account')
   const next = accountReturnTo(value)
+  // A form opened before email recovery was disabled can still submit.
+  if (mode === 'forgot' && !resetEmailEnabled()) redirect(accountPath({ mode, next }))
   const email = String(form.get('email') ?? '').trim().slice(0, 255)
   const fullName = String(form.get('fullName') ?? '').trim().slice(0, 121)
   const password = String(form.get('password') ?? '')
