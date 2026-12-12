@@ -1,0 +1,69 @@
+name: Worxana Stage F pre-release backup
+
+on:
+  push:
+    branches: [codex/admin-rules-ops]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worxana-drive-backup
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: github.repository == 'worxana-tech/lms.worxanatech.com' && github.ref == 'refs/heads/codex/admin-rules-ops' && github.event.before == 'eed1d50a62ba914bf7b4bebd98af8e3a5e9eb13f' && github.run_attempt == 1 && vars.WORXANA_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ff91f10bd88d08d7ce4e7a8d4110eda1e11d8c3f
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install PostgreSQL client and age
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/keyrings/postgresql.asc >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
+      - name: Install locked Node dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Back up database and private files to Google Drive
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = ff91f10bd88d08d7ce4e7a8d4110eda1e11d8c3f
+          test "$PGUSER" = postgres.kfrkmucazlgpdzsssjqf
+          test "$PGHOST" = aws-0-ap-south-1.pooler.supabase.com
+          export PATH="/usr/lib/postgresql/18/bin:$PATH"
+          # Give this release its own archive so the daily backup cannot mask a skipped upload.
+          sed -i 's/worxana-\$backup_day/worxana-pre-stage-f-$backup_day/;s/date +%F/date +%F-%H%M%S/' scripts/backup-to-drive.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('scripts/backup-archive.mjs')
+          path.write_text(path.read_text().replace(r'^worxana-\d{4}-\d{2}-\d{2}', r'^worxana-pre-stage-f-\d{4}-\d{2}-\d{2}-\d{6}'))
+          PY
+          grep -Fq 'worxana-pre-stage-f-$backup_day.tar.gz.age' scripts/backup-to-drive.sh
+          grep -Fq '^worxana-pre-stage-f-\d{4}-\d{2}-\d{2}-\d{6}\.tar' scripts/backup-archive.mjs
+          echo "Starting pre-release backup at $(TZ=Asia/Kolkata date --iso-8601=seconds)"
+          GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/backup-to-drive.sh | tee "$RUNNER_TEMP/result"
+          grep -q '^Verified encrypted backup worxana-pre-stage-f-' "$RUNNER_TEMP/result"
+        env:
+          PGHOST: ${{ vars.WORXANA_DB_HOST }}
+          PGUSER: ${{ vars.WORXANA_DB_USER }}
+          PGPASSWORD: ${{ secrets.WORXANA_DB_PASSWORD }}
+          BACKUP_DB_CA: ${{ secrets.WORXANA_DB_CA }}
+          BACKUP_SUPABASE_URL: ${{ vars.WORXANA_BACKUP_SUPABASE_URL }}
+          BACKUP_SUPABASE_KEY: ${{ secrets.WORXANA_BACKUP_SUPABASE_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.WORXANA_BACKUP_AGE_RECIPIENT }}
+          BACKUP_DRIVE_FOLDER: ${{ vars.WORXANA_BACKUP_DRIVE_FOLDER }}
+          BACKUP_DRIVE_OWNER: info@worxanatech.com
+          BACKUP_GOOGLE_CLIENT_ID: ${{ vars.WORXANA_BACKUP_GOOGLE_CLIENT_ID }}
+          BACKUP_GOOGLE_CLIENT_SECRET: ${{ secrets.WORXANA_BACKUP_GOOGLE_CLIENT_SECRET }}
+          BACKUP_GOOGLE_REFRESH_TOKEN: ${{ secrets.WORXANA_BACKUP_GOOGLE_REFRESH_TOKEN }}
