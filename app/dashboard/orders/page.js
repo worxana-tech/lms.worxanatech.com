@@ -64,15 +64,22 @@ async function OrdersContent({ client, user, finance, query }) {
   let orders = finance ? client.rpc('finance_checkout_orders', args)
     : client.from('course_orders').select('id,lesson_id,item_title,status,amount_paise,received_paise,refunded_paise,placed_at,paid_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
   if (!finance && values.status) orders = orders.eq('status', values.status)
-  const [records, report, courses] = await Promise.all([
+  const [records, report, courses, total] = await Promise.all([
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
     finance && !invalid ? client.rpc('finance_checkout_summary', args) : null,
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
+    finance ? null : client.from('course_orders').select('id', { count: 'exact', head: true }).eq('learner_id', user.id),
   ])
-  return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
-    <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
+  // Learners only see the stage filter once they have enough orders for it to help.
+  const showFilters = finance || Boolean(values.status) || (total?.count ?? 0) >= 6
+  return <main id="main" className="shell workspace-page orders-page">
+    <header className="page-title-row">
+      <div>
+        {!finance && total?.count != null && <p className="dash-date">{total.count} {total.count === 1 ? 'order' : 'orders'}</p>}
+        <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
+      </div>
+    </header>
+    {showFilters && <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />
       {finance && <>
         <label>Learner name or email<input name="candidate" maxLength={254} defaultValue={values.candidate} /></label>
@@ -92,14 +99,15 @@ async function OrdersContent({ client, user, finance, query }) {
       </>}
       <button className="button">Apply filters</button>
       <Link href="/dashboard/orders">Clear filters</Link>
-    </Form>
+    </Form>}
     {finance && invalid && <p className="notice" role="status">Check the course, dates or amount and try again.</p>}
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
       records.data.length ? <ul className="record-list">{records.data.slice(0, 25).map(order => {
         const balance = underpaymentBalance(order)
         const excess = overpaymentBalance(order)
-        return <li key={order.id}>
-          <h2><Link href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
+        return <li key={order.id} className="order-row" data-status={order.status}>
+          <span className="order-icon" aria-hidden="true"><Icon name={order.lesson_id ? 'play' : 'book'} /></span>
+          <h2><Link className="stretched-link" href={`/dashboard/orders/${order.id}`}>{order.item_title || order.course_title || order.courses?.title || 'Course order'}</Link></h2>
           {order.lesson_id && <p>Special lesson in {order.course_title || order.courses?.title}</p>}
           {finance && <p>{order.learner_name || order.learner_email}{order.learner_name && order.learner_email && <> · {order.learner_email}</>}</p>}
           <p>{orderDisplayStatus(order)} · {formatInr(order.amount_paise)} · {dateTimeInIndia(order.placed_at)} IST</p>
@@ -108,7 +116,12 @@ async function OrdersContent({ client, user, finance, query }) {
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
           {order.paid_at && <p><a className="order-invoice" href={`/dashboard/orders/${order.id}/invoice`} download><Icon name="download" />Invoice PDF</a></p>}
         </li>
-      })}</ul> : !invalid && <p className="notice">No matching orders.</p>}
+      })}</ul> : !invalid && (finance || values.status ? <p className="notice">No matching orders.</p>
+        : <div className="cert-empty orders-empty">
+          <span className="cert-empty-badge" aria-hidden="true"><Icon name="wallet" /></span>
+          <div><p>You haven’t placed any orders yet. Paid courses and invoices will appear here.</p>
+            <Link href="/catalogue">Browse courses</Link></div>
+        </div>)}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
     {finance && !invalid && <details className="panel finance-details">
       <summary>Collection totals and export</summary>

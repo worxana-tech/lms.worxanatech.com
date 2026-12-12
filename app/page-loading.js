@@ -3,14 +3,17 @@ export function PageLoading({ label, shape = 'article', workspace = false }) {
   const dashboard = shape === 'dashboard'
   return <main id="main" className={workspace ? 'dashboard-overview route-loading' : 'shell route-loading'}
     data-route-loading>
-    <p className="route-loading-label" role="status">{label}</p>
+    <p className="visually-hidden" role="status">{label}</p>
     <div aria-hidden="true" className="route-placeholder">
       {dashboard ? <>
-        <div className="workspace-banner dashboard-heading"><div className="loading-line loading-title" /></div>
-        <div className="panel dashboard-card next-learning"><Lines /></div>
-        <div className="dashboard-columns">
-          <div className="panel dashboard-card"><Lines /></div>
-          <div className="panel dashboard-card"><Lines /></div>
+        <div className="dash-hero">
+          <div className="loading-line loading-kicker" />
+          <div className="loading-line loading-title" />
+          <div className="stat-tiles">{[0, 1, 2, 3].map(index => <div key={index} className="stat-tile loading-tile" />)}</div>
+        </div>
+        <div className="dash-grid dash-top">
+          <div className="panel dash-card loading-card"><Lines /></div>
+          <div className="panel dash-card loading-card"><Lines /></div>
         </div>
       </> : <>
         <div className="loading-line loading-title" />

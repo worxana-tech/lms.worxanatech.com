@@ -14,6 +14,9 @@ export function CourseEditorHeader({ course, title, role, active, status }) {
       {[
         ['lessons', 'Lessons and materials', courseEditorUrl(course)],
         ['settings', 'Course settings', courseEditorUrl(course, { view: 'settings' })],
+        ['schedule', 'Schedule', courseEditorUrl(course, { view: 'schedule' })],
+        ['batches', 'Batches', courseEditorUrl(course, { view: 'batches' })],
+        ['certificate', 'Certificate', courseEditorUrl(course, { view: 'certificate' })],
         ['assessment', 'Assessment', courseEditorUrl(course) + '/quiz'],
         ['attendance', 'Attendance', courseEditorUrl(course, { view: 'attendance' })],
         ...(role === 'super_admin' ? [['access', 'Pricing and access', courseEditorUrl(course, { view: 'access' })]] : []),

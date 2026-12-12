@@ -22,22 +22,13 @@ export async function saveCourse(course, form) {
   const description = read(form, 'description')
   const category = read(form, 'category')
   const level = read(form, 'level')
-  const duration = read(form, 'duration')
-  const duration_minutes = duration ? Number(duration) : null
   const prerequisites = read(form, 'prerequisites')
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
   const thumbnail_url = read(form, 'thumbnail') || null
-  const certificate_lessons = Number(form.get('certificateLessons') ?? 100)
-  const certificate_quiz = String(form.get('certificateQuiz') ?? 'if_configured')
-  const certificate_attendance = Number(form.get('certificateAttendance') ?? 0)
-  const validPercent = n => Number.isInteger(n) && n >= 0 && n <= 100
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
-      (duration && (!Number.isInteger(duration_minutes) || duration_minutes < 1 || duration_minutes > 10000)) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
-      !validPercent(certificate_lessons) || !validPercent(certificate_attendance) ||
-      !['none', 'if_configured', 'required'].includes(certificate_quiz) ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
   if (thumbnail_url) {
@@ -46,12 +37,20 @@ export async function saveCourse(course, form) {
       if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
     } catch { staffPage(course, 'invalid', { view: 'settings' }) }
   }
+  // Total hours are set on the Schedule tab.
   const values = { title, summary, status, description, category, level,
-    duration_minutes, prerequisites, outcomes, instructor, thumbnail_url, certificate_lessons, certificate_quiz, certificate_attendance }
+    prerequisites, outcomes, instructor, thumbnail_url }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)
   const { data, error } = await query.select('id').single()
+  if (error?.code === '22023' && course) staffPage(course, 'blocked', { view: 'settings' })
+  if (error?.code === '22023') {
+    // A new course cannot start out published: save it as a draft and show what is left to choose.
+    const draft = await client.from('courses').insert({ ...values, status: 'draft' }).select('id').single()
+    if (draft.error || !draft.data) staffPage(null, 'error')
+    staffPage(draft.data.id, 'blocked', { view: 'settings' })
+  }
   if (error || !data) staffPage(course, 'error', { view: 'settings' })
   staffPage(data.id, 'saved', course ? { view: 'settings' } : undefined)
 }
@@ -94,9 +93,29 @@ export async function saveLesson(course, lesson, form) {
       (sessionEnd && (!session || !validTime(sessionEnd) || sessionEnd <= session))) {
     staffPage(course, 'invalid', target)
   }
+  if (session && !sessionEnd) staffPage(course, 'session-end', target)
   const record = { title, module_title, body, position, published: form.get('published') === 'on', is_special: form.get('special') === 'on', ...links,
     session_starts_at: session ? `${session}:00+05:30` : null,
     session_ends_at: sessionEnd ? `${sessionEnd}:00+05:30` : null }
+  // The batch picker is only on the form for courses that run in batches.
+  if (read(form, 'batchMode') === 'on') {
+    const batch = read(form, 'batch')
+    if (batch && !isRecordId(batch)) staffPage(course, 'invalid', target)
+    if (batch && record.is_special) staffPage(course, 'batch-special', target)
+    record.batch_id = batch || null
+  }
+  // Only the release field for the course's chosen release mode is on the form.
+  const releaseMode = read(form, 'releaseMode')
+  if (releaseMode === 'date') {
+    const releaseAt = read(form, 'releaseAt')
+    if (releaseAt && !validTime(releaseAt)) staffPage(course, 'invalid', target)
+    record.release_at = releaseAt ? `${releaseAt}:00+05:30` : null
+  } else if (releaseMode === 'days') {
+    const releaseDays = read(form, 'releaseDays')
+    const days = Number(releaseDays)
+    if (releaseDays && (!Number.isInteger(days) || days < 0 || days > 3650)) staffPage(course, 'invalid', target)
+    record.release_after_days = releaseDays && days > 0 ? days : null
+  }
   const query = lesson
     ? client.from('lessons').update(record).eq('course_id', course).eq('id', lesson)
     : client.from('lessons').insert({ course_id: course, ...record })
@@ -135,12 +154,12 @@ export async function saveCourseCommerce(course, form) {
   const input = read(form, 'price')
   const price = input ? parseInr(input) : null
   const allow_free = form.get('free') === 'on'
-  const access_days = Number(read(form, 'accessDays'))
+  // The access period is set on the Schedule tab; null leaves it unchanged.
+  const access_days = null
   const returning_kind = read(form, 'returningKind') || null
   const returning_value = returning_kind ? parseInr(read(form, 'returningValue')) : null
   const reason = read(form, 'reason')
   if ((input && (price === null || price < 100 || price > 100000000)) || (allow_free && price !== null) ||
-    !Number.isInteger(access_days) || access_days < 1 || access_days > 3650 ||
     ![null, 'fixed', 'percent'].includes(returning_kind) || (returning_kind && (price === null || returning_value === null ||
       (returning_kind === 'fixed' && returning_value > price) ||
       (returning_kind === 'percent' && (returning_value < 1 || returning_value > 10000)))) ||
@@ -198,7 +217,10 @@ export async function grantAccess(course, form) {
   const email = read(form, 'email')
   const reason = read(form, 'reason')
   if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
-  const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason })
+  const batch = read(form, 'batch')
+  if (batch && !isRecordId(batch)) staffPage(course, 'invalid', { view: 'access' })
+  const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason, batch: batch || null })
+  if (error?.message === 'Choose a batch' || error?.message?.startsWith('Choose a batch that')) staffPage(course, 'batch-required', { view: 'access' })
   if (error?.code === 'P0002') staffPage(course, 'learner-missing', { view: 'access' })
   if (error) staffPage(course, 'grant-error', { view: 'access' })
   staffPage(course, 'granted', { view: 'access' })

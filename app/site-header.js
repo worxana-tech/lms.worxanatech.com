@@ -2,26 +2,28 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { m } from 'motion/react'
 import { signOut } from './account/actions'
 import { Icon } from './icons'
 import { LinkPending } from './navigation-feedback'
 import { NotificationFeed } from './notification-feed'
-import { publicLinks, workspaceLinks } from './navigation'
+import { isActive, publicLinks, tabLinks, workspaceLinks } from './navigation'
+import { Sheet } from './sheet'
+import { ThemeToggle } from './theme-toggle'
 
-function NavigationLink({ item, path, prefetch }) {
-  const section = item.match || item.href
-  const active = path === item.href || (item.href !== '/' && item.href !== '/dashboard' &&
-    (path === section || path.startsWith(section + '/')))
-  return <Link className="transition-link" href={item.href} prefetch={prefetch} aria-current={active ? (path === item.href ? 'page' : 'location') : undefined}>
-    {item.icon && <Icon name={item.icon} />}{item.label}<LinkPending />
+function NavigationLink({ item, path, prefetch, showIcon = false }) {
+  const active = isActive(item, path)
+  return <Link className="transition-link" href={item.href} prefetch={prefetch}
+    aria-current={active ? (path === item.href ? 'page' : 'location') : undefined}>
+    {showIcon && item.icon && <Icon name={item.icon} />}<span>{item.label}</span><LinkPending />
   </Link>
 }
 
 function WorkspaceLinks({ role, path, prefetch }) {
   return workspaceLinks(role).map(group => <div className="navigation-group" key={group.links[0].href}>
     {group.label && <p>{group.label}</p>}
-    {group.links.map(item => <NavigationLink key={item.href} item={item} path={path} prefetch={prefetch} />)}
+    {group.links.map(item => <NavigationLink key={item.href} item={item} path={path} prefetch={prefetch} showIcon />)}
   </div>)
 }
 
@@ -34,82 +36,139 @@ export function WorkspaceSidebar({ role }) {
   </aside>
 }
 
-function Disclosure({ label, children, className, accessibleLabel, onOpenChange }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const details = ref.current
-    const closeOutside = event => {
-      if (details.open && !details.contains(event.target)) details.open = false
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('focusin', closeOutside)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('focusin', closeOutside)
-    }
-  }, [])
-  return <details ref={ref} className={'nav-disclosure ' + className}
-    onToggle={onOpenChange && (event => onOpenChange(event.currentTarget.open))} onKeyDown={event => {
-    if (event.key === 'Escape' && ref.current.open) {
-      event.preventDefault()
-      ref.current.open = false
-      ref.current.querySelector('summary').focus()
-    }
-  }}>
-    <summary aria-label={accessibleLabel}>{label}</summary>
-    <div className="navigation-popover" onClick={event => {
-      if (event.target.closest('a')) ref.current.open = false
-    }}>{children}</div>
-  </details>
-}
-
-function NotificationBell() {
-  const [open, setOpen] = useState(false)
-  return <Disclosure className="notification-menu" accessibleLabel="Notifications" onOpenChange={setOpen}
-    label={<Icon name="bell" />}>
-    {open && <NotificationFeed />}
-  </Disclosure>
-}
-
 function Brand() {
   return <Link href="/" className="brand" aria-label="Worxana Learning Centre home">
-    <span className="brand-mark" aria-hidden="true">W</span>
+    <BrandMark />
     <span>Worxana<span className="brand-product">Learning Centre</span></span>
   </Link>
+}
+
+export function BrandMark({ className = 'brand-mark' }) {
+  const id = 'wx' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  return <svg className={className} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id={id + "f"} x1="6" y1="4" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#8b7bff" /><stop offset=".55" stopColor="#6246ea" /><stop offset="1" stopColor="#14b8a6" />
+      </linearGradient>
+      <linearGradient id={id + "s"} x1="24" y1="2" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="44" height="44" rx="14" fill={`url(#${id}f)`} />
+    <rect x="2" y="2" width="44" height="22" rx="14" fill={`url(#${id}s)`} />
+    <path d="M12.5 16.5 17.8 32l6.2-12.4L30.2 32l5.3-15.5" fill="none" stroke="#fff" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
+function initialsOf(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || 'W'
+}
+
+// Small popover menu. Closes on outside press, Escape and navigation.
+function AccountMenu({ account, workspaceLabel }) {
+  const ref = useRef(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const outside = event => { if (!ref.current?.contains(event.target)) setOpen(false) }
+    const escape = event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
+  }, [open])
+  return <div className="identity-menu" ref={ref}>
+    <button type="button" className="identity-button" aria-expanded={open} aria-haspopup="menu" aria-label="Account menu"
+      onClick={() => setOpen(value => !value)}>
+      <span className="identity-initials" aria-hidden="true">{initialsOf(account.name)}</span>
+      <span className="identity-name">{account.name}</span>
+      <svg className="identity-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </button>
+    {open && <m.div className="navigation-popover" role="menu" onClick={event => { if (event.target.closest('a')) setOpen(false) }}
+      initial={{ opacity: 0, y: -6, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
+      <p className="account-menu-name">{account.name}</p>
+      {!account.termsRequired && <>
+        <Link role="menuitem" href="/dashboard" prefetch={false}><Icon name="home" />{workspaceLabel}</Link>
+        <Link role="menuitem" href="/dashboard/profile" prefetch={false}><Icon name="user" />Profile</Link>
+      </>}
+      <form action={signOut}><button role="menuitem" type="submit"><Icon name="logout" />Sign out</button></form>
+    </m.div>}
+  </div>
+}
+
+function NotificationButton() {
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  return <>
+    <button type="button" className="icon-button notification-button" aria-label="Notifications" aria-haspopup="dialog"
+      aria-expanded={open} onClick={() => setOpen(true)}><Icon name="bell" /></button>
+    <Sheet open={open} onClose={close} title="Notifications" className="notification-sheet">
+      <NotificationFeed />
+    </Sheet>
+  </>
+}
+
+function TabBar({ account }) {
+  const path = usePathname()
+  const { tabs, more } = tabLinks(account)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const closeMore = useCallback(() => setMoreOpen(false), [])
+  const moreActive = more?.some(item => isActive(item, path))
+  const items = more ? [...tabs, { label: 'More', icon: 'more', more: true }] : tabs
+  return <>
+    <nav className="tab-bar" aria-label="Tab bar">
+      {items.map(item => {
+        const active = item.more ? moreActive : isActive(item, path)
+        const inner = <>
+          {active && <m.span layoutId="tab-bubble" className="tab-bubble" aria-hidden="true"
+            transition={{ type: 'spring', stiffness: 480, damping: 36, mass: .7 }} />}
+          <Icon name={item.icon} /><span>{item.label}</span>
+        </>
+        return item.more
+          ? <button key="more" type="button" className="tab-item" aria-current={active ? 'page' : undefined}
+            aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>{inner}</button>
+          : <Link key={item.href} href={item.href} className="tab-item" aria-current={active ? 'page' : undefined}>{inner}</Link>
+      })}
+    </nav>
+    {more && <Sheet open={moreOpen} onClose={closeMore} title="More" side="bottom">
+      <nav className="sheet-links" aria-label="More pages" onClick={event => { if (event.target.closest('a')) closeMore() }}>
+        {more.map(item => <Link key={item.href} href={item.href} aria-current={isActive(item, path) ? 'page' : undefined}>
+          <Icon name={item.icon} /><span>{item.label}</span><Icon name="chevronRight" className="row-chevron" />
+        </Link>)}
+      </nav>
+      <p className="sheet-section">Public site</p>
+      <nav className="sheet-links" aria-label="Public site" onClick={event => { if (event.target.closest('a')) closeMore() }}>
+        {publicLinks(account).filter(item => !['/', '/dashboard'].includes(item.href)).map(item => <Link key={item.href} href={item.href}>
+          <Icon name={item.icon} /><span>{item.label}</span><Icon name="chevronRight" className="row-chevron" />
+        </Link>)}
+      </nav>
+    </Sheet>}
+  </>
 }
 
 export function SiteHeader({ account, demo }) {
   const path = usePathname()
   const accountPage = path === '/account' || path.startsWith('/account/')
-  const workspace = Boolean(account && !account.termsRequired && (path === '/dashboard' || path.startsWith('/dashboard/')))
+  const learner = account?.role === 'learner' && !account.termsRequired
   const workspaceLabel = account?.role === 'learner' ? 'My learning' : 'Workspace'
-  const initials = account?.name.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()
-  return <header className="site-header centre-header">
-    <div className="shell header-bar">
-      <Brand />
-      <nav className="centre-nav" aria-label="Main navigation">
-        {(workspace ? publicLinks.slice(0, 1) : publicLinks).map(item => <NavigationLink key={item.href} item={item} path={path} />)}
-      </nav>
-      <div className="header-controls">
-        {!account ? !accountPage && <Link className="button header-sign-in transition-link" href="/account">Sign in<LinkPending /></Link> : <>
-          {!workspace && !account.termsRequired && <Link className="header-workspace transition-link" href="/dashboard">{workspaceLabel}<LinkPending /></Link>}
-          {account.role === 'learner' && !account.termsRequired && <NotificationBell key={'notifications:' + path} />}
-          <Disclosure key={'account:' + path} className="identity-menu" accessibleLabel="Account menu"
-            label={<><span className="identity-initials" aria-hidden="true">{initials || 'W'}</span><span className="identity-name">{account.name}</span></>}>
-            <p className="account-menu-name">{account.name}</p>
-            {!account.termsRequired && <><NavigationLink item={{ label: workspaceLabel, href: "/dashboard" }} path={path} prefetch={false} /><Link href="/dashboard/profile" prefetch={false}>Profile</Link></>}
-            <form action={signOut}><button type="submit">Sign out</button></form>
-          </Disclosure>
-        </>}
-        <Disclosure key={'navigation:' + path} className="mobile-navigation" label="Menu">
-          <nav aria-label="Mobile navigation">
-            {(workspace ? publicLinks.slice(0, 1) : publicLinks).map(item => <NavigationLink key={item.href} item={item} path={path} />)}
-            {workspace && <WorkspaceLinks role={account.role} path={path} prefetch={false} />}
-            {!workspace && account && !account.termsRequired && <NavigationLink item={{ label: workspaceLabel, href: "/dashboard" }} path={path} />}
-            {demo && <Link href="/demo/roles" prefetch={false}>Demo accounts</Link>}
-          </nav>
-        </Disclosure>
+  const links = publicLinks(account)
+  return <>
+    <header className="site-header centre-header">
+      <div className="shell header-bar">
+        <Brand />
+        <nav className="centre-nav" aria-label="Main navigation">
+          {links.map(item => <NavigationLink key={item.href} item={item} path={path} />)}
+          {account && !learner && !account.termsRequired && <NavigationLink item={{ label: workspaceLabel, href: '/dashboard' }} path={path} />}
+          {demo && <NavigationLink item={{ label: 'Demo', href: '/demo/roles' }} path={path} prefetch={false} />}
+        </nav>
+        <div className="header-controls">
+          <ThemeToggle />
+          {!account ? !accountPage && <Link className="button header-sign-in transition-link" href="/account">Sign in<LinkPending /></Link> : <>
+            {learner && <NotificationButton key={'notifications:' + path} />}
+            <AccountMenu key={'account:' + path} account={account} workspaceLabel={workspaceLabel} />
+          </>}
+        </div>
       </div>
-    </div>
-  </header>
+    </header>
+    <TabBar account={account} />
+  </>
 }

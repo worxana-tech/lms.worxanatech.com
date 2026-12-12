@@ -16,6 +16,10 @@ export const messages = {
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   'special-sold': 'Archive this special lesson if it has already been ordered.',
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
+  blocked: 'This course can’t be published yet. Choose the settings listed below first.',
+  'session-end': 'A live session needs an end time after its start time.',
+  'batch-special': 'A special lesson is for every batch. Choose “Every batch” or untick “Special paid lesson”.',
+  'batch-required': 'Choose the learner’s batch.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -36,7 +40,6 @@ export function CourseForm({ course }) {
           <option value="">Unspecified</option><option value="beginner">Beginner</option>
           <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
         </select></label>
-        <label>Duration in minutes<input name="duration" type="number" min={1} max={10000} defaultValue={course?.duration_minutes ?? ''} /></label>
         <label>Instructor<input name="instructor" maxLength={150} defaultValue={course?.instructor} /></label>
       </div>
     </fieldset>
@@ -48,21 +51,13 @@ export function CourseForm({ course }) {
       <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
     </fieldset>
     <fieldset>
-      <legend>Publishing and completion</legend>
+      <legend>Publishing</legend>
       <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
         <option value="draft">Draft</option>
         <option value="published">Published</option>
         <option value="unpublished">Unpublished</option>
         <option value="archived">Archived</option>
       </select></label>
-        <label>Published lessons completed (%)<input name="certificateLessons" type="number" min={0} max={100}
-          required defaultValue={course?.certificate_lessons ?? 100} /></label>
-        <label>Quiz pass<select name="certificateQuiz" defaultValue={course?.certificate_quiz ?? 'if_configured'}>
-          <option value="if_configured">Required once a quiz has been published</option>
-          <option value="required">Always required</option><option value="none">Optional</option>
-        </select></label>
-        <label>Published Meet sessions attended (%)<input name="certificateAttendance" type="number" min={0} max={100}
-          required defaultValue={course?.certificate_attendance ?? 0} /></label>
     </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
   </form>
@@ -74,8 +69,7 @@ export function CourseCommerceForm({ course }) {
       defaultValue={course.price_paise == null ? '' : course.price_paise / 100} /></label>
     <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course.free_enrolment} /> Allow free enrolment</label>
     <p className="hint">Leave the price empty for a free or staff-enrolled course.</p>
-    <label>Access period for new enrolments in days<input name="accessDays" type="number" min={1} max={3650}
-      required defaultValue={course.default_access_days ?? 365} /></label>
+    <p className="hint">Set how long access lasts on the Schedule tab.</p>
     <label>Returning-learner price<select name="returningKind" defaultValue={course.returning_price_kind ?? ''}>
       <option value="">Use the normal price</option><option value="fixed">Fixed price in INR</option>
       <option value="percent">Percentage off the normal price</option>
@@ -83,7 +77,7 @@ export function CourseCommerceForm({ course }) {
     <label>Returning price or percentage<input name="returningValue" type="number" min={0} step="0.01" max={1000000}
       defaultValue={course.returning_price_value == null ? '' : course.returning_price_value / 100} /></label>
     <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
-    <button className="button">Save course pricing and access period</button>
+    <button className="button">Save course pricing</button>
   </form>
 }
 
@@ -99,11 +93,20 @@ export function SpecialLessonCommerceForm({ course, lesson }) {
   </form>
 }
 
-export function LessonForm({ course, lesson, position }) {
+export function LessonForm({ course, lesson, position, release, batches }) {
   return <form action={saveLesson.bind(null, course, lesson?.id ?? null)}>
     <label>Lesson title<input name="title" required maxLength={150} defaultValue={lesson?.title} /></label>
     <label className="inline-check"><input name="special" type="checkbox" defaultChecked={lesson?.is_special ?? false} /> Special paid lesson</label>
     <label>Module<input name="module" maxLength={150} defaultValue={lesson?.module_title} /></label>
+    {batches && <>
+      <input type="hidden" name="batchMode" value="on" />
+      <label>Who sees this lesson<select name="batch" defaultValue={lesson?.batch_id ?? ''}>
+        <option value="">Every batch</option>
+        {batches.map(batch => <option key={batch.id} value={batch.id}>Only {batch.name}</option>)}
+        {lesson?.batch_id && !batches.some(batch => batch.id === lesson.batch_id) && <option value={lesson.batch_id}>Only an archived batch</option>}
+      </select></label>
+      <p className="hint">Use one batch for its own live classes and recordings. Special lessons are always for every batch.</p>
+    </>}
     <label>Order<input name="position" type="number" min={1} max={9999} required defaultValue={lesson?.position ?? position} /></label>
     <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>
     <p className="hint">Use Markdown for headings, lists, links, images and code blocks.</p>
@@ -114,7 +117,18 @@ export function LessonForm({ course, lesson, position }) {
     <label>Google Meet session<input name="meet" type="url" defaultValue={lesson?.meet_url ?? ''} /></label>
     <DateField label="Session starts (IST)" name="session" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_starts_at)} />
     <DateField label="Session ends (IST)" name="sessionEnd" type="datetime-local" defaultValue={indiaLocalInput(lesson?.session_ends_at)} />
-    <p className="hint">Sessions without an end time stay visible for one hour after they start.</p>
+    <p className="hint">A live session needs both a start and an end time.</p>
+    <input type="hidden" name="releaseMode" value={release ?? ''} />
+    {release === 'date' && <>
+      <DateField label="Opens for learners (IST)" name="releaseAt" type="datetime-local" defaultValue={indiaLocalInput(lesson?.release_at)} />
+      <p className="hint">Leave empty to open it as soon as learners enrol. Special lessons ignore this.</p>
+    </>}
+    {release === 'days' && <>
+      <label>Opens this many days after enrolment<input name="releaseDays" type="number" min={0} max={3650} step={1}
+        defaultValue={lesson?.release_after_days ?? ''} /></label>
+      <p className="hint">Leave empty or 0 to open it as soon as learners enrol. Special lessons ignore this.</p>
+    </>}
+    {(release === 'all' || !release) && <p className="hint">To release lessons over time, choose it on the Schedule tab.</p>}
     <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>
     <button className="button">{lesson ? 'Save lesson' : 'Add lesson'}</button>
   </form>
@@ -129,9 +143,13 @@ export function HandoutForm({ course, lesson }) {
   </form>
 }
 
-export function GrantForm({ course }) {
+export function GrantForm({ course, batches }) {
   return <form action={grantAccess.bind(null, course)}>
     <label>Learner email<input name="email" type="email" required maxLength={254} /></label>
+    {batches && <label>Batch<select name="batch" required defaultValue="">
+      <option value="" disabled>Choose a batch</option>
+      {batches.map(batch => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+    </select></label>}
     <label>Reason<textarea name="reason" required maxLength={500} rows={2} /></label>
     <button className="button">Grant access</button>
   </form>

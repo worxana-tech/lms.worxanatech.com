@@ -31,7 +31,8 @@ const paid = { id: order, learner_id: pending.session.user.id, course_id: course
 
 function fixtureApi() {
   let managedLesson = { id: lesson, title: lessonTitle, position: 1, published: true, meet_url: 'https://meet.google.com/abc-defg-hij',
-    session_starts_at: placed, body: 'Record impact and urgency before you route the ticket.' }
+    session_starts_at: placed, session_ends_at: new Date(Date.parse(placed) + 3600000).toISOString(),
+    body: 'Record impact and urgency before you route the ticket.' }
   const coupons = [{ id: record(30), code: 'PILOT15', discount_kind: 'percent', discount_value: 1500, scope: 'all',
     valid_from: placed, valid_to: new Date(Date.now() + 24 * 3600000).toISOString(), total_limit: 25, learner_limit: 1, enabled: true }]
   const paths = [{ id: record(31), title: 'Service desk pathway', course_ids: [course], published: true }]
@@ -157,13 +158,12 @@ test('Home, account forms and workspace navigation work across roles and display
     phone.setDefaultTimeout(8000)
     await phone.goto(app)
     await phone.locator('.training-hero').getByRole('heading', { name: /Build skills for/ }).waitFor()
-    assert.match(await phone.locator('.brand-mark').evaluate(mark => getComputedStyle(mark).backgroundImage), /gradient/)
+    // The logo mark is an SVG glyph painted with its own gradient.
+    assert.equal(await phone.locator('header .brand-mark linearGradient').count() > 0, true)
     await screenshot(phone, 'after-home-mobile')
-    const mobileMenu = phone.locator('.mobile-navigation summary')
-    await mobileMenu.click()
-    await phone.getByRole('link', { name: 'Home', exact: true }).focus()
-    await phone.keyboard.press('Escape')
-    assert.equal(await mobileMenu.evaluate(el => el === document.activeElement), true)
+    // Phones navigate with the floating tab bar; the current page is marked.
+    const tabBar = phone.getByRole('navigation', { name: 'Tab bar' })
+    assert.equal(await tabBar.getByRole('link', { name: 'Home', exact: true }).getAttribute('aria-current'), 'page')
     await assertFits(phone)
     await phone.goto(app + lessonPath)
     await phone.waitForURL(/\/account\?next=/)
@@ -198,7 +198,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await phone.getByRole('heading', { name: lessonTitle, exact: true }).waitFor()
     await assertFits(phone)
     await screenshot(phone, 'after-learner-mobile')
-    const bell = phone.locator('.notification-menu summary')
+    const bell = phone.getByRole('button', { name: 'Notifications', exact: true })
     assert.equal(await bell.getAttribute('aria-label'), 'Notifications')
     assert.equal(await phone.request.get(app + '/api/notifications').then(response => response.headers()['cache-control']), 'private, no-store')
     let feedRequests = 0
@@ -208,13 +208,14 @@ test('Home, account forms and workspace navigation work across roles and display
     })
     await phone.setViewportSize({ width: 320, height: 844 })
     await bell.click()
-    await phone.getByText('Notifications could not be loaded.').waitFor()
-    await phone.getByRole('button', { name: 'Try again' }).click()
-    const assessment = phone.getByRole('link', { name: /Your assessment is ready/ })
+    const sheet = phone.getByRole('dialog', { name: 'Notifications' })
+    await sheet.getByText('Notifications could not be loaded.').waitFor()
+    await sheet.getByRole('button', { name: 'Try again' }).click()
+    const assessment = sheet.getByRole('link', { name: /Your assessment is ready/ })
     await assessment.waitFor()
     assert.equal(await assessment.getAttribute('href'), '/courses/' + course + '/quiz')
-    assert.equal(await phone.getByText('You have a reward coupon.').evaluate(node => node.closest('a')), null)
-    const notifications = await phone.locator('.notification-menu .navigation-popover').boundingBox()
+    assert.equal(await sheet.getByText('You have a reward coupon.').evaluate(node => node.closest('a')), null)
+    const notifications = await phone.locator('.notification-sheet').boundingBox()
     assert.ok(notifications && notifications.x >= 0 && notifications.x + notifications.width <= 320)
     await assessment.focus()
     await phone.keyboard.press('Escape')
@@ -223,12 +224,12 @@ test('Home, account forms and workspace navigation work across roles and display
     await phone.unroute('**/api/notifications')
     await phone.getByRole('button', { name: 'Continue lesson' }).click()
     await phone.waitForURL(app + lessonPath)
-    const accountMenu = phone.locator('.identity-menu summary')
+    const accountMenu = phone.getByRole('button', { name: 'Account menu', exact: true })
     await phone.setViewportSize({ width: 320, height: 844 })
     await accountMenu.click()
     const popover = await phone.locator('.identity-menu .navigation-popover').boundingBox()
     assert.ok(popover && popover.x >= 0 && popover.x + popover.width <= 320)
-    const signOut = phone.getByRole('button', { name: 'Sign out', exact: true })
+    const signOut = phone.getByRole('menuitem', { name: 'Sign out', exact: true })
     await signOut.focus()
     await phone.keyboard.press('Escape')
     assert.equal(await accountMenu.evaluate(el => el === document.activeElement), true)
@@ -236,7 +237,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await signOut.click()
     await phone.getByText('You’ve signed out.').waitFor()
     assert.equal((await phone.request.get(app + '/api/notifications')).status(), 401)
-    await phone.getByRole('link', { name: 'Sign in', exact: true }).waitFor()
+    await phone.getByRole('navigation', { name: 'Tab bar' }).getByRole('link', { name: 'Sign in', exact: true }).waitFor()
     await phone.goBack()
     await phone.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
     await phone.reload()
@@ -263,7 +264,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByRole('button', { name: 'Create account', exact: true }).click()
     await desktop.waitForURL(app + '/dashboard')
     await desktop.getByRole('heading', { name: 'Try a ServiceNow case' }).waitFor()
-    await desktop.locator('.notification-menu summary').click()
+    await desktop.getByRole('button', { name: 'Notifications', exact: true }).click()
     await desktop.getByText('You’re all caught up.').waitFor()
     await desktop.context().clearCookies()
     await desktop.goto(app + '/account')
@@ -273,15 +274,15 @@ test('Home, account forms and workspace navigation work across roles and display
     paid.received_paise = 100000
     await desktop.reload()
     await desktop.getByText('Partially paid', { exact: true }).first().waitFor()
-    await desktop.getByText(/partial payment has been recorded/).waitFor()
+    await desktop.getByText(/partial payment has been recorded/).first().waitFor()
     paid.received_paise = 599900
     await desktop.reload()
     await desktop.getByText('Reconciliation required', { exact: true }).first().waitFor()
-    await desktop.getByText(/needs to reconcile an excess payment/).waitFor()
+    await desktop.getByText(/needs to reconcile an excess payment/).first().waitFor()
     paid.received_paise = paid.amount_paise
     await desktop.reload()
     await desktop.getByText('Paid · awaiting approval', { exact: true }).first().waitFor()
-    await desktop.getByText(/Access follows approval/).waitFor()
+    await desktop.getByText(/Access follows approval/).first().waitFor()
     await desktop.context().clearCookies()
     await desktop.goto(app + '/account')
     await login(desktop, learner)
@@ -417,8 +418,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.setViewportSize({ width: 375, height: 844 })
     await assertFits(desktop)
     await screenshot(desktop, 'after-admin-mobile')
-    await desktop.locator('.mobile-navigation summary').click()
-    await desktop.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Courses', exact: true }).click()
+    await desktop.getByRole('navigation', { name: 'Tab bar' }).getByRole('link', { name: 'Courses', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Manage courses' }).waitFor()
     assert.equal(await desktop.getByLabel('Course title', { exact: true }).count(), 0)
     await desktop.getByRole('link', { name: 'Create your first course' }).click()

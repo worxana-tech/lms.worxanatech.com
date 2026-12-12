@@ -4,11 +4,12 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { importWordQuiz, previewWordQuiz } from './actions'
 
-export function WordQuizImport({ course, published, demoPreview, demoImport }) {
+export function WordQuizImport({ course, quiz, published, demoPreview, demoImport }) {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [result, setResult] = useState(null)
   const [mode, setMode] = useState('append')
+  const [marks, setMarks] = useState('')
   const [busy, startTransition] = useTransition()
   const router = useRouter()
   const errors = result?.errors ?? preview?.errors ?? []
@@ -24,6 +25,8 @@ export function WordQuizImport({ course, published, demoPreview, demoImport }) {
           setPreview(await (demoPreview || previewWordQuiz)(course, data))
         } else {
           data.set('importMode', mode)
+          data.set('marks', marks)
+          if (quiz) data.set('quiz', quiz)
           data.set('requestId', preview.requestId)
           data.set('digest', preview.digest)
           const saved = await (demoImport || importWordQuiz)(course, data)
@@ -71,11 +74,13 @@ export function WordQuizImport({ course, published, demoPreview, demoImport }) {
           {question.correct_choices.includes(index + 1) ? <strong>{choice} (Correct)</strong> : choice}
         </li>)}</ol>
       </li>)}</ol>
+      <label>Marks for each question<input type="number" min={0.25} max={1000} step="0.25" value={marks}
+        onChange={event => setMarks(event.target.value)} disabled={busy} required /></label>
       <label>Import method<select value={mode} onChange={event => setMode(event.target.value)} disabled={busy}>
         <option value="append">Add after the existing questions</option>
         <option value="replace">Replace all existing questions</option>
       </select></label>
-      <button className="button" type="button" onClick={() => run('import')} disabled={busy || published || preview.errors.length > 0}>
+      <button className="button" type="button" onClick={() => run('import')} disabled={busy || published || preview.errors.length > 0 || !(Number(marks) > 0)}>
         {mode === 'replace' ? 'Replace questions with this import' : 'Import questions'}
       </button>
     </>}

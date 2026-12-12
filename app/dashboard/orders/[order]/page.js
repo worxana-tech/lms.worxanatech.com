@@ -8,6 +8,7 @@ import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/d
 import { OrderCouponForm } from './coupon-form'
 import { PurchaseAccess } from '../../../purchase-access'
 import { Icon } from '../../../icons'
+import { batchDates, classDays, classTimes } from '../../../course-schedule'
 
 const paymentQr = {
   vpa: 'vyapar.176686389336@hdfcbank',
@@ -20,7 +21,7 @@ export default async function OrderPage({ params, searchParams }) {
   if (!isRecordId(order)) notFound()
   const { client, user, role } = await requireLearnerSession()
   const entry = await client.from('course_orders')
-    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title,default_access_days)')
+    .select('id,learner_id,course_id,lesson_id,item_title,status,subtotal_paise,coupon_code,discount_paise,amount_paise,tax_paise,received_paise,refunded_paise,placed_at,paid_at,approved_at,closed_at,close_reason,payment_due_at,cancellation_requested_at,cancellation_request_reason,courses(title,default_access_days),course_batches(name,starts_on,ends_on,class_days,class_starts,class_ends)')
     .eq('id', order).maybeSingle()
   if (entry.error) throw new Error('Order could not load')
   if (!entry.data) notFound()
@@ -60,6 +61,7 @@ export default async function OrderPage({ params, searchParams }) {
     <p className="crumbs"><Link href="/dashboard/orders">All orders</Link></p>
     <h1>{data.item_title || data.courses?.title || 'Course order'}</h1>
     {data.lesson_id && <p>Special lesson in {data.courses?.title}</p>}
+    {data.course_batches && <p className="hint">Batch: <strong>{data.course_batches.name}</strong> · {batchDates(data.course_batches)} · {classDays(data.course_batches.class_days)} · {classTimes(data.course_batches.class_starts, data.course_batches.class_ends)}</p>}
     <section className="panel">
       <div className="order-heading">
         <h2>{orderDisplayStatus(data)}</h2>
