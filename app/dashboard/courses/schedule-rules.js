@@ -1,5 +1,5 @@
 // Mirrors the schedule part of public.course_setup_problems() so the editor can show what is left.
-export function scheduleChecklist(course, now = Date.now()) {
+export function scheduleChecklist(course, now = Date.now(), batchCount = 0) {
   const set = value => value !== null && value !== undefined && value !== ''
   const items = [
     { label: 'Course language', done: set(course.language) },
@@ -9,8 +9,10 @@ export function scheduleChecklist(course, now = Date.now()) {
     { label: 'How lessons are released', done: set(course.lesson_release) },
     { label: 'When the Join button appears', done: set(course.join_window_minutes) },
     { label: 'How long recordings stay available', done: set(course.recording_access) },
-    { label: 'Access period', done: set(course.access_mode) },
+    { label: 'How learners join', done: set(course.enrolment_kind) },
   ]
+  if (course.enrolment_kind === 'batches') items.push({ label: 'At least one batch', done: batchCount > 0 })
+  items.push({ label: 'Access period', done: set(course.access_mode) })
   if (course.access_mode === 'date' && course.access_until && Date.parse(course.access_until) <= now) {
     items.push({ label: 'Access end date has passed', done: false })
   }

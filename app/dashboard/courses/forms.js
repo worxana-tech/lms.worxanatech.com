@@ -18,6 +18,8 @@ export const messages = {
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
   blocked: 'This course can’t be published yet. Choose the settings listed below first.',
   'session-end': 'A live session needs an end time after its start time.',
+  'batch-special': 'A special lesson is for every batch. Choose “Every batch” or untick “Special paid lesson”.',
+  'batch-required': 'Choose the learner’s batch.',
   error: 'The change could not be saved. Please try again.',
 }
 
@@ -91,11 +93,20 @@ export function SpecialLessonCommerceForm({ course, lesson }) {
   </form>
 }
 
-export function LessonForm({ course, lesson, position, release }) {
+export function LessonForm({ course, lesson, position, release, batches }) {
   return <form action={saveLesson.bind(null, course, lesson?.id ?? null)}>
     <label>Lesson title<input name="title" required maxLength={150} defaultValue={lesson?.title} /></label>
     <label className="inline-check"><input name="special" type="checkbox" defaultChecked={lesson?.is_special ?? false} /> Special paid lesson</label>
     <label>Module<input name="module" maxLength={150} defaultValue={lesson?.module_title} /></label>
+    {batches && <>
+      <input type="hidden" name="batchMode" value="on" />
+      <label>Who sees this lesson<select name="batch" defaultValue={lesson?.batch_id ?? ''}>
+        <option value="">Every batch</option>
+        {batches.map(batch => <option key={batch.id} value={batch.id}>Only {batch.name}</option>)}
+        {lesson?.batch_id && !batches.some(batch => batch.id === lesson.batch_id) && <option value={lesson.batch_id}>Only an archived batch</option>}
+      </select></label>
+      <p className="hint">Use one batch for its own live classes and recordings. Special lessons are always for every batch.</p>
+    </>}
     <label>Order<input name="position" type="number" min={1} max={9999} required defaultValue={lesson?.position ?? position} /></label>
     <label>Lesson text<textarea name="body" rows={5} maxLength={20000} defaultValue={lesson?.body} /></label>
     <p className="hint">Use Markdown for headings, lists, links, images and code blocks.</p>
@@ -132,9 +143,13 @@ export function HandoutForm({ course, lesson }) {
   </form>
 }
 
-export function GrantForm({ course }) {
+export function GrantForm({ course, batches }) {
   return <form action={grantAccess.bind(null, course)}>
     <label>Learner email<input name="email" type="email" required maxLength={254} /></label>
+    {batches && <label>Batch<select name="batch" required defaultValue="">
+      <option value="" disabled>Choose a batch</option>
+      {batches.map(batch => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+    </select></label>}
     <label>Reason<textarea name="reason" required maxLength={500} rows={2} /></label>
     <button className="button">Grant access</button>
   </form>

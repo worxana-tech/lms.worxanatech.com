@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { isRecordId, requireLearnerSession, requireSuperAdmin } from '../../../lib/course-access'
 import { parseInr } from '../../../lib/money'
 import { isIsoDate } from '../../../lib/dates'
+import { batchStatus } from '../../../lib/checkout-messages'
 
 const checkoutErrors = {
   'Enter a valid coupon code': 'coupon-invalid',
@@ -30,7 +31,11 @@ async function checkout(course, lesson, form, previousOrder) {
   const { client } = await requireLearnerSession(true)
   const code = String(form?.get('coupon') ?? '').trim()
   if (code.length > 32) redirect(`/courses/${course}?order=coupon-invalid`)
-  const { data: id, error } = await client.rpc('start_checkout', { course, lesson, code: code || null })
+  const batch = String(form?.get('batch') ?? '')
+  if (batch && !isRecordId(batch)) redirect(`/courses/${course}?order=batch-required#batch-title`)
+  const { data: id, error } = await client.rpc('start_checkout', { course, lesson, code: code || null, batch: batch || null })
+  const batchProblem = error && batchStatus(error.message)
+  if (batchProblem) redirect(`/courses/${course}?order=${batchProblem}#batch-title`)
   const status = Object.hasOwn(checkoutErrors, error?.message) ? checkoutErrors[error.message] : 'unavailable'
   if (error || !id) redirect(`/courses/${course}?order=${status}`)
   redirect(`/dashboard/orders/${id}${previousOrder && previousOrder !== id ? '?status=re-priced' : ''}`)

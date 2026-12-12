@@ -33,7 +33,7 @@ async function as(user, check) {
 
 const schedule = {
   language: 'English', duration_minutes: 600, weekly_effort_hours: 4, lesson_order: 'free', lesson_release: 'all',
-  join_window_minutes: 15, recording_access: 'access', access_mode: 'days', default_access_days: 90, after_expiry: 'results',
+  join_window_minutes: 15, recording_access: 'access', access_mode: 'days', default_access_days: 90, after_expiry: 'results', enrolment_kind: 'open',
   certificate_enabled: false,
 }
 
@@ -63,14 +63,15 @@ test('a new course cannot be published until every schedule rule is chosen, and 
     ;({ rows: [{ id: course }] } = await db.query("insert into public.courses (title,certificate_enabled) values ('Blank schedule',false) returning id"))
   })
   assert.deepEqual(await issues(course), ['Course language', 'Total hours', 'Weekly effort', 'Lesson order', 'How lessons are released',
-    'When the Join button appears', 'How long recordings stay available', 'Access period', 'What learners keep after access ends'])
+    'When the Join button appears', 'How long recordings stay available', 'How learners join', 'Access period',
+    'What learners keep after access ends'])
   await as(admin, async () => {
     await assert.rejects(db.query("update public.courses set status='published' where id=$1", [course]), { code: '22023', message: /Course language/ })
     await assert.rejects(db.query("update public.courses set recording_access='days' where id=$1", [course]), { code: '23514' })
     await assert.rejects(db.query("update public.courses set access_mode='date' where id=$1", [course]), { code: '23514' })
     await db.query(`update public.courses set language='Telugu and English', duration_minutes=1200, weekly_effort_hours=6,
       lesson_order='sequential', lesson_release='days', join_window_minutes=10, recording_access='days', recording_days=14,
-      access_mode='date', access_until=now()-interval '1 day', after_expiry='read' where id=$1`, [course])
+      access_mode='date', access_until=now()-interval '1 day', after_expiry='read', enrolment_kind='open' where id=$1`, [course])
   })
   assert.deepEqual(await issues(course), ['Access end date has passed'])
   await as(admin, async () => {

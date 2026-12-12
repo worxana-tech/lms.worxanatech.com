@@ -45,7 +45,8 @@ export async function saveScheduleSettings(course, form) {
   const recording_days = recording_access === 'days' ? whole(form, 'recording_days', 1, 3650, course) : null
   if (recording_access === 'days' && recording_days === null) back(course, 'invalid')
 
-  const access_mode = choice(form, 'access_mode', ['days', 'date'])
+  const enrolment_kind = choice(form, 'enrolment_kind', ['open', 'batches'])
+  const access_mode = choice(form, 'access_mode', ['days', 'date', 'batch_end'])
   const values = {
     language: language || null,
     duration_minutes,
@@ -55,13 +56,18 @@ export async function saveScheduleSettings(course, form) {
     join_window_minutes: whole(form, 'join_window_minutes', 0, 1440, course),
     recording_access,
     recording_days,
+    enrolment_kind,
     access_mode,
     access_until: null,
+    access_after_end_days: null,
     after_expiry: choice(form, 'after_expiry', ['results', 'read']),
   }
   if (access_mode === 'days') {
     values.default_access_days = whole(form, 'access_days', 1, 3650, course)
     if (values.default_access_days === null) back(course, 'invalid')
+  } else if (access_mode === 'batch_end') {
+    values.access_after_end_days = whole(form, 'access_after_end_days', 0, 3650, course)
+    if (values.access_after_end_days === null || enrolment_kind !== 'batches') back(course, 'batch-access')
   } else if (access_mode === 'date') {
     const date = text(form, 'access_until')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) back(course, 'invalid')
@@ -71,6 +77,8 @@ export async function saveScheduleSettings(course, form) {
   }
 
   const { error } = await client.from('courses').update(values).eq('id', course).select('id').single()
+  if (error?.message?.includes('open orders')) back(course, 'open-orders')
+  if (error?.message?.includes('At least one batch')) back(course, 'need-batch')
   if (error) back(course, error.code === '22023' ? 'blocked' : error.code === '23514' ? 'invalid' : 'error')
   back(course, 'saved')
 }

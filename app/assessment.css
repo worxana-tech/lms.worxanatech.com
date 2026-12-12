@@ -344,7 +344,9 @@ ol.question-admin-list > li::before, ol.survey-summary > li::before { content: n
 /* ---------- Schedule rules ---------- */
 .schedule-settings:not(:has(input[name="recording_access"][value="days"]:checked)) [data-show~="recdays"],
 .schedule-settings:not(:has(input[name="access_mode"][value="days"]:checked)) [data-show~="accessdays"],
-.schedule-settings:not(:has(input[name="access_mode"][value="date"]:checked)) [data-show~="accessdate"] { display: none; }
+.schedule-settings:not(:has(input[name="access_mode"][value="date"]:checked)) [data-show~="accessdate"],
+.schedule-settings:not(:has(input[name="access_mode"][value="batch_end"]:checked)) [data-show~="accessbatch"],
+.schedule-settings:not(:has(input[name="enrolment_kind"][value="batches"]:checked)) .rule-option:has(input[name="access_mode"][value="batch_end"]:not(:checked)) { display: none; }
 .schedule-settings label > .rule-hint { display: block; margin-top: .35rem; font-weight: 450; }
 .duration-inputs { display: flex; flex-wrap: wrap; gap: .75rem; }
 .duration-inputs label { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 550; }
@@ -362,3 +364,53 @@ ol.question-admin-list > li::before, ol.survey-summary > li::before { content: n
 .resource-note { align-self: center; color: var(--muted); font-size: .85rem; }
 .session-join-note { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
 .session-join-note svg { inline-size: 1rem; block-size: 1rem; }
+
+/* ---------- Batches ---------- */
+.batch-form:has(input[name="seat_limit"]:placeholder-shown) [data-show~="full"],
+.batch-form:has(input[name="seat_limit"]:placeholder-shown) [data-show~="offer"],
+.batch-form:not(:has(input[name="when_full"][value="waitlist"]:checked)) [data-show~="offer"] { display: none; }
+.weekday-picker { display: flex; flex-wrap: wrap; gap: .45rem; }
+.weekday-picker label { position: relative; display: flex; margin: 0; cursor: pointer; }
+.weekday-picker input { position: absolute; opacity: 0; inline-size: 1px; block-size: 1px; }
+.weekday-picker span {
+  display: grid; place-items: center; min-inline-size: 3.2rem; min-block-size: 2.75rem; padding: 0 .8rem; border-radius: 999px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); font-weight: 600; font-size: .9rem;
+  transition: background-color .2s, box-shadow .2s, transform .3s var(--spring);
+}
+.weekday-picker label:active span { transform: scale(.95); }
+.weekday-picker input:checked + span { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent-fill-2); }
+.weekday-picker input:focus-visible + span { outline: 2.5px solid var(--accent-fill-2); outline-offset: 2px; }
+.batch-meta { color: var(--muted); }
+.batch-move { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: 0; }
+.batch-move label { margin: 0; min-inline-size: 10rem; flex: 1; }
+.batch-move .button { min-block-size: 2.75rem; }
+.batch-learners > li, .batch-unassigned li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.batch-waitlist { padding-inline-start: 1.4rem; }
+.batch-waitlist > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+
+/* Learner course page */
+.course-batches h2 { margin-block-end: .8rem; scroll-margin-top: 6.5rem; }
+.course-batches > .notice { margin-block: 0 .8rem; }
+.batch-options { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.batch-option {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; align-items: center;
+  padding: .85rem 1rem; border-radius: 1.2rem; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow .2s, background-color .2s;
+}
+.batch-option:has(input:checked) { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-fill-2); }
+.batch-option[data-state="closed"], .batch-option[data-state="upcoming"] { opacity: .78; }
+.batch-pick { display: flex; gap: .8rem; align-items: flex-start; margin: 0; font-weight: 400; }
+label.batch-pick { cursor: pointer; }
+.batch-pick input[type="radio"] { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin-top: .15rem; accent-color: var(--accent); }
+.batch-option-text { display: grid; gap: .2rem; min-inline-size: 0; }
+.batch-option-text strong { font-size: 1rem; font-weight: 650; }
+.batch-option-text > span { display: flex; align-items: center; gap: .4rem; color: var(--ink-2); font-size: .9rem; }
+.batch-option-text > span svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+.batch-option-text > .hint { font-size: .82rem; }
+.batch-option-side { display: grid; justify-items: end; gap: .45rem; }
+.batch-option-side form { margin: 0; }
+.your-batch .batch-option-text { gap: .3rem; }
+@media (max-width: 39rem) {
+  .batch-option { grid-template-columns: 1fr; }
+  .batch-option-side { justify-items: start; }
+}

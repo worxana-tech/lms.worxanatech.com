@@ -2,12 +2,32 @@
 
 import { notFound, redirect } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../lib/course-access'
+import { batchStatus } from '../../../lib/checkout-messages'
 
-export async function joinCourse(course) {
+export async function joinCourse(course, form) {
   if (!isRecordId(course)) notFound()
   const { client } = await requireLearnerSession(true)
-  const { error } = await client.rpc('join_free_course', { course })
-  redirect(`/courses/${course}${error ? '?order=unavailable' : ''}`)
+  const batch = String(form?.get('batch') ?? '')
+  if (batch && !isRecordId(batch)) redirect(`/courses/${course}?order=batch-required#batch-title`)
+  const { error } = await client.rpc('join_free_course', { course, batch: batch || null })
+  const status = error && (batchStatus(error.message) ?? 'unavailable')
+  redirect(`/courses/${course}${status ? `?order=${status}${status.startsWith('batch') ? '#batch-title' : ''}` : ''}`)
+}
+
+export async function joinWaitlist(course, batch) {
+  if (!isRecordId(course) || !isRecordId(batch)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const { error } = await client.rpc('join_batch_waitlist', { batch })
+  const status = !error ? 'waitlist-joined' : error.message === 'Seats are still available in this batch' ? 'waitlist-seats'
+    : batchStatus(error.message) ?? 'waitlist-error'
+  redirect(`/courses/${course}?order=${status}#batch-title`)
+}
+
+export async function leaveWaitlist(course, batch) {
+  if (!isRecordId(course) || !isRecordId(batch)) notFound()
+  const { client } = await requireLearnerSession(true)
+  const { error } = await client.rpc('leave_batch_waitlist', { batch })
+  redirect(`/courses/${course}?order=${error ? 'waitlist-error' : 'waitlist-left'}#batch-title`)
 }
 
 export async function openLesson(course, lesson, complete) {

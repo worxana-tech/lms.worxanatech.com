@@ -97,6 +97,13 @@ export async function saveLesson(course, lesson, form) {
   const record = { title, module_title, body, position, published: form.get('published') === 'on', is_special: form.get('special') === 'on', ...links,
     session_starts_at: session ? `${session}:00+05:30` : null,
     session_ends_at: sessionEnd ? `${sessionEnd}:00+05:30` : null }
+  // The batch picker is only on the form for courses that run in batches.
+  if (read(form, 'batchMode') === 'on') {
+    const batch = read(form, 'batch')
+    if (batch && !isRecordId(batch)) staffPage(course, 'invalid', target)
+    if (batch && record.is_special) staffPage(course, 'batch-special', target)
+    record.batch_id = batch || null
+  }
   // Only the release field for the course's chosen release mode is on the form.
   const releaseMode = read(form, 'releaseMode')
   if (releaseMode === 'date') {
@@ -210,7 +217,10 @@ export async function grantAccess(course, form) {
   const email = read(form, 'email')
   const reason = read(form, 'reason')
   if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
-  const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason })
+  const batch = read(form, 'batch')
+  if (batch && !isRecordId(batch)) staffPage(course, 'invalid', { view: 'access' })
+  const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason, batch: batch || null })
+  if (error?.message === 'Choose a batch' || error?.message?.startsWith('Choose a batch that')) staffPage(course, 'batch-required', { view: 'access' })
   if (error?.code === 'P0002') staffPage(course, 'learner-missing', { view: 'access' })
   if (error) staffPage(course, 'grant-error', { view: 'access' })
   staffPage(course, 'granted', { view: 'access' })

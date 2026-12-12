@@ -5,7 +5,7 @@ import { isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
 import { accountPath } from '../../../lib/account-navigation'
 import { nextCourseLesson } from '../../../lib/next-lesson'
-import { joinCourse, openLesson } from './actions'
+import { joinCourse, joinWaitlist, leaveWaitlist, openLesson } from './actions'
 import { startLessonOrder, startOrder } from '../../dashboard/orders/actions'
 import { checkoutTax, coursePrice, formatInr } from '../../../lib/money'
 import { stateLabel } from './quiz/quiz-labels'
@@ -14,15 +14,55 @@ import { dateInIndia, dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
 import { PurchaseAccess } from '../../purchase-access'
 import { courseLength } from '../../course-length'
-import { accessEnded, accessSummary, weeklyEffort } from '../../course-schedule'
+import { accessEnded, accessSummary, batchDates, classDays, classTimes, dateOnly, weeklyEffort } from '../../course-schedule'
 import { Icon } from '../../icons'
 import { ProgressRing } from '../../dashboard/learner-widgets'
 
-function CheckoutForm({ action, label }) {
-  return <form action={action} className="checkout-form">
+function CheckoutForm({ action, label, id }) {
+  return <form action={action} className="checkout-form" id={id}>
     <label>Coupon code (optional)<input name="coupon" autoComplete="off" maxLength={32} /></label>
     <button className="button">{label}</button>
   </form>
+}
+
+function batchChip(row) {
+  if (row.mine === 'offered') return [`Seat held for you until ${dateTimeInIndia(row.offer_expires_at)} IST`, 'good']
+  if (row.mine === 'waitlisted') return [`You’re number ${row.my_position} on the waitlist`, 'accent']
+  if (row.mine === 'ordered') return ['Your order', 'accent']
+  if (row.mine === 'enrolled') return ['Your batch', 'good']
+  if (row.state === 'full') return [row.waitlist ? 'Full · waitlist open' : 'Full', 'warn']
+  if (row.state === 'upcoming') return ['Opens soon', 'muted']
+  if (row.state === 'closed') return ['Enrolment closed', 'muted']
+  return [row.seats_left === null ? 'Open' : `${row.seats_left} seat${row.seats_left === 1 ? '' : 's'} left`, 'good']
+}
+
+function BatchDetails({ row }) {
+  return <div className="batch-option-text">
+    <strong>{row.name}</strong>
+    <span><Icon name="calendar" />{batchDates(row)}</span>
+    <span><Icon name="clock" />{classDays(row.class_days)} · {classTimes(row.class_starts, row.class_ends)}</span>
+    {row.state === 'upcoming' && <span className="hint">Enrolment opens {dateTimeInIndia(row.enrol_opens_at)} IST</span>}
+    {['open', 'full'].includes(row.state) && !row.mine && <span className="hint">Enrol by {dateTimeInIndia(row.enrol_closes_at)} IST</span>}
+  </div>
+}
+
+// One batch on the course page. Radios belong to the enrol form in the side panel (form="enrol-form").
+function BatchOption({ row, course, pick, only }) {
+  const selectable = row.state === 'open' || row.mine === 'offered'
+  const [chip, tone] = batchChip(row)
+  return <li className="batch-option" data-state={row.state} data-mine={row.mine ?? undefined}>
+    {pick && selectable ? <label className="batch-pick">
+      <input type="radio" name="batch" value={row.id} form="enrol-form" required defaultChecked={row.mine === 'offered' || only} />
+      <BatchDetails row={row} />
+    </label> : <div className="batch-pick"><BatchDetails row={row} /></div>}
+    <div className="batch-option-side">
+      <span className="quiz-chip" data-tone={tone}>{chip}</span>
+      {pick && row.state === 'full' && row.waitlist && !row.mine && <form action={joinWaitlist.bind(null, course, row.id)}>
+        <button className="button secondary">Join the waitlist</button></form>}
+      {['waitlisted', 'offered'].includes(row.mine) && <form action={leaveWaitlist.bind(null, course, row.id)}>
+        <button className="button secondary">{row.mine === 'offered' ? 'Give up this seat' : 'Leave the waitlist'}</button></form>}
+    </div>
+  </li>
 }
 
 export default async function CoursePage({ params, searchParams }) {
@@ -32,14 +72,17 @@ export default async function CoursePage({ params, searchParams }) {
   if (!client) notFound()
 
   const { data: record, error } = await client.from('courses')
-    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
     .eq('id', course).eq('status', 'published').maybeSingle()
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
 
-  const [{ data: { user } }, outline] = await Promise.all([
+  const batchCourse = record.enrolment_kind === 'batches'
+  const [{ data: { user } }, outline, batchResult] = await Promise.all([
     client.auth.getUser(), client.rpc('public_course_outline', { course }),
+    batchCourse ? client.rpc('course_batch_options', { course }) : Promise.resolve({ data: [] }),
   ])
+  const batchOptions = batchResult.data ?? []
   let enrolment, lessons, progress, quizzes = [], loadError, profile, existingOrder, expired, expiredAt, certificateStatus, readOnly
   if (user) {
     const [access, identity] = await Promise.all([
@@ -100,6 +143,8 @@ export default async function CoursePage({ params, searchParams }) {
   }).map(lesson => lesson.id))
   const { order, certificate } = await searchParams
   const orderNotice = typeof order === 'string' && Object.hasOwn(checkoutMessages, order) ? checkoutMessages[order] : ''
+  // Batch and waitlist messages show inside the batch section, where the page scrolls to.
+  const batchNotice = batchCourse && /^(batch|waitlist)-/.test(order ?? '') ? orderNotice : ''
   const price = coursePrice(record, expired)
   const taxRate = record.tax_basis_points ?? 0
   const tax = checkoutTax(price ?? 0, taxRate)
@@ -109,6 +154,12 @@ export default async function CoursePage({ params, searchParams }) {
   const next = readOnly ? null : nextCourseLesson(regularLessons.filter(lesson => !lesson.held), progress ?? [])
   const closed = accessEnded(record)
   const doneCount = regularLessons.filter(lesson => completed.has(lesson.id)).length
+  const myBatch = batchOptions.find(row => row.mine === 'enrolled')
+  const selectable = batchOptions.filter(row => row.state === 'open' || row.mine === 'offered')
+  const canPick = batchCourse && Boolean(user) && profile?.role === 'learner' && !profile?.deactivated_at && !enrolment
+    && !existingOrder && !loadError && !closed && Boolean(record.price_paise || (record.free_enrolment && !expired))
+  const noBatch = batchCourse && !selectable.length
+  const nextBatch = batchOptions.find(row => ['open', 'upcoming', 'full'].includes(row.state))
   const enrolCta = loadError ? <p className="notice">Your course access could not be checked. Please try again.</p>
     : !user ? <div className="buy-action">
       <Link className="button buy-cta" href={accountPath({ next: '/courses/' + course })}>Sign in to enrol</Link>
@@ -121,9 +172,14 @@ export default async function CoursePage({ params, searchParams }) {
       {existingOrder?.status === 'approved' ? <p className="hint">Your payment is on record. Contact Worxana to restore course access.</p>
         : existingOrder ? <Link className="button buy-cta" href={`/dashboard/orders/${existingOrder.id}`}>View your order</Link>
         : closed ? <p className="hint">Enrolment has closed: this course’s access period has ended.</p>
-        : record.price_paise ? <CheckoutForm action={startOrder.bind(null, course)}
-          label={`${expired ? 'Buy this course again' : 'Start order'} · ${formatInr(total)}`} />
-        : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)}>
+        : noBatch && (record.price_paise || record.free_enrolment) ? <p className="hint">No batch is taking enrolments right now. See the batches on this page.</p>
+        : record.price_paise ? <>
+          {batchCourse && <p className="hint">Choose your batch on this page, then start your order.</p>}
+          <CheckoutForm action={startOrder.bind(null, course)} id="enrol-form"
+            label={`${expired ? 'Buy this course again' : 'Start order'} · ${formatInr(total)}`} />
+        </>
+        : record.free_enrolment && !expired ? <form action={joinCourse.bind(null, course)} id="enrol-form">
+          {batchCourse && <p className="hint">Choose your batch on this page first.</p>}
           <button className="button buy-cta">Enrol for free</button>
         </form> : <p className="hint">Contact your Worxana training coordinator to get enrolled.</p>}
     </div> : null
@@ -154,10 +210,23 @@ export default async function CoursePage({ params, searchParams }) {
             {record.weekly_effort_hours && <li><Icon name="calendar" />{weeklyEffort(record.weekly_effort_hours)}</li>}
             {record.language && <li><Icon name="globe" />{record.language}</li>}
             {record.instructor && <li><Icon name="user" />{record.instructor}</li>}
+            {batchCourse && !enrolment && nextBatch && <li><Icon name="users" />Next batch starts {dateOnly(nextBatch.starts_on)}</li>}
           </ul>
         </div>
       </section>
-      {orderNotice && <p className="notice" role="status">{orderNotice}</p>}
+      {orderNotice && !batchNotice && <p className="notice" role="status">{orderNotice}</p>}
+      {batchCourse && !enrolment && !readOnly && <section className="panel course-batches" aria-labelledby="batch-title">
+        <h2 id="batch-title">{canPick && selectable.length ? 'Choose a batch' : 'Batches'}</h2>
+        {batchNotice && <p className="notice" role="status">{batchNotice}</p>}
+        {batchOptions.length ? <ul className="batch-options">{batchOptions.map(row =>
+          <BatchOption key={row.id} row={row} course={course} pick={canPick} only={selectable.length === 1} />)}</ul>
+          : <p className="hint">No batch is taking enrolments right now. Check back soon.</p>}
+      </section>}
+      {enrolment && myBatch && <section className="panel course-batches your-batch" aria-labelledby="batch-title">
+        <h2 id="batch-title">Your batch</h2>
+        {batchNotice && <p className="notice" role="status">{batchNotice}</p>}
+        <BatchDetails row={myBatch} />
+      </section>}
       {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
         {record.description && <><h2>About this course</h2><p className="course-copy">{record.description}</p></>}
         {(record.prerequisites || record.outcomes) && <div className="course-about-grid">
@@ -234,7 +303,7 @@ export default async function CoursePage({ params, searchParams }) {
             : record.free_enrolment ? 'Enrolment' : 'Access'}</p>
           <p className="buy-big">{record.price_paise > 0 ? formatInr(price).replace(/\.00$/, '') : record.free_enrolment ? 'Free' : 'By invitation'}</p>
           {record.price_paise > 0 && tax > 0 && <p className="buy-tax">+ {formatInr(tax)} tax · <strong>Total {formatInr(total)}</strong></p>}
-          {record.price_paise > 0 && (record.access_mode === 'date'
+          {record.price_paise > 0 && (['date', 'batch_end'].includes(record.access_mode)
             ? !closed && <p className="hint">{accessSummary(record)}.</p>
             : <PurchaseAccess days={record.default_access_days} />)}
           {enrolCta}
