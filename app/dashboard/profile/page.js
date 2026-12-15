@@ -1,3 +1,4 @@
+import { PageHeading } from '../heading'
 import Link from 'next/link'
 import { requireLearnerSession } from '../../../lib/course-access'
 import { changePassword, signOut, updateProfile, updateProfilePhoto } from '../../account/actions'
@@ -42,13 +43,14 @@ export default async function ProfilePage({ searchParams }) {
   const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : ''
   const roleLabel = { learner: 'Learner', admin: 'Course admin', super_admin: 'Super admin' }[role] ?? 'Member'
   return <main id="main" className="dashboard-overview settings-page">
-    <section className="profile-hero" aria-labelledby="profile-title">
+    <PageHeading section="You" title="Profile" description="Update your personal details, picture and password." />
+    <section className="profile-hero panel" aria-labelledby="profile-title">
       <div className="avatar-wrap">
         {photo?.signedUrl ? <img className="avatar-photo" src={photo.signedUrl} width="112" height="112" alt="Your profile photo" />
           : <span className="avatar-photo avatar-initials" aria-hidden="true">{initialsOf(fullName, user.email)}</span>}
         <PhotoPicker action={updateProfilePhoto} />
       </div>
-      <h1 id="profile-title">{fullName || 'Your profile'}</h1>
+      <h2 id="profile-title">{fullName || 'Your profile'}</h2>
       <p className="profile-email">{user.email}</p>
       <p className="profile-role">{roleLabel}</p>
     </section>

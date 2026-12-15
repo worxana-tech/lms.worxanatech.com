@@ -17,7 +17,7 @@ test('Audit D: a quiz clock 503 locks the controls through hydration and preserv
   const expiry = Date.now() + 60000
   const expiresAt = new Date(expiry).toISOString()
   const expires_at = Math.floor(Date.now() / 1000) + 3600
-  const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, exp: expires_at }), 'Zml4dHVyZQ'].join('.')
+  const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ email: user.email, user_metadata: user.user_metadata, sub: user.id, exp: expires_at }), 'Zml4dHVyZQ'].join('.')
   const cookie = 'base64-' + encode({ user, access_token, expires_at, refresh_token: 'fixture' })
   let submissions = []
   let saves = []

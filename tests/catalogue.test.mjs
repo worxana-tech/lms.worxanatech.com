@@ -44,7 +44,7 @@ for (const [index, account] of fixtureAccounts.entries()) {
   const user = { id, email: `${account.name}@example.invalid`, aud: 'authenticated', user_metadata: {} }
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
   const expires_at = Math.floor(Date.now() / 1000) + 3600
-  const access_token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: id, exp: expires_at })}.Zml4dHVyZQ`
+  const access_token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ email: user.email, user_metadata: user.user_metadata, sub: id, exp: expires_at })}.Zml4dHVyZQ`
   const cookie = `sb-127-auth-token=base64-${encode({ user, access_token, expires_at, refresh_token: 'fixture' })}`
   fixtureSessions.set(access_token, { ...account, user, cookie })
 }
@@ -59,7 +59,7 @@ function authenticatedFixture({ pathname, searchParams }, session, args) {
       if (deactivated_at) return false
       session.terms_required = false
       return true
-    case '/rest/v1/rpc/list_learners': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
+    case '/rest/v1/rpc/workspace_people': return [{ id: fixturePerson, full_name: 'Pilot Learner', email: 'learner@example.invalid' }]
     case '/rest/v1/rpc/staff_people': return finance ? [{ id: user.id, full_name: 'Bank Reviewer' }] : []
     case '/rest/v1/courses': {
       const special = searchParams.get('id') === `eq.${fixtureSpecialCourse}`

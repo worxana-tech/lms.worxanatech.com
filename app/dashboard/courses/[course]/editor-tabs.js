@@ -12,7 +12,7 @@ export function EditorTabs({ active, children }) {
       nav.toggleAttribute('data-end', nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1)
     }
     const reveal = () => {
-      if (tab && nav.scrollWidth > nav.clientWidth && window.matchMedia('(width < 640px)').matches) {
+      if (tab && nav.scrollWidth > nav.clientWidth) {
         // Move only this strip. Jumping the page would lose the editor's scroll position.
         const item = tab.getBoundingClientRect()
         const strip = nav.getBoundingClientRect()

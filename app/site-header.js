@@ -92,7 +92,7 @@ function AccountMenu({ account, workspaceLabel }) {
     <button type="button" className="identity-button" aria-expanded={open} aria-haspopup="menu" aria-label="Account menu"
       onClick={() => setOpen(value => !value)}>
       <span className="identity-initials" aria-hidden="true">{initialsOf(account.name)}</span>
-      <span className="identity-name">{account.name}</span>
+      <span className="identity-name">{account.name.trim().split(/\s+/)[0]}</span>
       <svg className="identity-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && <m.div className="navigation-popover" role="menu" onClick={event => { if (event.target.closest('a')) setOpen(false) }}

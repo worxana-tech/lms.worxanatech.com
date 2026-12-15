@@ -84,7 +84,7 @@ test('all new course rules are null in the schema and creation action, with no p
   assert.equal(fields.length, 35)
   const source = await readFile(new URL('../app/dashboard/courses/actions.js', import.meta.url), 'utf8')
   const creation = source.slice(source.indexOf('export async function saveCourse('), source.indexOf('export async function saveCourseCommerce('))
-  assert.match(creation, /const values = \{ title, summary, status, description, category, level,\s+prerequisites, outcomes, instructor, thumbnail_url \}/)
+  assert.match(creation, /const values = \{ title, summary, status, description, category, level,\s+prerequisites, outcomes, instructor, \.\.\.picture \}/)
   assert.match(creation, /client\.from\('courses'\)\.insert\(values\)/)
   assert.doesNotMatch(creation, new RegExp('\\b(' + fields.join('|') + ')\\b'))
   const items = await checklist(course)

@@ -3,9 +3,9 @@
 export function publicLinks(account) {
   const learner = account?.role === 'learner' && !account.termsRequired
   return [
-    { label: 'Home', href: learner ? '/dashboard' : '/', icon: 'home', exact: true },
+    { label: 'Home', learner, href: learner ? '/dashboard' : '/', icon: 'home', exact: true },
     { label: 'Practice', href: '/practice', icon: 'target' },
-    { label: 'Courses', href: '/catalogue', match: '/courses', icon: 'compass' },
+    { label: 'Courses', learner, href: '/catalogue', match: '/courses', icon: 'compass' },
     { label: 'Learning paths', href: '/learning-paths', icon: 'route' },
   ]
 }
@@ -32,14 +32,14 @@ export function workspaceLinks(role) {
     ...(role === 'super_admin' ? [
       { label: 'Finance', links: [
         { label: 'Payments', href: '/dashboard/orders', icon: 'wallet' },
-        { label: 'Coupons and settings', href: '/dashboard/commerce', icon: 'tag' },
+        { label: 'Coupons', href: '/dashboard/commerce', icon: 'tag' },
       ] },
       { label: 'Platform', links: [
         { label: 'Platform settings', href: '/dashboard/settings', icon: 'controls' },
       ] },
       { label: 'Account access', links: [
         { label: 'Accounts and audit log', href: '/dashboard/access', icon: 'shield' },
-        { label: 'Drive sharing', href: '/dashboard/drive-sharing', icon: 'share' },
+        { label: 'Remove Drive access', href: '/dashboard/drive-sharing', icon: 'share' },
       ] },
     ] : []),
     { label: 'You', links: [{ label: 'Profile', href: '/dashboard/profile', icon: 'user' }] },
@@ -56,10 +56,10 @@ export function tabLinks(account) {
     { label: account ? 'Account' : 'Sign in', href: '/account', icon: 'user' },
   ] }
   if (account.role === 'learner') return { tabs: [
-    { label: 'Home', href: '/dashboard', icon: 'home', exact: true },
+    { label: 'Home', learner: true, href: '/dashboard', icon: 'home', exact: true },
     { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
     { label: 'Practice', href: '/practice', icon: 'target' },
-    { label: 'Catalogue', href: '/catalogue', match: '/courses', icon: 'compass' },
+    { label: 'Catalogue', learner: true, href: '/catalogue', match: '/courses', icon: 'compass' },
     { label: 'Profile', href: '/dashboard/profile', icon: 'user', also: ['/dashboard/certificates', '/dashboard/orders'] },
   ] }
   const finance = account.role === 'super_admin'
@@ -74,6 +74,7 @@ export function tabLinks(account) {
 }
 
 export function isActive(item, path) {
+  if (/^\/courses\/[^/]+\/(lessons|quiz)(\/|$)/.test(path) && item.learner) return item.href === '/dashboard'
   if (item.exact) return path === item.href
   return [item.href, item.match, ...(item.also ?? [])].filter(Boolean)
     .some(base => path === base || path.startsWith(base + '/'))

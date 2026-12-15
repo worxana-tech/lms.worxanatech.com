@@ -1,3 +1,4 @@
+import { PageHeading, EmptyState } from '../heading'
 import { DateField } from '../../date-field'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -73,14 +74,12 @@ export default async function CommercePage({ searchParams }) {
     .select('id,code,discount_kind,discount_value,valid_from,valid_to,enabled').order('code').order('id').range(offset, offset + 25)
   const now = Date.now()
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <div className="editor-heading">
-      <h1>Coupons</h1>
+    <PageHeading section="Finance" title="Coupons" description="Manage discounts and the time allowed for payment.">
       <div className="editor-related">
         <Link href={commerceUrl({ view: 'settings' })}>Payment window settings</Link>
         <Link className="button" href={commerceUrl({ view: 'create' })}>Create coupon</Link>
       </div>
-    </div>
+    </PageHeading>
     <CouponNotice status={query.status} />
     <section className="panel editor-panel">
       <h2>Existing coupons</h2>
@@ -96,7 +95,7 @@ export default async function CommercePage({ searchParams }) {
             <span className="course-state" data-state={state === 'Active' ? 'published' : undefined}>{state}</span>
           </li>
         })}
-      </ul> : <p className="hint">Create a coupon to offer a discount on training.</p>}
+      </ul> : <EmptyState icon="tag" href={commerceUrl({ view: 'create' })} action="Create a coupon">No coupons yet.</EmptyState>}
       <Paging path="/dashboard/commerce" page={page} hasMore={(data?.length ?? 0) > 25} />
     </section>
   </main>

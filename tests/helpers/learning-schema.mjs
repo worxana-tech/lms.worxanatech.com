@@ -8,7 +8,7 @@ export async function applyLearningMigrations(db, beforeMigration) {
     create role authenticated;
     create role service_role bypassrls;
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb,
-      banned_until timestamptz, raw_app_meta_data jsonb);
+      banned_until timestamptz, raw_app_meta_data jsonb, last_sign_in_at timestamptz);
     create table auth.sessions (id uuid primary key, user_id uuid references auth.users(id));
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;

@@ -20,6 +20,11 @@ export function CertificateCelebration({ certificates }) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set([...known, ...certificates.map(item => item.id)])].slice(-200))) } catch {}
     if (recent) setFresh(recent)
   }, [certificates])
+  useEffect(() => {
+    if (!fresh) return
+    const timer = setTimeout(() => setFresh(null), 8000)
+    return () => clearTimeout(timer)
+  }, [fresh])
   return <AnimatePresence>
     {fresh && <m.div key={fresh.id} className="celebration" role="status"
       initial={{ opacity: 0, y: 24, scale: .9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: .95 }}>

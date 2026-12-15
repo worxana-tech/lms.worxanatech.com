@@ -1,8 +1,6 @@
 import Link from 'next/link'
-import { Icon } from '../../../icons'
-import { Options, SetupRing, YES_NO, boolValue } from '../../rule-controls'
+import { Options, YES_NO, boolValue } from '../../rule-controls'
 import { saveCertificateSettings } from '../certificate-actions'
-import { certificateChecklist } from '../certificate-rules'
 import { courseLength } from '../../../course-length'
 
 export const CERTIFICATE_NOTICES = {
@@ -16,35 +14,15 @@ export const CERTIFICATE_NOTICES = {
 }
 
 export function CertificateSettings({ course, signatureUrl, pending, status }) {
-  const checklist = certificateChecklist(course)
-  const done = checklist.filter(item => item.done).length
   const grades = Array.isArray(course.certificate_grades) ? course.certificate_grades : []
   const minMode = course.certificate_min_score === null ? '' : Number(course.certificate_min_score) > 0 ? 'at_least' : 'none'
   const expiry = course.certificate_valid_months === null ? '' : course.certificate_valid_months > 0 ? 'months' : 'never'
   return <div className="certificate-editor">
     {CERTIFICATE_NOTICES[status] && <p className="notice" role="status">{CERTIFICATE_NOTICES[status]}</p>}
-    <section className="panel quiz-overview" aria-labelledby="certificate-overview">
-      <div className="quiz-overview-main">
-        <p className="quiz-overview-kicker">
-          <span className="quiz-chip" data-tone={course.certificate_enabled ? 'good' : 'muted'}>
-            {course.certificate_enabled === true ? 'Awards a certificate' : course.certificate_enabled === false ? 'No certificate' : 'Not set up'}
-          </span>
-        </p>
-        <h2 id="certificate-overview">Certificate</h2>
-        <SetupRing done={done} total={checklist.length} />
-      </div>
-      {pending > 0 && <div className="quiz-overview-actions">
-        <Link className="button secondary" href="/dashboard/certificate-requests"><Icon name="award" />{pending} waiting for approval</Link>
-      </div>}
-      {done < checklist.length && <details className="quiz-checklist" open>
-        <summary>Setup checklist · {checklist.length - done} left</summary>
-        <ul>{checklist.map(item => <li key={item.label} data-done={item.done || undefined}>
-          <Icon name={item.done ? 'circleCheck' : 'clock'} /><span>{item.label}</span><small>Certificate</small>
-        </li>)}</ul>
-      </details>}
-    </section>
+    {pending > 0 && <Link href="/dashboard/certificate-requests">{pending} waiting for approval</Link>}
 
     <form action={saveCertificateSettings.bind(null, course.id)} className="quiz-settings certificate-settings">
+    <div className="rule-scroll">
       {course.status === 'published' && <p className="notice">This course is live. Changes apply to certificates issued after you save.</p>}
       <section className="panel rule-section" aria-labelledby="cert-award">
         <h3 id="cert-award">Award</h3>
@@ -130,7 +108,8 @@ export function CertificateSettings({ course, signatureUrl, pending, status }) {
           <input name="certificate_note" maxLength={160} defaultValue={course.certificate_note ?? ''}
             placeholder="For example: Delivered in partnership with …" /></label>
       </section>
-      <div className="quiz-save-bar"><button className="button">Save certificate settings</button></div>
+      </div>
+    <div className="quiz-save-bar"><button className="button">Save certificate settings</button></div>
     </form>
   </div>
 }

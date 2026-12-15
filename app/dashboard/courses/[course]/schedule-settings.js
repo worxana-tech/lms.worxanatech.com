@@ -1,9 +1,7 @@
 import Link from 'next/link'
-import { Icon } from '../../../icons'
 import { courseEditorUrl } from '../editor-links'
-import { Options, SetupRing } from '../../rule-controls'
+import { Options } from '../../rule-controls'
 import { saveScheduleSettings } from '../schedule-actions'
-import { scheduleChecklist } from '../schedule-rules'
 
 export const SCHEDULE_NOTICES = {
   saved: 'Schedule saved.',
@@ -22,32 +20,14 @@ const LANGUAGES = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada', 'Malayalam'
 const indiaDate = value => value ? new Date(Date.parse(value) + 5.5 * 3600000).toISOString().slice(0, 10) : ''
 
 export function ScheduleSettings({ course, status, batchCount }) {
-  const checklist = scheduleChecklist(course, Date.now(), batchCount)
-  const done = checklist.filter(item => item.done).length
   const hours = course.duration_minutes === null ? '' : Math.floor(course.duration_minutes / 60)
   const minutes = course.duration_minutes === null ? '' : course.duration_minutes % 60
   return <div className="schedule-editor">
     {SCHEDULE_NOTICES[status] && <p className="notice" role="status">{SCHEDULE_NOTICES[status]}</p>}
-    <section className="panel quiz-overview" aria-labelledby="schedule-overview">
-      <div className="quiz-overview-main">
-        <p className="quiz-overview-kicker">
-          <span className="quiz-chip" data-tone={done === checklist.length ? 'good' : 'muted'}>
-            {done === checklist.length ? 'Schedule complete' : 'Schedule not finished'}
-          </span>
-        </p>
-        <h2 id="schedule-overview">Schedule</h2>
-        <SetupRing done={done} total={checklist.length} />
-      </div>
-      {done < checklist.length && <details className="quiz-checklist" open>
-        <summary>Setup checklist · {checklist.length - done} left</summary>
-        <ul>{checklist.map(item => <li key={item.label} data-done={item.done || undefined}>
-          <Icon name={item.done ? 'circleCheck' : 'clock'} /><span>{item.label}</span>
-          {item.label === 'At least one batch' ? <Link href={courseEditorUrl(course.id, { view: 'batches' })}>Batches</Link> : <small>Schedule</small>}
-        </li>)}</ul>
-      </details>}
-    </section>
+
 
     <form action={saveScheduleSettings.bind(null, course.id)} className="quiz-settings schedule-settings">
+    <div className="rule-scroll">
       <section className="panel rule-section" aria-labelledby="schedule-about">
         <h3 id="schedule-about">About the course</h3>
         <p className="rule-hint">Shown to learners on the course page.</p>
@@ -124,7 +104,8 @@ export function ScheduleSettings({ course, status, batchCount }) {
           options={[['results', 'Results and certificate only', 'Lessons close; quiz results and certificates stay'],
             ['read', 'Read-only lessons', 'Lesson notes and handouts stay readable. Live classes, recordings, progress and quizzes end.']]} />
       </section>
-      <div className="quiz-save-bar"><button className="button">Save schedule</button></div>
+      </div>
+    <div className="quiz-save-bar"><button className="button">Save schedule</button></div>
     </form>
   </div>
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { CoursePicture } from './course-picture'
 import { useState } from 'react'
 import Link from 'next/link'
 import { RetryPage } from './navigation-feedback'
@@ -29,8 +30,7 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo, s
       const href = demo ? `/demo/${course.id}` : `/courses/${course.id}`
       return <li className="training-card course-card" key={course.id} data-theme={course.theme || 'mint'} style={{ '--i': Math.min(index, 8) }}>
         <div className="course-card-art" data-art={index % 4}>
-          {course.thumbnail ? <img src={course.thumbnail} alt="" width="640" height="360" loading={index < 3 ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer" />
-            : <span className="course-card-glyph" aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
+          <CoursePicture title={course.title} category={course.category} src={course.thumbnail} loading={index < 3 ? 'eager' : 'lazy'} />
           <span className="course-card-tag" title={course.category || undefined}>{course.category || 'Course'}</span>
         </div>
         <div className="course-card-body">

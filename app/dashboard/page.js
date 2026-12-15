@@ -1,3 +1,4 @@
+import { PageHeading } from './heading'
 import { platformSettings } from '../../lib/platform-settings'
 import { recentNotifications, notificationItems } from '../../lib/notifications'
 import { Suspense } from 'react'
@@ -10,7 +11,7 @@ import { nextCourseLesson } from '../../lib/next-lesson'
 import { Icon } from '../icons'
 import { LessonSubmit, LinkPending } from '../navigation-feedback'
 import { openLesson } from '../courses/[course]/actions'
-import { getCatalogue } from '../catalogue-data'
+import { suggestions } from './suggestions'
 import { CertificateCelebration } from './certificate-celebration'
 import { joinState } from '../../lib/live-session'
 import { CertificateGallery, CourseTiles, EmptyLearning, ProgressRing, SessionCard, StatTiles, StreakCard, UpdatesCard,
@@ -50,18 +51,15 @@ async function StaffOverview({ client, role }) {
   const needsReview = waiting?.count > 0 || drive?.data?.length > 0
   const empty = published.count === 0 && drafts.count === 0
   return <main id="main" className="dashboard-overview staff-home">
-    <header className="dash-hero">
-      <div className="dash-hello">
-        <p className="dash-date">{finance ? 'Platform administration' : 'Course administration'}</p>
-        <h1>Overview</h1>
-      </div>
-      <StatTiles stats={[
+    <PageHeading section={finance ? "Platform administration" : "Course administration"} title="Overview" description="Track teaching, enrolments and upcoming sessions.">
+      {!empty && <Link className="button" href="/dashboard/courses?view=create">Create course</Link>}
+    </PageHeading>
+    <StatTiles stats={[
         { label: 'Published courses', value: published.count ?? '–', icon: 'book', tone: 'violet' },
         { label: 'Draft courses', value: drafts.count ?? '–', icon: 'layers', tone: 'teal' },
         { label: 'Active learners', value: summary.data?.active_learners ?? '–', icon: 'users', tone: 'amber' },
         { label: 'Certificates issued', value: summary.data?.certificates ?? '–', icon: 'award', tone: 'rose' },
       ]} />
-    </header>
     <section className="panel dash-card attention-card" aria-labelledby="attention-title">
       <h2 id="attention-title">Needs attention</h2>
       {needsReview && <ul className="dashboard-list">
@@ -143,10 +141,11 @@ async function LearnerDashboard({ client, user }) {
   const courses = enrolments.data ?? []
   const upcoming = sessions.data ?? []
   const nextSession = upcoming.find(session => session.in_progress) ?? upcoming[0]
-  const [action, meet, catalogue] = await Promise.all([
+  const [action, meet, catalogue, items] = await Promise.all([
     nextLearningAction(client, user, courses, upcoming, orders.data ?? []),
     nextSession ? client.from('lessons').select('meet_url,session_starts_at,session_ends_at,courses(join_window_minutes)').eq('id', nextSession.id).maybeSingle() : null,
-    !courses.length && !enrolments.error ? getCatalogue() : null,
+    !courses.length && !enrolments.error ? suggestions(client) : null,
+    notificationItems(client, updates.data ?? []),
   ])
   const join = meet?.data?.meet_url ? joinState({ startsAt: meet.data.session_starts_at, endsAt: meet.data.session_ends_at,
     windowMinutes: meet.data.courses?.join_window_minutes ?? null }) : null
@@ -157,7 +156,6 @@ async function LearnerDashboard({ client, user }) {
   const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : ''
   const hello = greeting(fullName)
   const focus = courses.find(course => course.course_id === action.course) ?? null
-  const items = await notificationItems(client, updates.data ?? [])
   return <main id="main" className="dashboard-overview learner-home">
     <header className="dash-hero">
       <div className="dash-hello">
@@ -171,6 +169,7 @@ async function LearnerDashboard({ client, user }) {
         { label: 'Day streak', value: streak, icon: 'flame', tone: 'rose' },
       ]} />
     </header>
+    <CertificateCelebration certificates={certificates.data ?? []} />
     <div className="dash-grid dash-top">
       <section className="panel dash-card next-learning" aria-labelledby="next-learning-title">
         <div className="next-copy">
@@ -205,7 +204,6 @@ async function LearnerDashboard({ client, user }) {
       </div>
       {certificates.error ? <p className="hint">Certificates could not be loaded.</p>
         : <CertificateGallery certificates={certificates.data?.slice(0, 4)} />}
-      <CertificateCelebration certificates={certificates.data ?? []} />
     </section>
   </main>
 }
