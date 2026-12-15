@@ -100,3 +100,18 @@
   .people-list .course-state { grid-column: 2; justify-self: start; }
   .course-checklist .quiz-chip { display: none; }
 }
+
+.setup-errors { padding: .8rem 1rem; margin: 0 0 .95rem; background: light-dark(#fff1f2,#371924); border: 1px solid var(--danger); color: light-dark(#991b1b,#fecdd3); border-radius: .9rem; font-size: .9rem; }
+.setup-errors ul { margin: .35rem 0 0; padding-inline-start: 1.15rem; display: block; }
+.setup-errors li { margin: .1rem 0; }
+.setup-errors a { color: inherit; }
+.field-warning { margin: .35rem 0 0; color: light-dark(#ab1830,#ffabb8); font-size: .86rem; }
+form :is(input:not([type=radio]),select,textarea)[aria-invalid=true], .wizard [data-invalid] .rule-option > span { outline: 2px solid light-dark(#be123c,#ff8599); outline-offset: 1px; }
+.centre-auth-form label:has(+ [required])::after, .centre-auth-form .password-label label::after, .centre-auth-form .inline-check span::after {
+  content: "Required"; margin-left: .3rem; color: var(--muted); font-size: .75rem;
+}
+
+.centre-auth-form .setup-errors ul { padding: 0; display: grid; gap: .25rem; }
+.centre-auth-form .setup-errors li { display: block; background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
+.centre-auth-form .setup-errors li::before { content: none; }
+.centre-auth-form input { scroll-margin-block: 6rem; }

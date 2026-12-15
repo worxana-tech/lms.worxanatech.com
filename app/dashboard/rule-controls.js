@@ -16,12 +16,14 @@ export const boolValue = value => value === true ? 'yes' : value === false ? 'no
 
 export const YES_NO = [['yes', 'Yes'], ['no', 'No']]
 
-export function Options({ name, value, options, legend, hint, show, invalid }) {
+export function Options({ name, value, options, legend, hint, show, invalid, inputId, onChange, required }) {
   return <fieldset className="rule" data-show={show} data-invalid={invalid || undefined}>
     <legend>{legend}</legend>
     {hint && <p className="rule-hint">{hint}</p>}
-    <div className="rule-options">{options.map(([option, label, detail]) => <label key={option} className="rule-option">
-      <input type="radio" name={name} value={option} defaultChecked={value === option} />
+    <div className="rule-options">{options.map(([option, label, detail], index) => <label key={option} className="rule-option">
+      <input type="radio" name={name} value={option} id={index === 0 ? inputId : undefined} required={required}
+        aria-invalid={invalid || undefined} aria-describedby={invalid && inputId ? inputId + '-error' : undefined}
+        {...(onChange ? { checked: value === option, onChange: () => onChange(name, option) } : { defaultChecked: value === option })} />
       <span><strong>{label}</strong>{detail && <small>{detail}</small>}</span>
     </label>)}</div>
   </fieldset>

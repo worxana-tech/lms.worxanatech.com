@@ -39,13 +39,14 @@ if (cookie) {
   const production = 'https://lms-worxanatech-com.vercel.app'
   assert.ok(origin.origin === production || (origin.origin === process.env.SMOKE_LOCAL_ORIGIN &&
     ['localhost','127.0.0.1'].includes(origin.hostname)), 'Refusing to send the cookie to another host')
-  const routes = ['', '/courses', '/learners', '/marking', '/certificate-requests', '/paths', '/orders',
+  const routes = process.env.SMOKE_DETAILS_ONLY === '1' ? [] : ['', '/courses', '/learners', '/marking', '/certificate-requests', '/paths', '/orders',
     '/commerce', '/settings', '/access', '/drive-sharing', '/profile']
   const extra = (process.env.SMOKE_DASHBOARD_PATHS || '').split(',').filter(Boolean)
   for (const path of extra) {
     assert.ok(/^\/dashboard\/[a-z0-9/?=&_-]+$/i.test(path), 'Expected a dashboard path')
     routes.push(path.slice('/dashboard'.length))
   }
+  assert.ok(routes.length, 'Specify at least one dashboard path')
   async function signed(path) {
     const start = performance.now()
     const response = await fetch(new URL('/dashboard' + path, origin), {
@@ -56,21 +57,30 @@ if (cookie) {
     const end = performance.now()
     assert.ok(response.ok && html.includes('/dashboard/access') && html.includes('<h1') &&
       !/NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|Application error|could not be loaded/i.test(html),
-    'Expected signed-in Super Admin content for /dashboard' + path + ' (check session and permissions)')
+    'Expected signed-in Super Admin content for ' + label(path) + ' (check session and permissions)')
     return { ttfb: headers - start, complete: end - start }
+  }
+  async function measure(route) {
+    try { return await signed(route) } catch (error) {
+      if (error.name !== 'TimeoutError') throw error
+      console.log(label(route), 'request timed out at 15000 ms')
+      process.exitCode = 1
+      return { ttfb: Infinity, complete: Infinity }
+    }
   }
   const p95 = values => Math.round(values.sort((a,b) => a-b)[Math.ceil(values.length * .95) - 1])
   const over = []
   console.log('Signed-in p95 in ms, 20 warm requests per route, including network time.')
+  const label = route => '/dashboard' + route.replace(/[0-9a-f-]{36}/gi, '[id]')
   for (const route of routes) {
-    await signed(route)
+    await measure(route)
     const samples = []
-    for (let index = 0; index < 20; index++) samples.push(await signed(route))
+    for (let index = 0; index < 20; index++) samples.push(await measure(route))
     const ttfb = p95(samples.map(item => item.ttfb))
     const complete = p95(samples.map(item => item.complete))
     const budget = route === '/access' ? 600 : 400
-    if (complete > budget) over.push('/dashboard' + route)
-    console.log('/dashboard' + route, 'TTFB', ttfb, 'complete', complete, 'budget', budget)
+    if (complete > budget) over.push(label(route))
+    console.log(label(route), 'TTFB', ttfb, 'complete', complete, 'budget', budget)
   }
   if (over.length) console.warn('Full responses above target', over.join(', '))
 } else console.log('Signed-in timings skipped. SMOKE_COOKIE is unset.')

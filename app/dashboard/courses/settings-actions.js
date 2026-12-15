@@ -4,25 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { redirect } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
 import { courseEditorUrl } from './editor-links'
-import { noticeRules, preview, selection } from './settings-groups'
-
-export async function saveNotifications(course, form) {
-  if (!isRecordId(course)) redirect('/dashboard/courses')
-  const { client } = await requireCourseStaff(true)
-  const back = status => redirect(courseEditorUrl(course, { view: 'notifications', status }))
-  const values = {}
-  for (const [name, , extra, , min, max] of noticeRules) {
-    const answer = form.get(name)
-    if (answer !== null && !['yes', 'no'].includes(answer)) back('invalid')
-    values[name] = answer === null ? null : answer === 'yes'
-    if (!extra) continue
-    const count = Number(form.get(extra))
-    if (values[name] && (!Number.isInteger(count) || count < min || count > max)) back('invalid')
-    values[extra] = values[name] ? count : null
-  }
-  const { error } = await client.from('courses').update(values).eq('id', course).select('id').single()
-  back(!error ? 'saved' : error.code === '22023' ? 'blocked' : 'error')
-}
+import { preview, selection } from './settings-groups'
 
 export async function copySettings(course, source, chosen, digest, form) {
   if (!isRecordId(course)) redirect('/dashboard/courses')

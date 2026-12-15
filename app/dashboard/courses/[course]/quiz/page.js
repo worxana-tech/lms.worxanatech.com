@@ -4,7 +4,8 @@ import { loadChecklist } from '../setup-checklist'
 import { CourseEditorHeader } from '../editor-header'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
 import { Icon } from '../../../../icons'
-import { createQuiz } from './actions'
+import { SetupWizard } from '../../setup-wizard'
+import { saveQuizSettings } from './actions'
 import { KIND_LABELS, quizChecklist } from './quiz-rules'
 
 const NOTICES = {
@@ -18,17 +19,23 @@ export default async function CourseQuizzes({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
-  const { status } = await searchParams
-  const [record, quizzes, questions, queue, checklist] = await Promise.all([
+  const { status, view } = await searchParams
+  const [record, quizzes, questions, queue, checklist, lessons] = await Promise.all([
     client.from('courses').select('title,status').eq('id', course).maybeSingle(),
     client.from('course_quizzes').select('*').eq('course_id', course).order('is_final').order('position').order('title'),
     client.from('quiz_questions').select('quiz_id,kind,correct_choices,number_answer,active').eq('course_id', course),
     client.rpc('staff_grading_queue'), loadChecklist(client, course),
+    view === 'create' ? client.from('lessons').select('id,title,module_title').eq('course_id', course).order('position') : null,
   ])
   if (record.error || quizzes.error || questions.error) throw new Error('Quizzes could not load')
   if (!record.data) notFound()
   const waiting = (queue.data ?? []).filter(item => item.course_id === course).length
-  const hasFinal = quizzes.data.some(quiz => quiz.is_final)
+  if (view === 'create') return <main id="main" className="shell quiz-editor">
+    <Link className="editor-parent" href={'/dashboard/courses/' + course + '/quiz'}>← {record.data.title}</Link>
+    <header className="editor-title"><h1>Create a quiz</h1></header>
+    <SetupWizard guided course={course} meta={{ kind: 'quiz', lessons: lessons.data ?? [], questionCount: 0, questionProblems: ['Add an active question.'] }}
+      action={saveQuizSettings.bind(null, course)} />
+  </main>
   return <main id="main" className="shell">
     <CourseEditorHeader checklist={checklist} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
@@ -65,14 +72,6 @@ export default async function CourseQuizzes({ params, searchParams }) {
           </li>
         })}</ul>}
     </section>
-    <section className="panel editor-panel" aria-labelledby="new-quiz-title">
-      <h2 id="new-quiz-title">Create a quiz</h2>
-      <form action={createQuiz.bind(null, course)} className="quiz-create">
-        <label>Quiz title<input name="title" required maxLength={150} placeholder="For example: Module 1 check" /></label>
-        <label className="inline-check"><input name="final" type="checkbox" disabled={hasFinal} />
-          {' '}Final assessment for this course{hasFinal ? ' (another quiz is already the final one)' : ''}</label>
-        <button className="button"><Icon name="plus" />Create quiz</button>
-      </form>
-    </section>
+    <Link className="button" href={`/dashboard/courses/${course}/quiz?view=create`}><Icon name="plus" />Create quiz</Link>
   </main>
 }

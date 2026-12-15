@@ -3,7 +3,7 @@ import { EditorTabs } from './editor-tabs'
 import Link from 'next/link'
 import { courseEditorUrl } from '../editor-links'
 
-export async function CourseEditorHeader({ course, title, role, active, status, client, checklist }) {
+export async function CourseEditorHeader({ course, title, role, active, status, client, checklist, wizard }) {
   const setup = checklist === undefined ? await loadChecklist(client, course) : checklist
   return <>
     <header className="editor-title">
@@ -23,6 +23,6 @@ export async function CourseEditorHeader({ course, title, role, active, status, 
         ...(role === 'super_admin' ? [['access', 'Pricing and access', courseEditorUrl(course, { view: 'access' })]] : []),
       ].map(([key, label, href]) => <Link key={key} prefetch={false} href={href} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}
     </EditorTabs>
-    <SetupChecklist checklist={setup} course={course} />
+    {!wizard && <SetupChecklist checklist={setup} course={course} />}
   </>
 }

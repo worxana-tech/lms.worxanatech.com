@@ -30,6 +30,7 @@ const paid = { id: order, learner_id: pending.session.user.id, course_id: course
   item_title: courseTitle, amount_paise: 499900, received_paise: 499900, refunded_paise: 0, status: 'paid', placed_at: placed, paid_at: placed, courses: { title: courseTitle } }
 
 function fixtureApi() {
+  let settings = {}
   let managedLesson = { id: lesson, title: lessonTitle, position: 1, published: true, meet_url: 'https://meet.google.com/abc-defg-hij',
     session_starts_at: placed, session_ends_at: new Date(Date.parse(placed) + 3600000).toISOString(),
     body: 'Record impact and urgency before you route the ticket.' }
@@ -59,14 +60,17 @@ function fixtureApi() {
     if (pathname === '/auth/v1/recover') return send({})
     if (pathname === '/auth/v1/logout') return response.writeHead(204).end()
     if (pathname === '/rest/v1/courses') {
-      if (request.method === 'PATCH') return send({ id: course })
+      if (request.method === 'PATCH') {
+        settings = { ...settings, ...await payload() }
+        return send({ id: course, title: courseTitle, status: 'published', ...settings })
+      }
       const rows = account && (account !== admin || searchParams.has('id')) ? [{ id: course, title: courseTitle, status: 'published',
-        notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true }] : []
+        notify_class: false, notify_lesson: false, notify_access: false, notify_results: true, notify_certificate: true, ...settings }] : []
       if (request.method === 'HEAD') {
         const count = searchParams.get('status') === 'eq.draft' ? 0 : rows.length
         return send([], 200, { 'Content-Range': count ? '0-0/1' : '*/0' })
       }
-      return send(rows)
+      return send(request.headers.accept?.includes('vnd.pgrst.object') ? rows[0] : rows)
     }
     if (pathname === '/rest/v1/platform_settings') return send({ short_name: 'Worxana' })
     if (!account) return send(null, 401)
@@ -181,15 +185,28 @@ test('Home, account forms and workspace navigation work across roles and display
     await phone.waitForURL(/\/account\?next=/)
     const next = new URL(phone.url()).searchParams.get('next')
     assert.equal(next, lessonPath)
+    const checkEmptyForm = async count => {
+      const form = phone.locator('form.centre-auth-form')
+      assert.equal(await form.evaluate(el => el.noValidate), true)
+      await form.locator('button[type="submit"]').click()
+      await form.locator('.setup-errors:focus').waitFor()
+      assert.equal(await form.locator('[aria-invalid=true]').count(), count)
+      assert.equal(await form.locator('.setup-errors a').count(), count)
+      await form.locator('.setup-errors a').first().click()
+      await form.locator('input:focus').waitFor()
+    }
     await screenshot(phone, 'after-sign-in-mobile')
+    await checkEmptyForm(2)
     await phone.getByRole('link', { name: 'Create account', exact: true }).click()
     await phone.getByRole('heading', { name: 'Create account', exact: true }).waitFor()
     await screenshot(phone, 'after-register-mobile')
+    await checkEmptyForm(4)
     assert.equal(new URL(phone.url()).searchParams.get('next'), lessonPath)
     await phone.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click()
     await phone.getByRole('link', { name: 'Forgot password?' }).click()
     await phone.getByRole('heading', { name: 'Reset your password' }).waitFor()
     await screenshot(phone, 'after-forgot-mobile')
+    await checkEmptyForm(1)
     await phone.getByLabel('Email address').fill(learner.session.user.email)
     await phone.getByRole('button', { name: 'Send reset link' }).click()
     await phone.getByText(/a reset link will arrive shortly/).waitFor()
@@ -362,6 +379,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByLabel('Valid until (IST)', { exact: true }).and(desktop.locator('input')).fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16))
     await desktop.getByLabel('Reason', { exact: true }).fill('Local release test')
     await desktop.getByRole('button', { name: 'Create coupon', exact: true }).click()
+    await desktop.waitForURL(url => url.pathname === '/dashboard/commerce' && url.searchParams.get('status') === 'saved')
     await desktop.getByRole('link', { name: 'WEEKEND20', exact: true }).waitFor()
     await desktop.getByRole('link', { name: 'WEEKEND20', exact: true }).click()
     await desktop.getByRole('heading', { name: 'Edit WEEKEND20', exact: true }).waitFor()
@@ -381,6 +399,9 @@ test('Home, account forms and workspace navigation work across roles and display
       return top < innerHeight && scroll.getBoundingClientRect().bottom <= top &&
         [...scroll.querySelectorAll('input,select,textarea')].every(el => el.getBoundingClientRect().bottom <= top)
     }))
+    await desktop.getByRole('button', { name: 'Next', exact: true }).click()
+    await desktop.locator('.setup-errors').waitFor()
+    assert.doesNotMatch(await desktop.locator('main').innerText(), /saved/i)
     await desktop.setViewportSize({ width: 375, height: 844 })
     await desktop.goto(editor)
     await desktop.getByRole('heading', { name: 'Lessons and materials', exact: true }).waitFor()
@@ -403,9 +424,6 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByRole('button', { name: 'Save course', exact: true }).click()
     await desktop.getByText('Changes saved.', { exact: true }).waitFor()
     assert.equal(new URL(desktop.url()).searchParams.get('view'), 'settings')
-    await sections.getByRole('link', { name: 'Notifications', exact: true }).click()
-    const ruleForm = desktop.locator('.notification-settings')
-    await ruleForm.getByRole('heading', { name: 'Notifications' }).waitFor()
     const previousViewport = desktop.viewportSize()
     await desktop.setViewportSize({ width: 1440, height: 950 })
     await desktop.locator('.course-checklist summary').click()
@@ -413,7 +431,10 @@ test('Home, account forms and workspace navigation work across roles and display
     assert.equal(headings.length, 3)
     assert.ok(Math.max(...headings) - Math.min(...headings) < 1)
     await desktop.locator('.course-checklist summary').click()
-    const optionHeights = () => ruleForm.locator('.notice-rule').first().locator('.rule-option > span')
+    await sections.getByRole('link', { name: 'Notifications', exact: true }).click()
+    const ruleForm = desktop.locator('.notifications-settings')
+    await ruleForm.getByRole('heading', { name: /Notifications/ }).waitFor()
+    const optionHeights = () => ruleForm.locator('.setup-field').first().locator('.rule-option > span')
       .evaluateAll(nodes => nodes.map(node => node.offsetHeight))
     const before = await optionHeights()
     assert.equal(before.length, 2)
@@ -423,8 +444,10 @@ test('Home, account forms and workspace navigation work across roles and display
     await ruleForm.locator('input[name="notify_class"][value="yes"] + span').click()
     await minutes.fill('30')
     assert.deepEqual(await optionHeights(), before)
-    await ruleForm.getByRole('button', { name: 'Save notifications' }).click()
-    await ruleForm.getByText('Notification settings saved.').waitFor()
+    await ruleForm.getByRole('button', { name: 'Next', exact: true }).click()
+    await desktop.getByRole('heading', { name: /Step 9 of 10/ }).waitFor()
+    await desktop.locator('.wizard-bar').getByRole('button', { name: 'Back', exact: true }).click()
+    assert.equal(await minutes.inputValue(), '30')
     await desktop.setViewportSize({ width: 375, height: 844 })
     await desktop.reload()
     await desktop.waitForFunction(() => {
