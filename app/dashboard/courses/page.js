@@ -5,7 +5,9 @@ import { PageHeading, EmptyState } from '../heading'
 import Form from 'next/form'
 import Link from 'next/link'
 import { requireCourseStaff } from '../../../lib/course-access'
-import { CourseForm, StudioNotice } from './forms'
+import { CourseLink, SetupWizard } from './setup-wizard'
+import { saveCourseStep } from './actions'
+import { StudioNotice } from './forms'
 
 export default async function CourseStudio({ searchParams }) {
   const { client, role } = await requireCourseStaff()
@@ -13,7 +15,7 @@ export default async function CourseStudio({ searchParams }) {
   if (view === 'create') return <main id="main" className="shell">
     <PageHeading section="Teaching" title="Create course" description="Add a course to your teaching workspace." />
     <StudioNotice status={status} />
-    <section className="panel editor-panel" aria-label="Course details"><CourseForm /></section>
+    <SetupWizard guided meta={{ kind: "course", finance: role === "super_admin", batchCount: 0 }} action={saveCourseStep} />
   </main>
 
   const search = typeof input === 'string' ? input.trim().slice(0, 150) : ''
@@ -37,7 +39,7 @@ export default async function CourseStudio({ searchParams }) {
         const stats = counts.get(course.id)
         return <li className="panel" key={course.id}>
           <div className="studio-art"><CoursePicture title={course.title} category={course.category} src={course.thumbnail_url} /></div>
-          <div><Link className="stretched-link" href={'/dashboard/courses/' + course.id}>{course.title}</Link>
+          <div><CourseLink id={course.id} draft={course.status === 'draft'}>{course.title}</CourseLink>
             <p className="hint">{stats?.lesson_count ?? '–'} {stats?.lesson_count === 1 ? 'lesson' : 'lessons'} · {stats?.learner_count ?? '–'} {stats?.learner_count === 1 ? 'learner' : 'learners'}</p>
             <p className="hint">{stats?.edited_at ? 'Edited ' + dateInIndia(stats.edited_at) : 'Edit date unavailable'}</p></div>
           <div><span className="course-state" data-state={course.status}>{course.status}</span>

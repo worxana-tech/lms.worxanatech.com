@@ -2,14 +2,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
 import { dateTimeInIndia } from '../../../../lib/dates'
-import { CourseCommerceForm, CourseForm, GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
-import { changeLesson, saveCourseTax } from '../actions'
+import { SetupWizard } from '../setup-wizard'
+import { CourseForm, GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
+import { changeLesson, saveCourseStep } from '../actions'
 import { CourseEditorHeader } from './editor-header'
 import { courseEditorUrl } from '../editor-links'
-import { CertificateSettings } from './certificate-settings'
-import { ScheduleSettings } from './schedule-settings'
 import { Batches } from './batches'
-import { NotificationSettings } from './notification-settings'
 import { CopySettings } from './copy-settings'
 import { loadChecklist } from './setup-checklist'
 
@@ -20,14 +18,14 @@ export default async function EditCourse({ params, searchParams }) {
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
-  const view = ['settings', 'schedule', 'batches', 'certificate', 'notifications', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
+  const view = ['setup', 'settings', 'schedule', 'batches', 'certificate', 'notifications', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
   if (view === 'access' && role !== 'super_admin') notFound()
   const [{ data: record, error }, checklist, batchResult] = await Promise.all([
     client.from('courses')
-      .select(['settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind,lesson_release')
+      .select(['setup', 'settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind,lesson_release')
       .eq('id', course).maybeSingle(),
     loadChecklist(client, course),
-    ['schedule', 'lessons', 'attendance', 'access'].includes(view)
+    view !== 'settings'
       ? client.from('course_batches').select('id,name').eq('course_id', course).is('archived_at', null).order('starts_on').order('name') : null,
   ])
   if (error) throw new Error('Course editor could not load')
@@ -35,45 +33,31 @@ export default async function EditCourse({ params, searchParams }) {
   // Active batches, for the schedule checklist and the batch pickers on lessons and grants.
   const batches = batchResult?.data ?? []
 
+  const wizardStart = { schedule: 'about', certificate: 'certificate', notifications: 'notifications', access: 'price' }[view]
+  const wizard = Boolean(wizardStart || view === 'setup')
   return <main id="main" className="shell workspace-page">
-    <CourseEditorHeader checklist={checklist} course={course} title={record.title} role={role} active={view} status={record.status} />
+    <CourseEditorHeader wizard={wizard} checklist={checklist} course={course} title={record.title} role={role} active={view} status={record.status} />
     {!['certificate', 'notifications', 'schedule', 'batches'].includes(view) && <StudioNotice status={query.status} />}
     {view === 'settings' && <>
       <CopySettings client={client} course={record} query={query} />
       <section className="panel editor-panel"><h2>Course settings</h2>
-        <CourseForm course={record} ready={Boolean(checklist && checklist.done === checklist.total)} />
+        <Link href={courseEditorUrl(course, { view: "setup" })}>Resume setup and review publishing</Link>
+        <CourseForm course={record} />
       </section>
     </>}
-    {view === 'notifications' && <NotificationSettings course={record} status={query.status} />}
-    {view === 'schedule' && <ScheduleSettings course={record} status={query.status} batchCount={batches.length} />}
+    {wizard && <SetupWizard key={view} record={record} course={course} action={saveCourseStep}
+      meta={{ kind: 'course', finance: role === 'super_admin', batchCount: batches.length }}
+      start={wizardStart} guided={view === 'setup' && record.status === 'draft'} />}
+    {view === 'certificate' && <Link href="/dashboard/certificate-requests">Review certificate requests</Link>}
     {view === 'batches' && <Batches client={client} course={record} selected={query.batch} status={query.status} />}
-    {view === 'certificate' && <CertificateView client={client} course={record} status={query.status} />}
     {view === 'access' && <AccessSettings course={record} batches={batches} />}
     {view === 'attendance' && <Attendance client={client} course={course} batches={batches} />}
     {view === 'lessons' && <Lessons release={record.lesson_release} client={client} course={course} role={role} selected={query.lesson} batches={record.enrolment_kind === 'batches' ? batches : null} />}
   </main>
 }
 
-async function CertificateView({ client, course, status }) {
-  const [signature, pending] = await Promise.all([
-    course.certificate_signature_path
-      ? client.storage.from('certificate-media').createSignedUrl(course.certificate_signature_path, 3600)
-      : Promise.resolve({ data: null }),
-    client.from('certificate_requests').select('id', { count: 'exact', head: true }).eq('course_id', course.id).eq('status', 'pending'),
-  ])
-  return <CertificateSettings course={course} signatureUrl={signature.data?.signedUrl ?? null} pending={pending.count ?? 0} status={status} />
-}
-
 function AccessSettings({ course, batches }) {
   return <div className="editor-grid">
-    <section className="panel editor-panel"><h2>Pricing</h2>
-      <CourseCommerceForm course={course} />
-      {course.price_paise > 0 && <form className="subsection" action={saveCourseTax.bind(null, course.id)}>
-        <label>Approved checkout tax rate (%)<input name="taxRate" type="number" min={0} max={100} step="0.01" required
-          defaultValue={course.tax_basis_points / 100} /></label>
-        <button className="button">Save tax rate</button>
-      </form>}
-    </section>
     <section className="panel editor-panel"><h2>Grant course access</h2><GrantForm course={course.id} batches={course.enrolment_kind === 'batches' ? batches : null} /></section>
   </div>
 }

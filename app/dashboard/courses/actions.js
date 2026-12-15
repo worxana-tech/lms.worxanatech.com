@@ -1,5 +1,6 @@
 'use server'
 
+import { persistStep } from './setup-server'
 import { coursePicture } from './picture'
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
@@ -31,6 +32,10 @@ export async function saveCourse(course, form) {
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
+  if (status === 'published') {
+    const current = course && await client.from('courses').select('status').eq('id', course).single()
+    if (current?.data?.status !== 'published') staffPage(course, 'blocked', { view: 'settings' })
+  }
   const picture = await coursePicture(client, user, form.get('picture'))
   if (picture.error) staffPage(course, picture.error, { view: 'settings' })
   // Total hours are set on the Schedule tab.
@@ -133,35 +138,8 @@ export async function changeLesson(course, lesson, action, form) {
   staffPage(course, error ? 'lesson-lifecycle-error' : 'saved', { lesson: error || action !== 'delete' ? lesson : undefined })
 }
 
-export async function saveCourseTax(course, form) {
-  if (!isRecordId(course)) staffPage(null, 'invalid')
-  const { client, role } = await requireCourseStaff(true)
-  if (role !== 'super_admin') staffPage(course, 'invalid', { view: 'access' })
-  const rate = read(form, 'taxRate')
-  const basis_points = parseInr(rate)
-  if (basis_points === null || basis_points > 10000) staffPage(course, 'invalid', { view: 'access' })
-  const { error } = await client.rpc('set_course_tax', { course, basis_points })
-  staffPage(course, error ? 'error' : 'saved', { view: 'access' })
-}
-
-export async function saveCourseCommerce(course, form) {
-  if (!isRecordId(course)) staffPage(null, 'invalid')
-  const { client } = await requireSuperAdmin(true)
-  const input = read(form, 'price')
-  const price = input ? parseInr(input) : null
-  const allow_free = form.get('free') === 'on'
-  // The access period is set on the Schedule tab; null leaves it unchanged.
-  const access_days = null
-  const returning_kind = read(form, 'returningKind') || null
-  const returning_value = returning_kind ? parseInr(read(form, 'returningValue')) : null
-  const reason = read(form, 'reason')
-  if ((input && (price === null || price < 100 || price > 100000000)) || (allow_free && price !== null) ||
-    ![null, 'fixed', 'percent'].includes(returning_kind) || (returning_kind && (price === null || returning_value === null ||
-      (returning_kind === 'fixed' && returning_value > price) ||
-      (returning_kind === 'percent' && (returning_value < 1 || returning_value > 10000)))) ||
-    !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
-  const { error } = await client.rpc('set_course_commerce', { course, price, allow_free, access_days, returning_kind, returning_value, reason })
-  staffPage(course, error ? 'error' : 'saved', { view: 'access' })
+export async function saveCourseStep(course, topic, form) {
+  return persistStep('course', course, null, topic, form)
 }
 
 export async function saveLessonCommerce(course, lesson, form) {

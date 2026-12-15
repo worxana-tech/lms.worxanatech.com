@@ -1,15 +1,15 @@
 import Link from 'next/link'
-import { Options, YES_NO, boolValue } from '../../../../rule-controls'
+import { SetupWizard } from '../../../setup-wizard'
+import { questionProblems } from '../../../setup-fields'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../../../lib/course-access'
-import { dateTimeInIndia, indiaLocalInput } from '../../../../../../lib/dates'
-import { DateField } from '../../../../../date-field'
+import { dateTimeInIndia } from '../../../../../../lib/dates'
 import { Icon } from '../../../../../icons'
 import {
   deleteQuestion, deleteQuiz, grantAttempts, releaseResults, saveQuestion, saveQuizSettings, setFinalQuiz, setQuizPublished,
 } from '../actions'
 import { WordQuizImport } from '../word-import'
-import { KIND_LABELS, QUESTION_KINDS, RESULT_TIMING_LABELS, describeWait, quizChecklist } from '../quiz-rules'
+import { QUESTION_KINDS, RESULT_TIMING_LABELS, describeWait } from '../quiz-rules'
 
 const NOTICES = {
   created: 'Quiz created. Choose its rules and add questions; it stays hidden from learners until you publish it.',
@@ -31,8 +31,8 @@ const NOTICES = {
 export default async function QuizEditor({ params, searchParams }) {
   const { course, quiz: quizId } = await params
   if (!isRecordId(course) || !isRecordId(quizId)) notFound()
-  const { client, role } = await requireCourseStaff()
-  const { status, view: rawView, field, question: focusQuestion } = await searchParams
+  const { client } = await requireCourseStaff()
+  const { status, view: rawView, resume, question: focusQuestion } = await searchParams
   const view = ['settings', 'questions', 'results'].includes(rawView) ? rawView : 'settings'
   const [record, quizResult, questionResult, lessonResult] = await Promise.all([
     client.from('courses').select('title,status').eq('id', course).maybeSingle(),
@@ -44,8 +44,6 @@ export default async function QuizEditor({ params, searchParams }) {
   if (!record.data || !quizResult.data) notFound()
   const quiz = quizResult.data
   const questions = questionResult.data
-  const checklist = quizChecklist(quiz, questions)
-  const done = checklist.filter(item => item.done).length
   const base = `/dashboard/courses/${course}/quiz/${quizId}`
   return <main id="main" className="shell quiz-editor">
     <Link className="editor-parent" href={`/dashboard/courses/${course}/quiz`}>← {record.data.title}</Link>
@@ -54,11 +52,7 @@ export default async function QuizEditor({ params, searchParams }) {
       <h1 id="quiz-title">{quiz.title}</h1>
       <span className="quiz-chip" data-tone={quiz.published ? 'good' : 'muted'}>{quiz.published ? 'Published' : 'Draft'}</span>
       <div className="quiz-overview-actions">
-        {quiz.published
-          ? <form action={setQuizPublished.bind(null, course, quizId, false)}><button className="button secondary">Unpublish</button></form>
-          : <form action={setQuizPublished.bind(null, course, quizId, true)}>
-            <button className="button" disabled={done < checklist.length}><Icon name="share" />Publish quiz</button>
-          </form>}
+        {quiz.published && <form action={setQuizPublished.bind(null, course, quizId, false)}><button className="button secondary">Unpublish</button></form>}
       </div>
     </header>
     <nav className="quiz-tabs" aria-label="Quiz sections">
@@ -66,7 +60,9 @@ export default async function QuizEditor({ params, searchParams }) {
         <Link key={key} href={key === 'settings' ? base : `${base}?view=${key}`} aria-current={view === key ? 'page' : undefined}>{label}</Link>)}
     </nav>
     {view === 'settings' && <>
-      <SettingsForm course={course} quiz={quiz} lessons={lessonResult.data} field={field} />
+      <SetupWizard record={quiz} course={course} guided={resume === '1'}
+        meta={{ kind: 'quiz', lessons: lessonResult.data, questionCount: questions.length, questionProblems: questionProblems(quiz, questions) }}
+        action={saveQuizSettings.bind(null, course)} />
       <QuizSideForms course={course} quiz={quiz} />
     </>}
     {view === 'questions' && <QuestionsView client={client} course={course} quiz={quiz} questions={questions} focus={focusQuestion} />}
@@ -74,155 +70,6 @@ export default async function QuizEditor({ params, searchParams }) {
   </main>
 }
 
-function SettingsForm({ course, quiz, lessons, field }) {
-  const modules = [...new Set(lessons.map(lesson => lesson.module_title).filter(Boolean))]
-  const wait = quiz.cooldown_minutes
-  const waitUnit = wait === null ? 'hours' : wait % 1440 === 0 && wait > 0 ? 'days' : wait % 60 === 0 ? 'hours' : 'minutes'
-  const waitValue = wait === null ? '' : wait / { days: 1440, hours: 60, minutes: 1 }[waitUnit]
-  const bad = name => field === name
-  return <form action={saveQuizSettings.bind(null, course, quiz.id)} className="quiz-settings">
-    <div className="rule-scroll">
-    {quiz.published && <p className="hint">Rule changes apply to future attempts.</p>}
-    <section className="panel rule-section" aria-labelledby="rules-basics">
-      <h3 id="rules-basics">Basics</h3>
-      <label>Quiz title<input name="title" defaultValue={quiz.title} required maxLength={150} /></label>
-      <label>Instructions for learners <span className="optional">optional</span>
-        <textarea name="instructions" rows={3} maxLength={4000} defaultValue={quiz.instructions} /></label>
-      <div className="rule-row">
-        <label>Module <span className="optional">optional</span>
-          <input name="module_title" list="quiz-modules" defaultValue={quiz.module_title ?? ''} maxLength={150} /></label>
-        <label>Show after lesson <span className="optional">optional</span>
-          <select name="lesson_id" defaultValue={quiz.lesson_id ?? ''}>
-            <option value="">Not linked to a lesson</option>
-            {lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-          </select></label>
-      </div>
-      <datalist id="quiz-modules">{modules.map(name => <option key={name} value={name} />)}</datalist>
-      <Options name="kind" value={quiz.kind} legend="Quiz type" invalid={bad('kind')} options={[
-        ['graded', 'Graded', 'Pass or fail against a pass mark'],
-        ['practice', 'Practice', 'Scored, but no pass or fail'],
-        ['survey', 'Survey or feedback', 'No right answers'],
-      ]} />
-    </section>
-
-    <section className="panel rule-section" aria-labelledby="rules-scoring" data-show="scored">
-      <h3 id="rules-scoring">Scoring</h3>
-      <Options name="pass_mode" value={quiz.pass_mode} legend="Pass mark type" show="graded" options={[
-        ['percent', 'Percentage', 'For example 70%'], ['marks', 'Marks', 'For example 35 marks'],
-      ]} />
-      <div className="rule-row" data-show="graded">
-        <label data-show="percent" data-invalid={bad('pass_percent') || undefined}>Pass mark (%)
-          <input name="pass_percent" type="number" min={1} max={100} defaultValue={quiz.pass_percent ?? ''} /></label>
-        <label data-show="marks" data-invalid={bad('pass_marks') || undefined}>Pass mark (marks)
-          <input name="pass_marks" type="number" min={0.01} max={100000} step="0.01" defaultValue={quiz.pass_marks ?? ''} /></label>
-      </div>
-      <Options name="negative_marking" value={boolValue(quiz.negative_marking)} legend="Negative marking" show="graded"
-        hint="Deduct marks for a wrong answer. Unanswered questions never lose marks." options={YES_NO} />
-      <label data-show="graded negative" data-invalid={bad('negative_ratio') || undefined}>Share of the question’s marks deducted
-        <input name="negative_ratio" type="number" min={0.01} max={1} step="0.01" defaultValue={quiz.negative_ratio ?? ''} placeholder="For example 0.25" /></label>
-      <Options name="partial_marks" value={boolValue(quiz.partial_marks)} legend="Partial marks for multiple-choice questions"
-        hint="With partial marks, each right choice earns a share and each wrong choice takes one away (never below zero)." options={YES_NO} />
-    </section>
-
-    <section className="panel rule-section" aria-labelledby="rules-attempts">
-      <h3 id="rules-attempts">Attempts</h3>
-      <div className="rule-row">
-        <label data-invalid={bad('attempt_limit') || undefined}>Attempts allowed
-          <input name="attempt_limit" type="number" min={1} max={20} defaultValue={quiz.attempt_limit ?? ''} />
-          <small className="hint">Staff can unlock extra attempts for one learner from “Attempts and results”.</small></label>
-        <div className="rule-wait" data-invalid={bad('cooldown') || undefined}>
-          <label>Wait between attempts<input name="cooldown" type="number" min={0} step="any" defaultValue={waitValue} /></label>
-          <label><span className="visually-hidden">Wait unit</span><select name="cooldown_unit" defaultValue={waitUnit}>
-            <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option>
-          </select></label>
-          <small className="hint">Enter 0 for no wait.</small>
-        </div>
-      </div>
-      <Options name="retake_after_pass" value={boolValue(quiz.retake_after_pass)} legend="Can learners retake after passing?" show="graded" options={YES_NO} />
-      <Options name="score_policy" value={quiz.score_policy} legend="Score that counts" show="scored" options={[
-        ['highest', 'Highest'], ['latest', 'Latest'], ['first', 'First'],
-      ]} />
-    </section>
-
-    <section className="panel rule-section" aria-labelledby="rules-results">
-      <h3 id="rules-results">Results</h3>
-      <Options name="result_timing" value={quiz.result_timing} legend="When results appear" invalid={bad('result_timing')} options={[
-        ['instant', 'After each question', 'Feedback as soon as an answer is checked'],
-        ['submit', 'After submitting', 'When the learner submits the quiz'],
-        ['release', 'When staff release them', 'Held until you press Release'],
-        ['close', 'After the quiz closes', 'Needs a closing time below'],
-      ]} />
-      <Options name="instant_retry" value={boolValue(quiz.instant_retry)} legend="Can learners change an answer after seeing feedback?" show="instant"
-        hint="The first answer is the one that is scored either way." options={YES_NO} />
-      <div data-show="release" data-invalid={bad('results_release_at') || undefined}>
-        <DateField label="Release automatically at (IST) — optional" name="results_release_at" type="datetime-local"
-          defaultValue={indiaLocalInput(quiz.results_release_at)} />
-      </div>
-      <div className="rule-grid" data-show="scored">
-        <Options name="show_score" value={boolValue(quiz.show_score)} legend="Show the score" options={YES_NO} />
-        <Options name="show_pass_fail" value={boolValue(quiz.show_pass_fail)} legend="Show pass or fail" show="graded" options={YES_NO} />
-        <Options name="show_question_results" value={boolValue(quiz.show_question_results)} legend="Show which questions were right or wrong" options={YES_NO} />
-        <Options name="show_correct_answers" value={boolValue(quiz.show_correct_answers)} legend="Show the correct answers" options={YES_NO} />
-        <Options name="show_explanations" value={boolValue(quiz.show_explanations)} legend="Show explanations" options={YES_NO} />
-      </div>
-      <Options name="answer_reveal" value={quiz.answer_reveal} legend="When are correct answers and explanations revealed?" show="scored reveal" options={[
-        ['immediately', 'Right away'], ['after_pass', 'Only after passing'], ['after_attempts', 'Only after all attempts are used'],
-      ]} />
-    </section>
-
-    <section className="panel rule-section" aria-labelledby="rules-delivery">
-      <h3 id="rules-delivery">Taking the quiz</h3>
-      <Options name="navigation" value={quiz.navigation} legend="Moving between questions" options={[
-        ['free', 'Free', 'Learners can go back and change answers'], ['forward', 'Forward only', 'One question at a time, no going back'],
-      ]} />
-      <div className="rule-grid">
-        <Options name="shuffle_questions" value={boolValue(quiz.shuffle_questions)} legend="Shuffle question order" options={YES_NO} />
-        <Options name="shuffle_choices" value={boolValue(quiz.shuffle_choices)} legend="Shuffle answer choices" options={YES_NO} />
-      </div>
-      <Options name="question_selection" value={quiz.question_selection} legend="Questions in each attempt" options={[
-        ['all', 'All active questions'], ['random', 'A random set from the question bank'],
-      ]} />
-      <label data-show="random" data-invalid={bad('draw_count') || undefined}>Number of random questions
-        <input name="draw_count" type="number" min={1} max={100} defaultValue={quiz.draw_count ?? ''} /></label>
-      <Options name="timed" value={boolValue(quiz.timed)} legend="Time limit for the whole quiz" options={YES_NO} />
-      <label data-show="timed" data-invalid={bad('time_limit_minutes') || undefined}>Minutes allowed
-        <input name="time_limit_minutes" type="number" min={1} max={240} defaultValue={quiz.time_limit_minutes ?? ''} /></label>
-      <Options name="tab_warning" value={boolValue(quiz.tab_warning)} legend="Warn when the learner leaves the tab"
-        hint="Learners see a warning and staff see how many times they left." options={YES_NO} />
-    </section>
-
-    <section className="panel rule-section" aria-labelledby="rules-availability">
-      <h3 id="rules-availability">Availability</h3>
-      <Options name="availability" value={quiz.availability} legend="When the quiz is open" options={[
-        ['always', 'As soon as it is published'], ['window', 'Between set dates and times'],
-      ]} />
-      <div className="rule-row" data-show="window" data-invalid={bad('closes_at') || bad('opens_at') || undefined}>
-        <DateField label="Opens at (IST)" name="opens_at" type="datetime-local" defaultValue={indiaLocalInput(quiz.opens_at)} />
-        <DateField label="Closes at (IST)" name="closes_at" type="datetime-local" defaultValue={indiaLocalInput(quiz.closes_at)} />
-      </div>
-      <Options name="prerequisite" value={quiz.prerequisite} legend="What learners must finish first" options={[
-        ['none', 'Nothing'], ['lessons', 'A share of the lessons'], ['module', 'A chosen module'],
-      ]} />
-      <label data-show="lessons" data-invalid={bad('prerequisite_percent') || undefined}>Lessons completed first (%)
-        <input name="prerequisite_percent" type="number" min={1} max={100} defaultValue={quiz.prerequisite_percent ?? ''} /></label>
-      <label data-show="module">Module to finish first
-        <select name="prerequisite_module" defaultValue={quiz.prerequisite_module ?? ''}>
-          <option value="">Choose a module</option>
-          {modules.map(name => <option key={name} value={name}>{name}</option>)}
-        </select></label>
-      <Options name="show_rules" value={boolValue(quiz.show_rules)} legend="Show these rules to learners before they start" options={YES_NO} />
-    </section>
-    </div>
-    <div className="quiz-save-bar"><button className="button">Save rules</button></div>
-    <section className="panel rule-section quiz-danger" aria-labelledby="rules-more">
-      <h3 id="rules-more">More</h3>
-      <FinalToggle quiz={quiz} />
-      {!quiz.first_published_at && <DeleteQuiz quiz={quiz} />}
-    </section>
-  </form>
-}
-
-// Separate forms placed after the main form so the browser never nests them.
 function FinalToggle({ quiz }) {
   return <p className="hint">{quiz.is_final ? 'This is the final assessment the certificate uses.' : 'This quiz is not the final assessment.'}{' '}
     <button className="text-button" form={`final-${quiz.id}`}>{quiz.is_final ? 'Stop using it as the final assessment' : 'Make it the final assessment'}</button>
@@ -240,6 +87,8 @@ function DeleteQuiz({ quiz }) {
 
 function QuizSideForms({ course, quiz }) {
   return <>
+    <FinalToggle quiz={quiz} />
+    {!quiz.first_published_at && <DeleteQuiz quiz={quiz} />}
     <form id={`final-${quiz.id}`} action={setFinalQuiz.bind(null, course, quiz.id)} hidden>
       {!quiz.is_final && <input type="hidden" name="final" value="on" />}
     </form>

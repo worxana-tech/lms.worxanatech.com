@@ -1,9 +1,10 @@
 import { DateField } from '../../date-field'
-import { grantAccess, recordAttendance, saveCourse, saveCourseCommerce, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
+import { grantAccess, recordAttendance, saveCourse, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
 import { indiaLocalInput } from '../../../lib/dates'
 
 export const messages = {
   saved: 'Changes saved.',
+  published: 'Course published.',
   'invalid-picture': 'Choose a PNG, JPEG or WebP picture up to 2 MB.',
   'picture-error': 'The picture could not be uploaded. Try again.',
   granted: 'The learner has access to this course.',
@@ -38,7 +39,7 @@ export function StudioNotice({ status }) {
   return <p className="notice" role="status">{messages[status]}</p>
 }
 
-export function CourseForm({ course, ready = false }) {
+export function CourseForm({ course }) {
   return <form action={saveCourse.bind(null, course?.id ?? null)}>
     <fieldset>
       <legend>Course basics</legend>
@@ -66,31 +67,13 @@ export function CourseForm({ course, ready = false }) {
       <legend>Publishing</legend>
       <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
         <option value="draft">Draft</option>
-        <option value="published" disabled={!ready && course?.status !== 'published'}>Published{!ready && course?.status !== 'published' ? ' · Finish setup first' : ''}</option>
+        <option value="published" disabled={course?.status !== 'published'}>Published{course?.status !== 'published' ? ' · Use the review step' : ''}</option>
         <option value="unpublished">Unpublished</option>
         <option value="archived">Archived</option>
       </select></label>
-      {!ready && course?.status !== 'published' && <p className="hint">Finish setup first to enable publishing.</p>}
+      {course?.status !== 'published' && <p className="hint">Open Review and publish in course setup to publish this course.</p>}
     </fieldset>
     <button className="button">{course ? 'Save course' : 'Create course'}</button>
-  </form>
-}
-
-export function CourseCommerceForm({ course }) {
-  return <form action={saveCourseCommerce.bind(null, course.id)}>
-    <label>Course price in INR<input name="price" type="number" min={1} max={1000000} step="0.01"
-      defaultValue={course.price_paise == null ? '' : course.price_paise / 100} /></label>
-    <label className="inline-check"><input name="free" type="checkbox" defaultChecked={course.free_enrolment} /> Allow free enrolment</label>
-    <p className="hint">Leave the price empty for a free or staff-enrolled course.</p>
-    <p className="hint">Set how long access lasts on the Schedule tab.</p>
-    <label>Returning-learner price<select name="returningKind" defaultValue={course.returning_price_kind ?? ''}>
-      <option value="">Use the normal price</option><option value="fixed">Fixed price in INR</option>
-      <option value="percent">Percentage off the normal price</option>
-    </select></label>
-    <label>Returning price or percentage<input name="returningValue" type="number" min={0} step="0.01" max={1000000}
-      defaultValue={course.returning_price_value == null ? '' : course.returning_price_value / 100} /></label>
-    <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
-    <button className="button">Save course pricing</button>
   </form>
 }
 

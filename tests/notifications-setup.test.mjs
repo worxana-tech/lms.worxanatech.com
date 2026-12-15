@@ -58,6 +58,25 @@ const problems = course => first('select public.course_setup_problems(c) as gaps
 const get = course => first('select * from public.courses where id=$1', course)
 const publish = course => as(admin, () => rows("update public.courses set status='published' where id=$1", course))
 
+test('only the Super Admin can confirm a price and invalid tax rolls back the entire choice', async () => {
+  const id = await as(admin, () => insert('courses', { title: 'Pricing exercise' }))
+  const choose = (user, price, tax) => as(user, () => rows(
+    "select public.choose_course_price($1,$2,false,null,null,$3,'Local test')", id, price, tax))
+  await assert.rejects(choose(admin, 25000, 1800), /Super Admin/)
+  await assert.rejects(choose(learner, null, 0), /Super Admin/)
+  await assert.rejects(as(admin, () => rows('update public.courses set price_chosen_at=now() where id=$1', id)), /permission denied/)
+  await assert.rejects(choose(owner, 25000, 10001), /Invalid tax/)
+  const untouched = await get(id)
+  assert.equal(untouched.price_chosen_at, null)
+  assert.equal(untouched.price_paise, null)
+  await choose(owner, null, 0)
+  const { setupValues } = await import('../app/dashboard/courses/setup-fields.js')
+  assert.equal(setupValues(await get(id), 'course').pricing, 'staff')
+  await choose(owner, 25000, 1800)
+  const paid = setupValues(await get(id), 'course')
+  assert.deepEqual([paid.pricing, paid.price, paid.tax], ['paid', '250', '18'])
+})
+
 test('existing behaviour and lesson publication dates survive backfill, and legacy edits cannot add gaps', async () => {
   const c = await get(legacy)
   assert.deepEqual([c.notify_results, c.notify_certificate, c.notify_class, c.notify_access, c.notify_lesson],
@@ -83,7 +102,7 @@ test('all new course rules are null in the schema and creation action, with no p
   }
   assert.equal(fields.length, 35)
   const source = await readFile(new URL('../app/dashboard/courses/actions.js', import.meta.url), 'utf8')
-  const creation = source.slice(source.indexOf('export async function saveCourse('), source.indexOf('export async function saveCourseCommerce('))
+  const creation = source.slice(source.indexOf('export async function saveCourse('), source.indexOf('export async function saveCourseStep('))
   assert.match(creation, /const values = \{ title, summary, status, description, category, level,\s+prerequisites, outcomes, instructor, \.\.\.picture \}/)
   assert.match(creation, /client\.from\('courses'\)\.insert\(values\)/)
   assert.doesNotMatch(creation, new RegExp('\\b(' + fields.join('|') + ')\\b'))
@@ -91,8 +110,9 @@ test('all new course rules are null in the schema and creation action, with no p
   assert.equal(items.length, 16)
   assert.ok(items.every(row => row.applies && !row.done))
   assert.deepEqual(await problems(course), items.map(row => row.label))
-  const scheduleForm = await readFile(new URL('../app/dashboard/courses/[course]/schedule-settings.js', import.meta.url), 'utf8')
-  assert.match(scheduleForm, /course\.default_access_days \?\? ''/)
+  const { setupValues } = await import('../app/dashboard/courses/setup-fields.js')
+  assert.equal(setupValues(c, 'course').default_access_days, '')
+  assert.equal(setupValues(c, 'course').pricing, undefined)
 })
 
 test('all five choices block publication separately, with numeric windows enforced even outside the form', async () => {

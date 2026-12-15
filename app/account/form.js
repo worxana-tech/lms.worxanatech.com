@@ -1,9 +1,10 @@
 'use client'
 
+import { accountErrors } from './validation'
 import { useBrand } from '../brand-context'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useState, useEffect, useRef } from 'react'
 import { useFormStatus } from 'react-dom'
 import { AccountTurnstile } from './turnstile'
 
@@ -36,17 +37,33 @@ export function AccountForm({ mode, action, form, forgotHref, siteKey, initialSt
   const brand = useBrand()
   const [state, submit] = useActionState(action, { status: initialStatus }, permalink)
   const [visible, showPassword] = useState(false)
+  const [local, setLocal] = useState(null)
+  const errors = local ?? state.errors ?? {}
+  const alert = useRef(null)
+  useEffect(() => { if (local || state.errors) alert.current?.focus() }, [local, state])
+  function validate(event) {
+    const issues = accountErrors(mode, new FormData(event.currentTarget))
+    if (Object.keys(issues).length) {
+      event.preventDefault()
+      setLocal(issues)
+    } else setLocal(null)
+  }
   const terms = mode === 'terms'
   const passwordHint = mode === 'signup' || mode === 'reset'
   const success = ['sent', 'recovery-sent'].includes(state.status)
   const entry = Object.hasOwn(accountMessages, state.status) ? accountMessages[state.status] : ''
   const message = typeof entry === 'function' ? entry(brand.short) : entry
-  const errorId = field => state.field === field ? 'account-feedback' : undefined
+  const errorId = field => errors[field] ? 'error-' + field : state.field === field ? 'account-feedback' : undefined
   function feedback(field) {
-    if (!message || state.field !== field) return null
+    if (errors[field]) return <p id={'error-' + field} className="field-warning">{errors[field]}</p>
+    if (local || !message || state.field !== field) return null
     return <p id="account-feedback" className={'account-feedback' + (success ? ' success' : '')} role={success ? 'status' : 'alert'}>{message}</p>
   }
-  return <form action={submit} className="centre-auth-form">
+  return <form action={submit} noValidate onSubmit={validate} className="centre-auth-form">
+    {Object.keys(errors).length > 0 && <div className="setup-errors" ref={alert} role="alert" tabIndex={-1}>
+      <strong>Check these items</strong><ul>{Object.entries(errors).map(([key, issue]) =>
+        <li key={key}><a href={'#account-' + key} onClick={e => { e.preventDefault(); document.getElementById('account-' + key)?.focus() }}>{issue}</a></li>)}</ul>
+    </div>}
     {feedback(undefined)}
     {mode === 'signup' && <div>
       <label htmlFor="account-name">Full name</label>
@@ -81,7 +98,7 @@ export function AccountForm({ mode, action, form, forgotHref, siteKey, initialSt
     {siteKey && mode !== 'reset' && !terms && <AccountTurnstile key={state.attempt} siteKey={siteKey} />}
     {(mode === 'signup' || terms) && <div>
       <label className="inline-check">
-        <input type="checkbox" name="acceptPolicies" required aria-describedby={errorId('policies')} />
+        <input id="account-policies" type="checkbox" name="acceptPolicies" aria-invalid={Boolean(errorId("policies")) || undefined} required aria-describedby={errorId('policies')} />
         <span>I agree to {brand.short}’s <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</span>
       </label>
       {feedback('policies')}

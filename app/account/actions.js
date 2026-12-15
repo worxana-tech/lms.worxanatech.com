@@ -1,5 +1,7 @@
 'use server'
 
+import { accountErrors } from './validation'
+
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'node:crypto'
@@ -56,6 +58,8 @@ export async function submitAccount(mode, value, _previous, form) {
   const token = captcha.siteKey ? form.get('cf-turnstile-response') : undefined
   const captchaToken = typeof token === 'string' && token.length <= 2048 ? token : undefined
   const feedback = (status, field) => ({ status, field, email, fullName, attempt: randomUUID() })
+  const errors = accountErrors(mode, form)
+  if (Object.keys(errors).length) return { errors, email, fullName, attempt: randomUUID() }
   const authError = (error, fallback) => {
     if (error.status === 429) return feedback('rate-limited')
     if (error.code === 'captcha_failed') return feedback(captcha.siteKey ? 'captcha-required' : 'unavailable')
