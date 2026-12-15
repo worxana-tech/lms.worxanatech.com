@@ -1,3 +1,4 @@
+import { CoursePicture } from '../course-picture'
 import { platformSettings } from '../../lib/platform-settings'
 import Link from 'next/link'
 import { Icon } from '../icons'
@@ -144,8 +145,7 @@ export function CourseTiles({ courses, thumbnails }) {
     const done = course.total_lessons > 0 && course.completed_lessons >= course.total_lessons
     return <li className="course-tile" key={course.course_id} style={{ '--i': index }}>
       <div className="course-tile-art" data-has-image={art?.thumbnail_url ? '' : undefined}>
-        {art?.thumbnail_url ? <img src={art.thumbnail_url} alt="" width="480" height="270" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-          : <span className="course-tile-glyph" aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
+        <CoursePicture title={course.title} category={art?.category} src={art?.thumbnail_url} />
         {art?.category && <span className="course-tile-tag">{art.category}</span>}
       </div>
       <div className="course-tile-body">

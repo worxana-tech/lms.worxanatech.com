@@ -1,5 +1,6 @@
 'use server'
 
+import { coursePicture } from './picture'
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { handoutPath, isRecordId, requireCourseStaff, requireSuperAdmin } from '../../../lib/course-access'
@@ -15,7 +16,7 @@ const read = (form, field) => String(form.get(field) ?? '').trim()
 
 export async function saveCourse(course, form) {
   if (course && !isRecordId(course)) staffPage(null, 'invalid')
-  const { client } = await requireCourseStaff(true)
+  const { client, user } = await requireCourseStaff(true)
   const title = read(form, 'title')
   const summary = read(form, 'summary')
   const status = read(form, 'status')
@@ -25,21 +26,16 @@ export async function saveCourse(course, form) {
   const prerequisites = read(form, 'prerequisites')
   const outcomes = read(form, 'outcomes')
   const instructor = read(form, 'instructor')
-  const thumbnail_url = read(form, 'thumbnail') || null
   if (!title || title.length > 150 || summary.length > 2000 ||
       description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
       prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
       !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
 
-  if (thumbnail_url) {
-    try {
-      const url = new URL(thumbnail_url)
-      if (url.protocol !== 'https:' || url.username || url.password || thumbnail_url.length > 1000) throw new Error('Invalid thumbnail')
-    } catch { staffPage(course, 'invalid', { view: 'settings' }) }
-  }
+  const picture = await coursePicture(client, user, form.get('picture'))
+  if (picture.error) staffPage(course, picture.error, { view: 'settings' })
   // Total hours are set on the Schedule tab.
   const values = { title, summary, status, description, category, level,
-    prerequisites, outcomes, instructor, thumbnail_url }
+    prerequisites, outcomes, instructor, ...picture }
   const query = course
     ? client.from('courses').update(values).eq('id', course)
     : client.from('courses').insert(values)

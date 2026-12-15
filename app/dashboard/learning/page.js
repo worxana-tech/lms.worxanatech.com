@@ -1,10 +1,11 @@
+import { PageHeading } from '../heading'
 import { platformSettings } from '../../../lib/platform-settings'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
 import { Icon } from '../../icons'
 import { CourseTiles, EmptyLearning } from '../learner-widgets'
-import { getCatalogue } from '../../catalogue-data'
+import { suggestions } from '../suggestions'
 
 export async function generateMetadata() {
   const { brand } = await platformSettings()
@@ -23,15 +24,11 @@ export default async function MyCourses() {
   const finished = course => course.total_lessons > 0 && course.completed_lessons >= course.total_lessons
   const active = courses.filter(course => !finished(course))
   const done = courses.filter(finished)
-  const catalogue = !courses.length && !overview.error ? await getCatalogue() : null
+  const catalogue = !courses.length && !overview.error ? await suggestions(client) : null
   return <main id="main" className="dashboard-overview my-courses">
-    <header className="page-title-row">
-      <div>
-        <p className="dash-date">{courses.length} {courses.length === 1 ? 'course' : 'courses'}</p>
-        <h1>My courses</h1>
-      </div>
+    <PageHeading section="Learning" title="My courses" description="Continue a lesson or revisit a completed course.">
       <Link className="button secondary" href="/catalogue"><Icon name="compass" />Browse catalogue</Link>
-    </header>
+    </PageHeading>
     {overview.error ? <p className="notice" role="status">Your courses could not be loaded. Refresh the page to try again.</p>
       : !courses.length ? <EmptyLearning suggestions={catalogue?.courses?.slice(0, 3)} />
       : <>

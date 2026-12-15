@@ -1,3 +1,5 @@
+import { dateTimeInIndia } from '../../../lib/dates'
+import { PageHeading } from '../heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireCourseStaff } from '../../../lib/course-access'
@@ -45,26 +47,31 @@ export default async function AccessDesk({ searchParams }) {
   const page = pageNumber(query.page)
   const offset = (page - 1) * 25
   const notice = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : null
-  const { data, error } = await client.from('staff_audit_log')
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 254) : ''
+  const accountPage = pageNumber(query.accounts)
+  const [{ data, error }, directory] = await Promise.all([
+    client.from('staff_audit_log')
     .select('id,actor_id,subject_id,resource,operation,recorded_at,changes')
-    .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25)
+    .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25),
+    client.rpc('workspace_people', { search, page_offset: (accountPage - 1) * 25, course: null, all_roles: true }),
+  ])
   const ids = [...new Set(data?.flatMap(event => [event.actor_id,
     event.changes.learner,
     ...(['profiles', 'account_status', 'course_enrolments', 'course_attendance', 'manual_recovery'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
-  const { data: people } = ids.length ? await client.rpc('staff_people', { ids }) : { data: [] }
+  const people = [...(directory.data ?? [])]
+  const missing = ids.filter(id => !people.some(row => row.id === id))
+  if (missing.length) people.push(...((await client.rpc('staff_people', { ids: missing })).data ?? []))
   const names = new Map(people?.map(person => [person.id, person.full_name || person.email]))
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <h1>Account access and audit log</h1>
+    <PageHeading section="Account access" title="Accounts and audit log" description="Find an account, manage access or review staff changes." />
     {notice && <p className="notice" role="status">{notice}</p>}
-    <div className="workspace-columns">
-      <AccountControls />
+    <AccountControls people={directory.data} search={search} page={accountPage} />
       <section className="panel">
         <h2>Recent activity</h2>
         {error ? <p className="notice">Audit records could not be loaded.</p> : data.length > 0
-          ? <ol className="audit-list">{data.slice(0, 25).map(event => <li key={event.id}>
+          ? <ul className="audit-list">{data.slice(0, 25).map(event => <li key={event.id}>
             <strong>{operations[event.operation]} · {resources[event.resource] ?? event.resource}</strong>
-            <p className="hint"><time dateTime={event.recorded_at}>{event.recorded_at.slice(0, 16).replace('T', ' ')} UTC</time></p>
+            <p className="hint"><time dateTime={event.recorded_at}>{dateTimeInIndia(event.recorded_at)} IST</time></p>
             <details><summary>Change details</summary>
               <p>Record {names.get(event.subject_id) || <code>{event.subject_id}</code>}</p>
               <p>Actor {event.actor_id ? names.get(event.actor_id) || <code>{event.actor_id}</code> : 'Database operator'}</p>
@@ -84,9 +91,8 @@ export default async function AccessDesk({ searchParams }) {
               {event.changes.state && <p>{event.changes.state}</p>}
               {event.changes.learner && <p>Learner {names.get(event.changes.learner) || event.changes.learner}</p>}
             </details>
-          </li>)}</ol> : <p className="notice">Staff changes will appear here.</p>}
+          </li>)}</ul> : <p className="notice">Staff changes will appear here.</p>}
       </section>
-    </div>
-    <Paging path="/dashboard/access" page={page} hasMore={(data?.length ?? 0) > 25} />
+    <Paging filters={{ search, accounts: accountPage }} path="/dashboard/access" page={page} hasMore={(data?.length ?? 0) > 25} />
   </main>
 }

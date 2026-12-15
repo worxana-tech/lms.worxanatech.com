@@ -1,3 +1,4 @@
+import { PageHeading, EmptyState } from '../heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
@@ -36,11 +37,9 @@ export default async function LearningPathEditor({ searchParams }) {
   if (error) throw new Error('Learning paths could not be loaded')
 
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <div className="editor-heading">
-      <h1>Manage learning paths</h1>
+    <PageHeading section="Teaching" title="Manage learning paths" description="Group courses in the order learners should take them.">
       <Link className="button" href={learningPathUrl({ view: 'create' })}>Create learning path</Link>
-    </div>
+    </PageHeading>
     <PathNotice status={status} />
     <section className="panel editor-panel">
       <h2>Learning paths</h2>
@@ -51,7 +50,7 @@ export default async function LearningPathEditor({ searchParams }) {
           {item.description && <p>{item.description}</p>}
         </div>
         <span className="course-state" data-state={item.published ? 'published' : 'draft'}>{item.published ? 'Published' : 'Draft'}</span>
-      </li>)}</ul> : <p className="hint">Create a learning path to group courses in the order learners should take them.</p>}
+      </li>)}</ul> : <EmptyState icon="route" href={learningPathUrl({ view: 'create' })} action="Create a learning path">No learning paths yet.</EmptyState>}
     </section>
   </main>
 }

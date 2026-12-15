@@ -4,8 +4,8 @@ export const LEARNER_KIND = { graded: 'Assessment', practice: 'Practice quiz', s
 
 export function stateLabel(item) {
   switch (item.state) {
-    case 'ready': return item.attempts_used ? { text: 'Try again', tone: 'accent' } : { text: 'Open', tone: 'accent' }
-    case 'in_progress': return { text: 'In progress', tone: 'warn' }
+    case 'ready': return { text: !item.attempts_used ? (item.kind === 'survey' ? 'Start survey' : 'Start quiz') : item.passed ? 'Retake' : 'Try again', tone: 'accent' }
+    case 'in_progress': return { text: 'Continue', tone: 'warn' }
     case 'passed': return { text: 'Passed', tone: 'good' }
     case 'finished': return { text: 'Done', tone: 'good' }
     case 'no_attempts': return { text: item.passed ? 'Passed' : 'No attempts left', tone: item.passed ? 'good' : 'muted' }

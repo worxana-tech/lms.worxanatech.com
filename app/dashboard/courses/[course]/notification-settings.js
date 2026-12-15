@@ -10,10 +10,8 @@ const notices = {
 }
 
 export function NotificationSettings({ course, status }) {
-  const count = noticeRules.filter(([field]) => course[field] != null).length
   return <section className="panel editor-panel notification-settings">
     <div className="editor-heading"><h2>Notifications</h2>
-      <span className="quiz-chip" data-tone={count === 5 ? 'good' : 'accent'}>{count} of 5 chosen</span>
     </div>
     <p>These notices appear only in the learner’s notification bell.</p>
     {Object.hasOwn(notices, status) && <p className="notice" role="status">{notices[status]}</p>}

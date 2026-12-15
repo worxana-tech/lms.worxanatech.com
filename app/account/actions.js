@@ -110,6 +110,8 @@ export async function submitAccount(mode, value, _previous, form) {
   }
 
   const session = await requireLearnerSession(true)
+  const verified = await session.client.auth.getUser()
+  if (verified.data.user?.id !== session.user.id) return feedback('request-error')
   const { error } = await session.client.auth.updateUser({ password })
   if (error) return feedback('request-error')
   redirect(next || '/dashboard')
@@ -142,6 +144,8 @@ export async function changePassword(form) {
   if (!current_password || Buffer.byteLength(current_password, 'utf8') > 72 || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
     redirect('/dashboard/profile?status=password-invalid')
   }
+  const verified = await client.auth.getUser()
+  if (!verified.data.user) redirect('/dashboard/profile?status=password-error')
   const { error } = await client.auth.updateUser({ current_password, password })
   redirect(`/dashboard/profile?status=${error ? 'password-error' : 'password-saved'}`)
 }

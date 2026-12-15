@@ -111,7 +111,7 @@ function databaseMatches(ref) {
 async function exportStorage(directory) {
   const { ref, storage } = storageClient('BACKUP')
   if (!databaseMatches(ref)) throw new Error('Source database and Storage must point to the same project')
-  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => !bucket.public || bucket.id === 'platform-media')
+  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => !bucket.public || ['platform-media', 'course-media'].includes(bucket.id))
   await mkdir(join(directory, 'objects'))
   const manifest = { format: 1, source: ref, commit: process.env.GITHUB_SHA, buckets: [], objects: [] }
   for (const bucket of buckets) {
@@ -192,7 +192,7 @@ async function restoreStorage(directory) {
   const existing = checked(await storage.listBuckets(), 'read target buckets')
   for (const bucket of manifest.buckets) {
     const target = existing.find(item => item.id === bucket.id)
-    const isPublic = bucket.id === 'platform-media' && bucket.public === true
+    const isPublic = ['platform-media', 'course-media'].includes(bucket.id) && bucket.public === true
     if (Boolean(bucket.public) !== isPublic || (target && target.public !== isPublic)) {
       throw new Error('The destination bucket visibility is unsafe')
     }

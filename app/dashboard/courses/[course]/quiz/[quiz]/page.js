@@ -1,7 +1,6 @@
 import Link from 'next/link'
-import { Options, SetupRing, YES_NO, boolValue } from '../../../../rule-controls'
+import { Options, YES_NO, boolValue } from '../../../../rule-controls'
 import { notFound } from 'next/navigation'
-import { CourseEditorHeader } from '../../editor-header'
 import { isRecordId, requireCourseStaff } from '../../../../../../lib/course-access'
 import { dateTimeInIndia, indiaLocalInput } from '../../../../../../lib/dates'
 import { DateField } from '../../../../../date-field'
@@ -49,19 +48,11 @@ export default async function QuizEditor({ params, searchParams }) {
   const done = checklist.filter(item => item.done).length
   const base = `/dashboard/courses/${course}/quiz/${quizId}`
   return <main id="main" className="shell quiz-editor">
-    <CourseEditorHeader client={client} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
-    <p className="crumbs"><Link href={`/dashboard/courses/${course}/quiz`}>All quizzes in this course</Link></p>
+    <Link className="editor-parent" href={`/dashboard/courses/${course}/quiz`}>← {record.data.title}</Link>
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
-    <section className="panel quiz-overview" aria-labelledby="quiz-title">
-      <div className="quiz-overview-main">
-        <p className="quiz-overview-kicker">
-          <span className="quiz-chip" data-tone={quiz.published ? 'good' : 'muted'}>{quiz.published ? 'Published' : 'Draft'}</span>
-          {quiz.is_final && <span className="quiz-chip" data-tone="accent">Final assessment</span>}
-          {quiz.kind && <span className="quiz-chip">{KIND_LABELS[quiz.kind]}</span>}
-        </p>
-        <h2 id="quiz-title">{quiz.title}</h2>
-        <SetupRing done={done} total={checklist.length} />
-      </div>
+    <header className="editor-title">
+      <h1 id="quiz-title">{quiz.title}</h1>
+      <span className="quiz-chip" data-tone={quiz.published ? 'good' : 'muted'}>{quiz.published ? 'Published' : 'Draft'}</span>
       <div className="quiz-overview-actions">
         {quiz.published
           ? <form action={setQuizPublished.bind(null, course, quizId, false)}><button className="button secondary">Unpublish</button></form>
@@ -69,13 +60,7 @@ export default async function QuizEditor({ params, searchParams }) {
             <button className="button" disabled={done < checklist.length}><Icon name="share" />Publish quiz</button>
           </form>}
       </div>
-      {done < checklist.length && <details className="quiz-checklist" open={!quiz.published && status !== 'saved'}>
-        <summary>Setup checklist · {checklist.length - done} left</summary>
-        <ul>{checklist.map(item => <li key={item.section + item.label} data-done={item.done || undefined}>
-          <Icon name={item.done ? 'circleCheck' : 'clock'} /><span>{item.label}</span><small>{item.section}</small>
-        </li>)}</ul>
-      </details>}
-    </section>
+    </header>
     <nav className="quiz-tabs" aria-label="Quiz sections">
       {[['settings', 'Rules'], ['questions', `Questions (${questions.length})`], ['results', 'Attempts and results']].map(([key, label]) =>
         <Link key={key} href={key === 'settings' ? base : `${base}?view=${key}`} aria-current={view === key ? 'page' : undefined}>{label}</Link>)}
@@ -96,7 +81,8 @@ function SettingsForm({ course, quiz, lessons, field }) {
   const waitValue = wait === null ? '' : wait / { days: 1440, hours: 60, minutes: 1 }[waitUnit]
   const bad = name => field === name
   return <form action={saveQuizSettings.bind(null, course, quiz.id)} className="quiz-settings">
-    {quiz.published && <p className="notice">This quiz is live. Rule changes apply to attempts started after you save; finished attempts keep their results.</p>}
+    <div className="rule-scroll">
+    {quiz.published && <p className="hint">Rule changes apply to future attempts.</p>}
     <section className="panel rule-section" aria-labelledby="rules-basics">
       <h3 id="rules-basics">Basics</h3>
       <label>Quiz title<input name="title" defaultValue={quiz.title} required maxLength={150} /></label>
@@ -226,6 +212,7 @@ function SettingsForm({ course, quiz, lessons, field }) {
         </select></label>
       <Options name="show_rules" value={boolValue(quiz.show_rules)} legend="Show these rules to learners before they start" options={YES_NO} />
     </section>
+    </div>
     <div className="quiz-save-bar"><button className="button">Save rules</button></div>
     <section className="panel rule-section quiz-danger" aria-labelledby="rules-more">
       <h3 id="rules-more">More</h3>

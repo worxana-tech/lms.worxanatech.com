@@ -1,3 +1,4 @@
+import { PageHeading } from '../heading'
 import { DateField } from '../../date-field'
 import { Suspense } from 'react'
 import { PageLoading } from '../../page-loading'
@@ -68,17 +69,14 @@ async function OrdersContent({ client, user, finance, query }) {
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
     finance && !invalid ? client.rpc('finance_checkout_summary', args) : null,
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
-    finance ? null : client.from('course_orders').select('id', { count: 'exact', head: true }).eq('learner_id', user.id),
+    finance ? client.from('course_orders').select('id', { count: 'exact', head: true })
+      : client.from('course_orders').select('id', { count: 'exact', head: true }).eq('learner_id', user.id),
   ])
   // Learners only see the stage filter once they have enough orders for it to help.
   const showFilters = finance || Boolean(values.status) || (total?.count ?? 0) >= 6
   return <main id="main" className="shell workspace-page orders-page">
-    <header className="page-title-row">
-      <div>
-        {!finance && total?.count != null && <p className="dash-date">{total.count} {total.count === 1 ? 'order' : 'orders'}</p>}
-        <h1>{finance ? 'Payments and approvals' : 'My orders'}</h1>
-      </div>
-    </header>
+    <PageHeading section={finance ? "Finance" : "Learning"} title={finance ? "Payments and approvals" : "My orders"}
+      description={finance ? "Check payments and approve course access." : "Track payments and download invoices."} />
     {showFilters && <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />
       {finance && <>
@@ -97,8 +95,8 @@ async function OrdersContent({ client, user, finance, query }) {
           </div>
         </details>
       </>}
-      <button className="button">Apply filters</button>
-      <Link href="/dashboard/orders">Clear filters</Link>
+      <div className="filter-buttons"><button className="button">Apply filters</button>
+        <Link className="button secondary" href="/dashboard/orders">Clear filters</Link></div>
     </Form>}
     {finance && invalid && <p className="notice" role="status">Check the course, dates or amount and try again.</p>}
     {records.error ? <p className="notice">Orders could not be loaded.</p> :
@@ -116,11 +114,11 @@ async function OrdersContent({ client, user, finance, query }) {
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
           {order.paid_at && <p><a className="order-invoice" href={`/dashboard/orders/${order.id}/invoice`} download><Icon name="download" />Invoice PDF</a></p>}
         </li>
-      })}</ul> : !invalid && (finance || values.status ? <p className="notice">No matching orders.</p>
+      })}</ul> : !invalid && (total?.count > 0 ? <p className="notice">No orders match these filters</p>
         : <div className="cert-empty orders-empty">
           <span className="cert-empty-badge" aria-hidden="true"><Icon name="wallet" /></span>
-          <div><p>You haven’t placed any orders yet. Paid courses and invoices will appear here.</p>
-            <Link href="/catalogue">Browse courses</Link></div>
+          <div><p>No orders yet</p>
+            <Link className="button secondary" href={finance ? "/dashboard/courses" : "/catalogue"}>Browse courses</Link></div>
         </div>)}
     <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
     {finance && !invalid && <details className="panel finance-details">

@@ -4,6 +4,8 @@ import { indiaLocalInput } from '../../../lib/dates'
 
 export const messages = {
   saved: 'Changes saved.',
+  'invalid-picture': 'Choose a PNG, JPEG or WebP picture up to 2 MB.',
+  'picture-error': 'The picture could not be uploaded. Try again.',
   granted: 'The learner has access to this course.',
   invalid: 'Check the fields and try again.',
   'invalid-link': 'Use a Google Drive or Google Meet link in the matching field.',
@@ -56,7 +58,9 @@ export function CourseForm({ course, ready = false }) {
       <label>Full description<textarea name="description" rows={5} maxLength={12000} defaultValue={course?.description} /></label>
       <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
       <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
-      <label>Thumbnail HTTPS URL<input name="thumbnail" type="url" maxLength={1000} defaultValue={course?.thumbnail_url ?? ''} /></label>
+      <label>Course picture<input type="file" name="picture" accept="image/png,image/jpeg,image/webp" />
+        <small className="hint">PNG, JPEG or WebP, up to 2 MB. Leave empty to keep the current picture.</small></label>
+      {course?.thumbnail_url && <img className="picture-preview" src={course.thumbnail_url} alt="Current course picture" />}
     </fieldset>
     <fieldset>
       <legend>Publishing</legend>

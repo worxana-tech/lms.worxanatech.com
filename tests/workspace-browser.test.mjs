@@ -19,7 +19,7 @@ const accounts = ['learner', 'pending', 'admin', 'super_admin', 'new'].map((name
   const user = { id: record(index + 1), email: name + '@example.invalid', aud: 'authenticated',
     user_metadata: { full_name: ['Ananya Rao', 'Arjun Rao', 'Maya Patel', 'Kiran Shah', 'Jamie Rao'][index] } }
   const expiry = Math.floor(Date.now() / 1000) + 3600
-  const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, exp: expiry }), 'Zml4dHVyZQ'].join('.')
+  const access_token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ email: user.email, user_metadata: user.user_metadata, sub: user.id, exp: expiry }), 'Zml4dHVyZQ'].join('.')
   return { role: ['pending', 'new'].includes(name) ? 'learner' : name,
     session: { user, access_token, expires_at: expiry, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600 } }
 })
@@ -205,8 +205,10 @@ test('Home, account forms and workspace navigation work across roles and display
     await login(phone, learner)
     await phone.waitForURL(app + lessonPath)
     await phone.getByRole('heading', { name: lessonTitle, exact: true }).waitFor()
-    await phone.locator('main').getByRole('link', { name: 'My learning', exact: true }).click()
-    await phone.waitForURL(app + '/dashboard')
+    await phone.locator('main').getByRole('link', { name: 'My courses', exact: true }).click()
+    await phone.waitForURL(app + '/dashboard/learning')
+    await phone.getByRole('heading', { name: 'My courses' }).waitFor()
+    await phone.goto(app + '/dashboard')
     await phone.getByRole('heading', { name: lessonTitle, exact: true }).waitFor()
     await assertFits(phone)
     await screenshot(phone, 'after-learner-mobile')
@@ -368,6 +370,18 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByLabel('Hours to pay').waitFor()
 
     const editor = app + '/dashboard/courses/' + course
+    await desktop.setViewportSize({ width: 1280, height: 609 })
+    await desktop.goto(editor + '?view=schedule')
+    await desktop.locator('.quiz-save-bar').waitFor()
+    assert.ok(await desktop.locator('.workspace-sidebar').evaluate(el => el.clientHeight > 0 && el.scrollHeight <= el.clientHeight))
+    assert.ok(await desktop.locator('.quiz-save-bar').evaluate(bar => {
+      const top = bar.getBoundingClientRect().top
+      const scroll = bar.previousElementSibling
+      scroll.scrollTop = scroll.scrollHeight
+      return top < innerHeight && scroll.getBoundingClientRect().bottom <= top &&
+        [...scroll.querySelectorAll('input,select,textarea')].every(el => el.getBoundingClientRect().bottom <= top)
+    }))
+    await desktop.setViewportSize({ width: 375, height: 844 })
     await desktop.goto(editor)
     await desktop.getByRole('heading', { name: 'Lessons and materials', exact: true }).waitFor()
     assert.equal(await desktop.getByLabel('Course title', { exact: true }).count(), 0)

@@ -1,3 +1,4 @@
+import { PageHeading } from '../heading'
 import Link from 'next/link'
 import { requireSuperAdmin } from '../../../lib/course-access'
 import { platformSettings } from '../../../lib/platform-settings'
@@ -8,15 +9,13 @@ import { SectionForm } from './section-form'
 const titles = { brand: 'Brand', support: 'Support contact', invoices: 'Invoices', payments: 'Payments', home: 'Home page' }
 
 export default async function SettingsPage() {
-  const { client } = await requireSuperAdmin()
-  const [row, hours] = await Promise.all([platformSettings(), client.from('checkout_settings').select('payment_window_hours').single()])
+  const [row, hours] = await Promise.all([platformSettings(), requireSuperAdmin().then(({ client }) =>
+    client.from('checkout_settings').select('payment_window_hours').single())])
   if (row.unavailable) throw new Error('Settings unavailable')
   const inherited = Object.entries(deploymentFields).filter(([, key]) => process.env[key]?.trim()).map(([name]) => name)
   const previews = { logo_path: row.brand.logo, dark_logo_path: row.brand.darkLogo, qr_path: paymentDetails(row).image }
   return <main id="main" className="shell workspace-page platform-settings">
-    <p className="eyebrow">Super Admin</p>
-    <h1>Platform settings</h1>
-    <p className="hint">These details are public. Save each section separately.</p>
+    <PageHeading section="Platform" title="Platform settings" description="These details are public. Save each section separately." />
     <nav className="settings-links" aria-label="Settings sections">
       {Object.entries(titles).map(([key, label]) => <a key={key} href={'#' + key}>{label}</a>)}
     </nav>

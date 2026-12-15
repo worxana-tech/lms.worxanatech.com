@@ -1,3 +1,6 @@
+import { dateInIndia } from '../../../lib/dates'
+import { InviteLearner } from './invite'
+import { PageHeading } from '../heading'
 import { Suspense } from 'react'
 import Form from 'next/form'
 import Link from 'next/link'
@@ -11,11 +14,10 @@ export default async function LearnersPage({ searchParams }) {
   const search = typeof query.search === 'string' ? query.search.trim().slice(0, 254) : ''
   const course = isRecordId(query.course) ? query.course : null
   const page = pageNumber(query.page)
-  const peopleRequest = client.rpc('list_learners', { search, page_offset: (page - 1) * 25, course }).then(result => result)
+  const peopleRequest = client.rpc('workspace_people', { all_roles: false, search, page_offset: (page - 1) * 25, course }).then(result => result)
   const record = course ? await client.from('courses').select('title').eq('id', course).maybeSingle() : null
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Back to dashboard</Link></p>
-    <h1>{record?.data?.title ? `Learners in ${record.data.title}` : 'Manage learners'}</h1>
+    <PageHeading section="People" title={record?.data?.title ? `Learners in ${record.data.title}` : 'Manage learners'} description="Check enrolments and recent learning activity."><InviteLearner /></PageHeading>
     <Form prefetch={false} className="panel staff-filter" action="/dashboard/learners">
       {course && <input type="hidden" name="course" value={course} />}
       <label>Search by name or email<input type="search" name="search" defaultValue={search} maxLength={254} /></label>
@@ -37,8 +39,9 @@ async function LearnerResults({ peopleRequest, search, course, page }) {
         <div>
           <h2><Link href={`/dashboard/learners/${person.id}`}>{person.full_name || person.email || 'Learner account'}</Link></h2>
           {person.full_name && <p>{person.email}</p>}
-          {person.deactivated_at && <p className="course-state">Deactivated</p>}
+          <p className="hint">{person.course_count} courses · {person.last_active ? "Last active " + dateInIndia(person.last_active) : "No activity yet"}</p>
         </div>
+        <span className="course-state">{person.deactivated_at ? "Deactivated" : "Active"}</span>
       </li>)}</ul> : <p className="notice">No matching learners.</p>}
     <Paging path="/dashboard/learners" filters={{ search, course }} page={page} hasMore={(people.data?.length ?? 0) > 25} />
   </>

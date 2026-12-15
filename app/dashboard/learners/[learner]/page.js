@@ -30,12 +30,9 @@ export default async function LearnerDetail({ params, searchParams }) {
   const { learner } = await params
   if (!isRecordId(learner)) notFound()
   const { client, role, user } = await requireCourseStaff()
-  const { data: people, error } = await client.rpc('staff_people', { ids: [learner] })
-  if (error) throw new Error('Learner record could not load')
-  const person = people[0]
-  if (!person) notFound()
   const finance = role === 'super_admin'
-  const [enrolments, progress, attempts, certificates, attendance, courses, restorable, pastAccess] = await Promise.all([
+  const [{ data: people, error }, enrolments, progress, attempts, certificates, attendance, courses, restorable, pastAccess] = await Promise.all([
+    client.rpc('staff_people', { ids: [learner] }),
     client.from('course_enrolments').select('granted_at,revoked_at,expires_at,courses(id,title,status)').eq('learner_id', learner).order('granted_at', { ascending: false }),
     client.from('lesson_progress').select('lesson_id,completed_at,viewed_at,lessons(title,courses(title))').eq('learner_id', learner).order('viewed_at', { ascending: false }).limit(30),
     client.from('quiz_attempts').select('id,course_id,correct_count,question_count,passed,submitted_at,score,max_score,status,course_quizzes(title)').eq('learner_id', learner).order('submitted_at', { ascending: false }).limit(30),
@@ -46,6 +43,9 @@ export default async function LearnerDetail({ params, searchParams }) {
     finance ? client.from('course_access_history').select('id,granted_at,expires_at,source_order_id,courses(title)')
       .eq('learner_id', learner).order('granted_at', { ascending: false }).limit(30) : null,
   ])
+  if (error) throw new Error('Learner record could not load')
+  const person = people[0]
+  if (!person) notFound()
   const { result } = await searchParams
   const notice = typeof result === 'string' && Object.hasOwn(messages, result) ? messages[result] : ''
   const eligibleCourses = courses?.data ?? []

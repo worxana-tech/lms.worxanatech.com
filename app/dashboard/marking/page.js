@@ -1,3 +1,4 @@
+import { PageHeading, EmptyState } from '../heading'
 import Link from 'next/link'
 import { requireCourseStaff } from '../../../lib/course-access'
 import { dateTimeInIndia } from '../../../lib/dates'
@@ -24,12 +25,9 @@ export default async function MarkingQueue({ searchParams }) {
     groups.set(key, group)
   }
   return <main id="main" className="shell workspace-page">
-    <header className="workspace-banner dashboard-heading">
-      <h1>Marking</h1>
-      <p>Written answers waiting for a mark, oldest first.</p>
-    </header>
+    <PageHeading section="Teaching" title="Marking" description="Review written answers in the order they arrived." />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
-    {groups.size === 0 ? <section className="panel editor-panel"><p className="hint">Nothing to mark. New written answers appear here when learners submit them.</p></section>
+    {groups.size === 0 ? <EmptyState icon="pen" href="/dashboard/courses" action="Review courses">There are no answers waiting for a mark.</EmptyState>
       : <ul className="marking-list">{[...groups.values()].map(group => <li key={group.attempt_id} className="panel">
         <header className="marking-head">
           <div>

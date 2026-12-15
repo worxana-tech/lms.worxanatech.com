@@ -22,6 +22,12 @@ function drivePreview(link) {
   return file && /^[\w-]+$/.test(file) ? `https://drive.google.com/file/d/${file}/preview` : null
 }
 
+function lessonBody(body, title) {
+  const lines = body.trimStart().split(/\r?\n/)
+  if (lines[0].replace(/^#{1,6}\s+/, '').trim().toLowerCase() === title.trim().toLowerCase()) lines.shift()
+  return lines.join('\n')
+}
+
 export default async function LessonPage({ params, searchParams }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
@@ -64,7 +70,7 @@ function OutlineRow({ course, item, current, done }) {
   return <li data-state={state} title={item.held === 'order' ? 'Finish the previous lesson first'
     : item.held && item.available_at ? `Opens ${dateTimeInIndia(item.available_at)} IST` : undefined}>
     {closed || item.id === current ? <div className="outline-row" aria-current={item.id === current ? 'page' : undefined}>
-      <span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span><span className="outline-title">{item.title}</span>
+      <span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span><span className="outline-title">{item.id === current ? "Current lesson" : item.title}</span>
     </div> : <form action={openLesson.bind(null, course, item.id, false)}>
       <button className="outline-row"><span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span>
         <span className="outline-title">{item.title}</span></button>
@@ -104,7 +110,7 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
     modules.at(-1).items.push(item)
   }
   return <main id="main" className="shell lesson-layout">
-    <p className="crumbs"><Link href="/dashboard">My learning</Link><span aria-hidden="true"> / </span><Link href={`/courses/${course}`}>{courseTitle}</Link></p>
+    <nav className="lesson-trail" aria-label="Breadcrumb"><Link href="/dashboard/learning">My courses</Link> › <Link href={`/courses/${course}`}>{courseTitle}</Link> › Lesson</nav>
     <article className="lesson-main">
       {preview && <div className="lesson-player"><iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`}
         referrerPolicy="no-referrer" allowFullScreen /></div>}
@@ -132,7 +138,7 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
         <p className="notice">Google Meet attendance: {attendance.data.present ? 'Present' : 'Absent'}</p>}
       {record.body && <div className="panel lesson-content"><Markdown skipHtml components={{
         img: ({ node, ...props }) => <img {...props} loading="lazy" referrerPolicy="no-referrer" />,
-      }}>{record.body}</Markdown></div>}
+      }}>{lessonBody(record.body, record.title)}</Markdown></div>}
       {(previous || following) && <nav className="lesson-pager" aria-label="Lesson navigation">
         {previous ? <form action={openLesson.bind(null, course, previous.id, false)}>
           <button className="pager-link"><Icon name="chevronLeft" /><span><small>Previous</small>{previous.title}</span></button>

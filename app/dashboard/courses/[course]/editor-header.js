@@ -5,12 +5,9 @@ import { courseEditorUrl } from '../editor-links'
 
 export async function CourseEditorHeader({ course, title, role, active, status, client, checklist }) {
   const setup = checklist === undefined ? await loadChecklist(client, course) : checklist
-  const assessment = active === 'assessment'
   return <>
-    <p className="crumbs"><Link href="/dashboard/courses">All courses</Link></p>
-    <header className="workspace-banner dashboard-heading">
-      {assessment && <p>{title}</p>}
-      <h1>{assessment ? 'Manage assessment' : title}</h1>
+    <header className="editor-title">
+      <h1 title={title}>{title}</h1>
       {status && <span className="editor-course-status">{status}</span>}
     </header>
     <EditorTabs active={active}>

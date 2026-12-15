@@ -73,7 +73,7 @@ export default async function LearnerQuiz({ params, searchParams }) {
         {quiz.state === 'ready' && <form className="panel quiz-start" action={startQuiz.bind(null, course, quizId)}>
           {rules?.time_limit_minutes ? <p>The {rules.time_limit_minutes}-minute timer starts as soon as you begin. Keep this page open so your answers submit when time runs out.</p>
             : <p>Your answers save as you go. Submit when you are done.</p>}
-          <button className="button"><Icon name="play" />{quiz.attempts_used ? 'Start another attempt' : quiz.kind === 'survey' ? 'Start survey' : 'Start quiz'}</button>
+          <button className="button"><Icon name="play" />{stateLabel(quiz)?.text}</button>
         </form>}
       </>}
     {!attempt && history.data.length > 0 && <AttemptHistory attempts={history.data} kind={quiz.kind} />}

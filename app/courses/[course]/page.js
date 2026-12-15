@@ -1,8 +1,9 @@
+import { CoursePicture } from '../../course-picture'
 import { platformSettings } from '../../../lib/platform-settings'
 import { LessonSubmit } from '../../navigation-feedback'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { isRecordId } from '../../../lib/course-access'
+import { getAccountSession, isRecordId } from '../../../lib/course-access'
 import { sessionClient } from '../../../lib/supabase'
 import { accountPath } from '../../../lib/account-navigation'
 import { nextCourseLesson } from '../../../lib/next-lesson'
@@ -67,33 +68,31 @@ function BatchOption({ row, course, pick, only }) {
 }
 
 export default async function CoursePage({ params, searchParams }) {
-  const { brand } = await platformSettings()
-  const { course } = await params
+  const [{ course }, client] = await Promise.all([params, sessionClient()])
   if (!isRecordId(course)) notFound()
-  const client = await sessionClient()
   if (!client) notFound()
 
-  const { data: record, error } = await client.from('courses')
+  const [{ data: record, error }, session, outline, { brand }] = await Promise.all([
+    client.from('courses')
     .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
-    .eq('id', course).eq('status', 'published').maybeSingle()
+    .eq('id', course).eq('status', 'published').maybeSingle(),
+    getAccountSession(), client.rpc('public_course_outline', { course }), platformSettings(),
+  ])
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
 
   const batchCourse = record.enrolment_kind === 'batches'
-  const [{ data: { user } }, outline, batchResult] = await Promise.all([
-    client.auth.getUser(), client.rpc('public_course_outline', { course }),
-    batchCourse ? client.rpc('course_batch_options', { course }) : Promise.resolve({ data: [] }),
+  const { user } = session
+  const [batchResult, access] = await Promise.all([
+    batchCourse ? client.rpc('course_batch_options', { course }) : { data: [] },
+    user ? client.rpc('has_course_access', { course }) : null,
   ])
   const batchOptions = batchResult.data ?? []
   let enrolment, lessons, progress, quizzes = [], loadError, profile, existingOrder, expired, expiredAt, certificateStatus, readOnly
   if (user) {
-    const [access, identity] = await Promise.all([
-      client.rpc('has_course_access', { course }),
-      client.from('profiles').select('role,deactivated_at').eq('id', user.id).maybeSingle(),
-    ])
     enrolment = access.data
-    loadError = access.error || identity.error
-    profile = identity.data
+    loadError = access.error
+    profile = { role: session.role }
     if (!enrolment && profile?.role === 'learner') {
       const { data } = await client.from('course_enrolments').select('expires_at').eq('learner_id', user.id).eq('course_id', course)
         .maybeSingle()
@@ -200,8 +199,7 @@ export default async function CoursePage({ params, searchParams }) {
     <div className="course-main">
       <section className="course-hero-card" aria-labelledby="course-title">
         <div className="course-hero-art" data-has-image={record.thumbnail_url ? '' : undefined}>
-          {record.thumbnail_url ? <img src={record.thumbnail_url} width="960" height="540" referrerPolicy="no-referrer" alt="" />
-            : <span className="course-card-glyph" aria-hidden="true">{record.title.trim().charAt(0).toUpperCase()}</span>}
+          <CoursePicture title={record.title} category={record.category} src={record.thumbnail_url} loading="eager" />
         </div>
         <div className="course-hero-copy">
           {record.category && <p className="eyebrow">{record.category}</p>}

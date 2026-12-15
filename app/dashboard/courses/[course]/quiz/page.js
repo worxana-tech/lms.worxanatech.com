@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { loadChecklist } from '../setup-checklist'
 import { CourseEditorHeader } from '../editor-header'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
 import { Icon } from '../../../../icons'
@@ -18,18 +19,18 @@ export default async function CourseQuizzes({ params, searchParams }) {
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const { status } = await searchParams
-  const [record, quizzes, questions, queue] = await Promise.all([
+  const [record, quizzes, questions, queue, checklist] = await Promise.all([
     client.from('courses').select('title,status').eq('id', course).maybeSingle(),
     client.from('course_quizzes').select('*').eq('course_id', course).order('is_final').order('position').order('title'),
     client.from('quiz_questions').select('quiz_id,kind,correct_choices,number_answer,active').eq('course_id', course),
-    client.rpc('staff_grading_queue'),
+    client.rpc('staff_grading_queue'), loadChecklist(client, course),
   ])
   if (record.error || quizzes.error || questions.error) throw new Error('Quizzes could not load')
   if (!record.data) notFound()
   const waiting = (queue.data ?? []).filter(item => item.course_id === course).length
   const hasFinal = quizzes.data.some(quiz => quiz.is_final)
   return <main id="main" className="shell">
-    <CourseEditorHeader client={client} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
+    <CourseEditorHeader checklist={checklist} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {waiting > 0 && <p className="notice quiz-marking-note" role="status">
       {waiting} written {waiting === 1 ? 'answer is' : 'answers are'} waiting to be marked.{' '}
@@ -37,7 +38,7 @@ export default async function CourseQuizzes({ params, searchParams }) {
     </p>}
     <section className="panel editor-panel" aria-labelledby="quiz-list-title">
       <div className="quiz-list-head">
-        <h2 id="quiz-list-title">Quizzes in this course</h2>
+        <h2 id="quiz-list-title">Manage assessment</h2>
         <p className="hint">Each quiz has its own rules. Nothing is preset: a quiz can be published once every rule is chosen.</p>
       </div>
       {quizzes.data.length === 0 ? <p className="hint">No quizzes yet. Create the first one below.</p>

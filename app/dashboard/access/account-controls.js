@@ -4,9 +4,24 @@ import { useState } from 'react'
 import { updateAccountRole, updateAccountStatus } from './actions'
 import { ManualRecovery } from './manual-recovery'
 
-export function AccountControls() {
+export function AccountControls({ people, search, page }) {
   const [account, setAccount] = useState('')
-  return <section className="panel" aria-labelledby="account-controls-title">
+  const href = number => '/dashboard/access?' + new URLSearchParams({ search, accounts: number })
+  return <div className="workspace-columns account-panels">
+    <section className="panel">
+      <h2>Accounts</h2>
+      <form action="/dashboard/access"><label>Search by name, email or role<input type="search" name="search" defaultValue={search} maxLength={254} /></label></form>
+      {people?.length ? <ul className="account-list">{people.slice(0, 25).map(person => <li key={person.id}>
+        <button type="button" onClick={() => { setAccount(person.email); document.getElementById('account-controls-title')?.scrollIntoView({ block: 'center' }) }}>
+          <strong>{person.full_name || person.email}</strong>
+          {person.full_name && <span>{person.email}</span>}
+          <small>{person.account_role.replace('_', ' ')} · {person.deactivated_at ? 'Deactivated' : 'Active'}</small>
+        </button>
+      </li>)}</ul> : <p>{people ? 'No matching accounts.' : 'Accounts could not be loaded.'}</p>}
+      {page > 1 && <a href={href(page - 1)}>Previous accounts</a>}{' '}
+      {people?.length > 25 && <a href={href(page + 1)}>More accounts</a>}
+    </section>
+    <section className="panel" aria-labelledby="account-controls-title">
     <h2 id="account-controls-title">Manage an account</h2>
     {account ? <>
       <div className="selected-account"><strong>{account}</strong><button className="text-action" type="button" onClick={() => setAccount('')}>Change email</button></div>
@@ -45,5 +60,5 @@ export function AccountControls() {
       <label>Account email<input name="email" type="email" required maxLength={254} /></label>
       <button className="button">Continue</button>
     </form>}
-  </section>
+  </section></div>
 }

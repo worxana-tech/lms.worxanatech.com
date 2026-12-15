@@ -1,3 +1,4 @@
+import { PageHeading, EmptyState } from '../heading'
 import Link from 'next/link'
 import { requireCourseStaff } from '../../../lib/course-access'
 import { dateTimeInIndia } from '../../../lib/dates'
@@ -33,12 +34,9 @@ export default async function CertificateRequests({ searchParams }) {
   const names = new Map((people.data ?? []).map(person => [person.id, person]))
   const progressOf = new Map(progress)
   return <main id="main" className="shell workspace-page">
-    <header className="workspace-banner dashboard-heading">
-      <h1>Certificate requests</h1>
-      <p>Courses set to “Staff approve each one” send requests here once a learner meets every requirement.</p>
-    </header>
+    <PageHeading section="Teaching" title="Certificate requests" description="Review learners who meet the certificate requirements." />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
-    {pending.data.length === 0 ? <section className="panel editor-panel"><p className="hint">No requests are waiting.</p></section>
+    {pending.data.length === 0 ? <EmptyState icon="award" href="/dashboard/courses" action="Review courses">No requests are waiting.</EmptyState>
       : <ul className="marking-list">{pending.data.map(row => {
         const person = names.get(row.learner_id)
         const check = progressOf.get(row.id)

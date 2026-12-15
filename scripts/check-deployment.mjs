@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 
+// Load only a local, ignored file. Never log Cookie, response bodies or Set-Cookie.
+try { process.loadEnvFile('.env.local') } catch (error) { if (error.code !== 'ENOENT') throw error }
 const target = process.argv[2]
 assert.ok(target, 'Usage: npm run smoke:deployment -- https://lms.worxanatech.com')
 const origin = new URL(target)
@@ -16,8 +18,8 @@ async function catalogue() {
   const response = await request('/catalogue')
   assert.equal(response.status, 200, 'Catalogue should be public')
   const html = await response.text()
-  assert.match(html, /Course catalogue/)
-  assert.doesNotMatch(html, /course catalogue is awaiting setup|catalogue is temporarily unavailable/i)
+  assert.ok(html.includes('Course catalogue'), 'Missing catalogue heading')
+  assert.ok(!/course catalogue is awaiting setup|catalogue is temporarily unavailable/i.test(html), 'Catalogue unavailable')
   return Math.round(performance.now() - start)
 }
 
@@ -31,3 +33,44 @@ for (const path of ['/dashboard', '/dashboard/orders/export', '/dashboard/course
   assert.equal(new URL(response.headers.get('location'), origin).pathname, '/account')
 }
 console.log('Guest access to account, finance export and course editing was denied.')
+
+const cookie = process.env.SMOKE_COOKIE?.trim()
+if (cookie) {
+  const production = 'https://lms-worxanatech-com.vercel.app'
+  assert.ok(origin.origin === production || (origin.origin === process.env.SMOKE_LOCAL_ORIGIN &&
+    ['localhost','127.0.0.1'].includes(origin.hostname)), 'Refusing to send the cookie to another host')
+  const routes = ['', '/courses', '/learners', '/marking', '/certificate-requests', '/paths', '/orders',
+    '/commerce', '/settings', '/access', '/drive-sharing', '/profile']
+  const extra = (process.env.SMOKE_DASHBOARD_PATHS || '').split(',').filter(Boolean)
+  for (const path of extra) {
+    assert.ok(/^\/dashboard\/[a-z0-9/?=&_-]+$/i.test(path), 'Expected a dashboard path')
+    routes.push(path.slice('/dashboard'.length))
+  }
+  async function signed(path) {
+    const start = performance.now()
+    const response = await fetch(new URL('/dashboard' + path, origin), {
+      headers: { Cookie: cookie }, redirect: 'manual', signal: AbortSignal.timeout(15000),
+    })
+    const headers = performance.now()
+    const html = await response.text()
+    const end = performance.now()
+    assert.ok(response.ok && html.includes('/dashboard/access') && html.includes('<h1') &&
+      !/NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|Application error|could not be loaded/i.test(html),
+    'Expected signed-in Super Admin content for /dashboard' + path + ' (check session and permissions)')
+    return { ttfb: headers - start, complete: end - start }
+  }
+  const p95 = values => Math.round(values.sort((a,b) => a-b)[Math.ceil(values.length * .95) - 1])
+  const over = []
+  console.log('Signed-in p95 in ms, 20 warm requests per route, including network time.')
+  for (const route of routes) {
+    await signed(route)
+    const samples = []
+    for (let index = 0; index < 20; index++) samples.push(await signed(route))
+    const ttfb = p95(samples.map(item => item.ttfb))
+    const complete = p95(samples.map(item => item.complete))
+    const budget = route === '/access' ? 600 : 400
+    if (complete > budget) over.push('/dashboard' + route)
+    console.log('/dashboard' + route, 'TTFB', ttfb, 'complete', complete, 'budget', budget)
+  }
+  if (over.length) console.warn('Full responses above target', over.join(', '))
+} else console.log('Signed-in timings skipped. SMOKE_COOKIE is unset.')

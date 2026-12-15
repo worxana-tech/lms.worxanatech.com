@@ -1,3 +1,4 @@
+import { PageHeading, EmptyState } from '../heading'
 import Link from 'next/link'
 import { requireSuperAdmin } from '../../../lib/course-access'
 import { dateTimeInIndia } from '../../../lib/dates'
@@ -23,9 +24,7 @@ export default async function DriveSharing({ searchParams }) {
   const notice = typeof query.status === 'string' && Object.hasOwn(messages, query.status) ? messages[query.status] : ''
 
   return <main id="main" className="shell workspace-page">
-    <p className="crumbs"><Link href="/dashboard">Dashboard</Link></p>
-    <h1>Drive sharing to remove</h1>
-    <p>Remove the learner’s access in Google Drive, then mark the item as removed here.</p>
+    <PageHeading section="Account access" title="Remove Drive access" description="Remove access in Google Drive, then confirm it here." />
     {notice && <p className="notice" role="status">{notice}</p>}
     {error ? <p className="notice" role="alert">The Drive sharing list could not be loaded.</p>
       : data.length ? <ul className="order-list" aria-label="Drive sharing to remove">
@@ -41,7 +40,7 @@ export default async function DriveSharing({ searchParams }) {
             </form>
           </div>
         </li>)}
-      </ul> : <p className="notice">There are no Drive sharing removals on this page.</p>}
+      </ul> : <EmptyState icon="share" href="/dashboard/courses" action="Review courses">No recordings need access removed.</EmptyState>}
     <Paging path={path} page={page} hasMore={(data?.length ?? 0) > limit} />
   </main>
 }

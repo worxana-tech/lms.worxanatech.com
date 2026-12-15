@@ -158,6 +158,7 @@ function BatchForm({ course, batch }) {
   const days = new Set((batch?.class_days ?? []).map(Number))
   const fullRule = batch?.seat_limit === null || batch?.seat_limit === undefined ? null : batch.waitlist ? 'waitlist' : 'close'
   return <form action={saveBatch.bind(null, course, batch?.id ?? null)} className="quiz-settings batch-form">
+    <div className="rule-scroll">
     <label>Batch name<input name="name" required maxLength={80} defaultValue={batch?.name ?? ''} placeholder="For example: January weekday evenings" /></label>
     <div className="rule-row">
       <DateField label="Starts on" name="starts_on" type="date" required defaultValue={batch?.starts_on ?? ''} />
@@ -186,6 +187,7 @@ function BatchForm({ course, batch }) {
     <label data-show="offer">Hold a freed seat for (hours)
       <input name="offer_hours" type="number" min={1} max={168} step={1} defaultValue={batch?.offer_hours ?? ''} />
       <small className="rule-hint">How long the next learner on the waitlist has to enrol before the seat passes on.</small></label>
+    </div>
     <div className="quiz-save-bar"><button className="button"><Icon name="circleCheck" />{batch ? 'Save batch' : 'Add batch'}</button></div>
   </form>
 }

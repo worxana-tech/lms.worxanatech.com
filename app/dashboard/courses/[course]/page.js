@@ -22,18 +22,18 @@ export default async function EditCourse({ params, searchParams }) {
   const query = await searchParams
   const view = ['settings', 'schedule', 'batches', 'certificate', 'notifications', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
   if (view === 'access' && role !== 'super_admin') notFound()
-  const [{ data: record, error }, checklist] = await Promise.all([
+  const [{ data: record, error }, checklist, batchResult] = await Promise.all([
     client.from('courses')
-      .select(['settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind')
+      .select(['settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind,lesson_release')
       .eq('id', course).maybeSingle(),
     loadChecklist(client, course),
+    ['schedule', 'lessons', 'attendance', 'access'].includes(view)
+      ? client.from('course_batches').select('id,name').eq('course_id', course).is('archived_at', null).order('starts_on').order('name') : null,
   ])
   if (error) throw new Error('Course editor could not load')
   if (!record) notFound()
   // Active batches, for the schedule checklist and the batch pickers on lessons and grants.
-  const batches = record.enrolment_kind === 'batches' || view === 'schedule'
-    ? (await client.from('course_batches').select('id,name').eq('course_id', course).is('archived_at', null).order('starts_on').order('name')).data ?? []
-    : []
+  const batches = batchResult?.data ?? []
 
   return <main id="main" className="shell workspace-page">
     <CourseEditorHeader checklist={checklist} course={course} title={record.title} role={role} active={view} status={record.status} />
@@ -50,7 +50,7 @@ export default async function EditCourse({ params, searchParams }) {
     {view === 'certificate' && <CertificateView client={client} course={record} status={query.status} />}
     {view === 'access' && <AccessSettings course={record} batches={batches} />}
     {view === 'attendance' && <Attendance client={client} course={course} batches={batches} />}
-    {view === 'lessons' && <Lessons client={client} course={course} role={role} selected={query.lesson} batches={record.enrolment_kind === 'batches' ? batches : null} />}
+    {view === 'lessons' && <Lessons release={record.lesson_release} client={client} course={course} role={role} selected={query.lesson} batches={record.enrolment_kind === 'batches' ? batches : null} />}
   </main>
 }
 
@@ -78,9 +78,7 @@ function AccessSettings({ course, batches }) {
   </div>
 }
 
-async function Lessons({ client, course, role, selected, batches }) {
-  const { data: rules } = await client.from('courses').select('lesson_release').eq('id', course).maybeSingle()
-  const release = rules?.lesson_release ?? null
+async function Lessons({ client, course, role, selected, batches, release }) {
   if (selected === 'new') {
     const { data, error } = await client.from('lessons').select('position').eq('course_id', course)
       .order('position', { ascending: false }).limit(1)
@@ -116,14 +114,16 @@ async function Lessons({ client, course, role, selected, batches }) {
 }
 
 async function LessonEditor({ client, course, lessonId, role, release, batches }) {
-  const { data: lesson, error } = await client.from('lessons')
+  const [{ data: lesson, error }, result] = await Promise.all([
+    client.from('lessons')
     .select(lessonFields + ',body,meet_url,has_handout,drive_restricted,session_starts_at,session_ends_at,special_price_paise,special_access_days')
-    .eq('course_id', course).eq('id', lessonId).maybeSingle()
+    .eq('course_id', course).eq('id', lessonId).maybeSingle(),
+    client.rpc('staff_lesson_recordings', { course }).eq('lesson_id', lessonId).maybeSingle(),
+  ])
   if (error) throw new Error('The lesson could not be loaded')
   if (!lesson) notFound()
   let recording
   if (!lesson.archived_at) {
-    const result = await client.rpc('staff_lesson_recordings', { course }).eq('lesson_id', lessonId).maybeSingle()
     if (result.error) throw new Error('The lesson recording could not be loaded')
     recording = result.data?.drive_url
   }
