@@ -95,7 +95,13 @@ for (const [kind, answers] of Object.entries(samples)) {
       const path = root + '/' + course + (isQuiz ? '/quiz/' + quiz : '?view=schedule')
       const form = page.locator('form.wizard:visible').first()
       const button = name => form.getByRole('button', { name, exact: true })
-      const wait = index => form.getByRole('heading', { name: new RegExp('Step ' + index + ' of') }).waitFor()
+      const wait = async index => {
+        await form.getByRole('heading', { name: new RegExp('Step ' + index + ' of') }).waitFor()
+        const scrollers = await form.evaluate(wizard => [wizard, ...wizard.querySelectorAll('*')]
+          .filter(el => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight)
+          .map(el => el.tagName + '.' + el.className))
+        assert.deepEqual(scrollers, [], kind + ' step ' + index + ' must scroll with the page')
+      }
       await page.goto(path)
       await wait(isQuiz ? 8 : 3)
       if (!isQuiz) {

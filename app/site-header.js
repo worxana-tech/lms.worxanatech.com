@@ -4,7 +4,7 @@ import { useBrand } from './brand-context'
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { signOut } from './account/actions'
 import { Icon } from './icons'
@@ -119,8 +119,7 @@ function NotificationButton() {
   </>
 }
 
-function TabBar({ account }) {
-  const path = usePathname()
+function TabBar({ account, path }) {
   const { tabs, more } = tabLinks(account)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
@@ -157,18 +156,33 @@ function TabBar({ account }) {
   </>
 }
 
-export function SiteHeader({ account, demo }) {
+// The course page has already checked access. Share only the active path with
+// the persistent menus, clearing it when this page leaves the screen.
+const CourseNavigation = createContext(null)
+
+export function EnrolledCourse({ course }) {
+  const setPath = useContext(CourseNavigation)
+  useLayoutEffect(() => {
+    setPath('/courses/' + course)
+    return () => setPath(null)
+  }, [course, setPath])
+  return null
+}
+
+export function SiteHeader({ account, demo, children }) {
+  const [enrolledPath, setEnrolledPath] = useState(null)
   const path = usePathname()
   const accountPage = path === '/account' || path.startsWith('/account/')
   const learner = account?.role === 'learner' && !account.termsRequired
   const workspaceLabel = account?.role === 'learner' ? 'My learning' : 'Workspace'
   const links = publicLinks(account)
+  const menuPath = learner && path === enrolledPath ? '/dashboard' : path
   return <>
     <header className="site-header centre-header">
       <div className="shell header-bar">
         <Brand />
         <nav className="centre-nav" aria-label="Main navigation">
-          {links.map(item => <NavigationLink key={item.href} item={item} path={path} />)}
+          {links.map(item => <NavigationLink key={item.href} item={item} path={menuPath} />)}
           {account && !learner && !account.termsRequired && <NavigationLink item={{ label: workspaceLabel, href: '/dashboard' }} path={path} />}
           {demo && <NavigationLink item={{ label: 'Demo', href: '/demo/roles' }} path={path} prefetch={false} />}
         </nav>
@@ -181,6 +195,7 @@ export function SiteHeader({ account, demo }) {
         </div>
       </div>
     </header>
-    <TabBar account={account} />
+    <TabBar account={account} path={menuPath} />
+    <CourseNavigation value={setEnrolledPath}>{children}</CourseNavigation>
   </>
 }

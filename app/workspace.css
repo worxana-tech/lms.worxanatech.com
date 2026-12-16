@@ -15,7 +15,7 @@
 .workspace-title { margin-bottom: 1rem; }
 .workspace-title h1 { margin: .1rem 0 .3rem; font-size: clamp(1.6rem,3vw,2.1rem); }
 .workspace-title p, .studio-list p { margin: 0; }
-.workspace-body :is(.hint,.rule-hint,.rule-option small), form :is(.hint,.rule-hint) {
+.workspace-body :is(.hint,.rule-hint,.rule-option small), :is(.workspace-body,main) form :is(.hint,.rule-hint,.rule-option small) {
   font-size: .86rem; color: var(--muted); font-weight: 450; line-height: 1.5;
 }
 .workspace-body form, .workspace-body form :is(.panel,fieldset,label), .workspace-body .panel:has(form) {
@@ -61,9 +61,20 @@
 .studio-art .course-monogram { font-size: 1.45rem; }
 .account-panels { align-items: start; }
 .account-list li::before, .panel .audit-list li::before { content: none; }
-.account-list button { display: grid; gap: .08rem; justify-items: start; width: 100%; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: .9rem; padding: .65rem .9rem; color: var(--ink); cursor: pointer; font: inherit; font-size: .88rem; text-align: start; overflow-wrap: anywhere; }
-.account-list button:hover { background: var(--accent-soft); }
-.account-list small { color: var(--muted); text-transform: capitalize; }
+.panel .account-list { gap: 0; }
+.panel .account-list > li {
+  display: block; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.panel .account-list > li + li { border-top: 1px solid var(--line); }
+.account-list button {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .12rem .75rem; width: 100%; align-items: center;
+  background: none; border: 0; border-radius: 0; padding: .8rem .15rem; color: var(--ink); cursor: pointer;
+  font: inherit; font-size: .88rem; text-align: start; overflow-wrap: anywhere;
+}
+.account-list button:hover, .account-list button:focus-visible { color: var(--accent); }
+.account-list button > span { grid-column: 1; color: var(--muted); font-size: .84rem; }
+.account-list small { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: .12rem; text-align: end; text-transform: capitalize; font-size: .82rem; }
+.account-list small span { color: var(--muted); text-transform: none; }
 .panel ul.audit-list > li { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--glass-edge); }
 .audit-list p { margin: 0; }
 .workspace-body .settings-page { max-width: none; }
@@ -73,7 +84,7 @@
 .profile-hero .profile-email { overflow-wrap: anywhere; }
 .filter-buttons { flex-wrap: nowrap; justify-content: start; }
 .filter-buttons .button { margin: 0; white-space: nowrap; }
-.lesson-layout .lesson-trail { grid-column: 1 / -1; font-size: .92rem; color: var(--muted); }
+.lesson-layout .lesson-trail { grid-column: 1 / -1; margin: 0 0 1rem; font-size: .92rem; color: var(--muted); }
 .dashboard-overview .celebration { position: static; margin: 0 0 0 auto; width: min(100%,26rem); }
 @media (max-width:60rem) {
   .quiz-settings:has(.rule-scroll) { max-height: max(17rem,calc(100dvh - 22rem - env(safe-area-inset-bottom))); }

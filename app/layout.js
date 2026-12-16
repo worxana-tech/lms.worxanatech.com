@@ -50,8 +50,7 @@ export default async function Layout({ children }) {
   return <html lang="en" data-theme={theme} className={`${inter.variable} ${serif.variable}`}><body>
     <BrandContext value={brand}><MotionProvider>
       <a href="#main" className="skip-link">Skip to content</a>
-      <SiteHeader account={user ? { name, role, termsRequired } : null} demo={demoModeEnabled()} />
-      {children}
+      <SiteHeader account={user ? { name, role, termsRequired } : null} demo={demoModeEnabled()}>{children}</SiteHeader>
       <footer className="site-footer"><div className="shell">
         <div className="footer-brand"><strong>{brand.organisation}</strong><span>{footer_line && footer_line + ' · '}© {new Date().getFullYear()}</span></div>
         <nav aria-label="Policies and contact">

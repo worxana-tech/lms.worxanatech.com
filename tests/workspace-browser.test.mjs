@@ -390,14 +390,14 @@ test('Home, account forms and workspace navigation work across roles and display
     const editor = app + '/dashboard/courses/' + course
     await desktop.setViewportSize({ width: 1280, height: 609 })
     await desktop.goto(editor + '?view=schedule')
-    await desktop.locator('.quiz-save-bar').waitFor()
+    await desktop.locator('.quiz-save-bar:visible').waitFor()
     assert.ok(await desktop.locator('.workspace-sidebar').evaluate(el => el.clientHeight > 0 && el.scrollHeight <= el.clientHeight))
-    assert.ok(await desktop.locator('.quiz-save-bar').evaluate(bar => {
+    assert.ok(await desktop.locator('.quiz-save-bar:visible').evaluate(bar => {
+      bar.parentElement.scrollIntoView({ block: 'end', behavior: 'instant' })
       const top = bar.getBoundingClientRect().top
-      const scroll = bar.previousElementSibling
-      scroll.scrollTop = scroll.scrollHeight
-      return top < innerHeight && scroll.getBoundingClientRect().bottom <= top &&
-        [...scroll.querySelectorAll('input,select,textarea')].every(el => el.getBoundingClientRect().bottom <= top)
+      const body = bar.previousElementSibling
+      return getComputedStyle(bar).position === 'sticky' && top < innerHeight && body.getBoundingClientRect().bottom <= top &&
+        [...body.querySelectorAll('input,select,textarea')].every(el => el.getBoundingClientRect().bottom <= top)
     }))
     await desktop.getByRole('button', { name: 'Next', exact: true }).click()
     await desktop.locator('.setup-errors').waitFor()

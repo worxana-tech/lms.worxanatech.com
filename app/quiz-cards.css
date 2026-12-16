@@ -24,7 +24,12 @@
   border-radius: 1.2rem; padding: .45rem .75rem; box-shadow: var(--shadow-1); backdrop-filter: blur(20px);
 }
 .forms-column .undo-notice, .forms-import-bar { top: auto; bottom: .8rem; }
-.forms-import-bar { text-align: right; }
+.forms-import-bar { display: flex; gap: .45rem 1rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.import-reasons { flex: 1 1 13rem; font-size: .86rem; line-height: 1.55; max-height: 6.2em; overflow-y: auto; }
+.import-reasons:empty { display: none; }
+.import-review .forms-card .forms-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; }
+.import-review .forms-heading .text-action { margin: 0; padding-block: 0; line-height: inherit; }
+.import-review :is(.forms-card, #import-points) { scroll-margin-block: 6rem 12rem; }
 .form-status .button { min-height: 2.4rem; padding-block: .4rem; }
 .form-status [role=status] { font-size: .85rem; color: var(--muted); }
 .form-status .field-warning { margin: 0; color: var(--danger); }
