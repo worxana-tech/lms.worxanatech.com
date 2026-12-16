@@ -368,3 +368,63 @@ test('learners cannot read other learners attempts, saved answers or a sitting t
     assert.deepEqual((await db.query('select public.staff_quiz_attempts($1) as rows', [quiz])).rows[0].rows, [])
   })
 })
+
+test('builder checks roles, import idempotency, order, picture visibility and question history',async()=>{
+  const {quiz}=await makeQuiz('Authoring',{navigation:'forward'},[],{publish:false})
+  const request=nextId()
+  const batch=['First','Next'].map(prompt=>({ prompt,choices:['Yes','No'],correct_choices:[1],marks:2 }))
+  const append=(actor,items=batch)=>as(actor,()=>db.query('select public.append_quiz_import($1,$2,$3,$4) as n',
+    [quiz,request,'example.pdf',JSON.stringify(items)]))
+  const bank=async()=> (await db.query('select id,prompt,position,active from public.quiz_questions where quiz_id=$1 order by position',[quiz])).rows
+  await assert.rejects(append(learner),/staff access/)
+  await assert.rejects(append(admin,[batch[0],{...batch[1],correct_choices:[]}]),/Check question/)
+  assert.equal((await bank()).length,0)
+  await append(admin)
+  await append(admin)
+  assert.equal((await bank()).length,2)
+  assert.equal((await db.query('select file_type from public.quiz_word_imports where request_id=$1',[request])).rows[0].file_type,'pdf')
+  const [{id:a},{id:b}]=await bank()
+  const move=ids=>as(admin,()=>db.query('select public.order_quiz_questions($1,$2)',[quiz,ids]))
+  await assert.rejects(move([a,a]),/Reload/)
+  await move([b,a])
+  assert.deepEqual((await bank()).map(row=>row.id),[b,a])
+  await db.query("update public.quiz_questions set image_path=id::text||'.webp' where quiz_id=$1",[quiz])
+  await db.query('update public.course_quizzes set published=true where id=$1',[quiz])
+  const sitting=await as(learner,()=>start(quiz))
+  const reads=(actor,id)=>as(actor,async()=> (await db.query('select public.can_read_quiz_picture($1) as ok',[id+'.webp'])).rows[0].ok)
+  assert.equal(await reads(learner,b),true)
+  assert.equal(await reads(learner,a),false)
+  assert.equal(await reads(other,b),false)
+  const banner=actor=>as(actor,async()=> (await db.query('select public.quiz_attempt_banner($1) as info',[sitting])).rows[0].info)
+  assert.equal((await banner(learner)).points,4)
+  assert.equal(await banner(other),null)
+  await as(learner,async()=>{await save(sitting,b,[1],true);await save(sitting,a,[1]);await submit(sitting)})
+  assert.equal(await reads(learner,b),false)
+  await db.query('update public.course_quizzes set published=false where id=$1',[quiz])
+  await as(admin,()=>db.query('select public.remove_quiz_question($1,$2)',[quiz,b]))
+  assert.equal((await bank()).find(item=>item.id===b).active,false)
+  assert.equal((await bank()).length,2)
+})
+
+test('only an owner can read a Word upload, with expired handles limited to Storage deletion',async()=>{
+  const fresh=nextId()+'.docx', expired=nextId()+'.docx'
+  const uploads=async()=> (await db.query("select name from storage.objects where bucket_id='quiz-imports'")).rows
+  const insert=(name,age)=>db.query("insert into storage.objects(bucket_id,name,owner_id,created_at) values ('quiz-imports',$1,$2,now()-$3::interval)",[name,admin,age])
+  await assert.rejects(as(learner,()=>insert(fresh,'0 hours')),{code:'42501'})
+  await as(admin,async()=>{
+    await insert(fresh,'0 hours')
+    await insert(expired,'25 hours')
+    assert.deepEqual(await uploads(),[{name:fresh}])
+  })
+  assert.deepEqual(await as(owner,uploads),[])
+  assert.deepEqual(await as(learner,uploads),[])
+  await db.exec('set role anon')
+  try{
+    assert.deepEqual(await uploads(),[])
+    assert.deepEqual((await db.query('select public.expired_quiz_sources() name')).rows,[{name:expired}])
+    await db.exec("set request.storage_operation='object.get_authenticated'")
+    assert.deepEqual(await uploads(),[])
+    await db.exec("set request.storage_operation='object.delete_many'")
+    assert.deepEqual(await uploads(),[{name:expired}])
+  }finally{await db.exec('reset role; reset request.storage_operation')}
+})

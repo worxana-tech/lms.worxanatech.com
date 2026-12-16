@@ -6,3 +6,4 @@ output/
 /WorxanaTechnologies_ServiceNow_LMS_PRD.pdf
 /supabase/.branches/
 /supabase/.temp/
+/public/quiz-pdf.worker.mjs

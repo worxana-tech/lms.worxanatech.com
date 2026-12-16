@@ -1,3 +1,5 @@
 app/demo/materials/*.pdf binary
+tests/fixtures/quiz-import/*.pdf binary
+tests/fixtures/quiz-import/*.docx binary
 # Preserve literal line breaks in SQL text values across Windows and Linux.
 supabase/migrations/*.sql text eol=lf
