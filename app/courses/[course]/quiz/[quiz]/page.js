@@ -6,6 +6,7 @@ import { dateTimeInIndia } from '../../../../../lib/dates'
 import { loadQuizAttempt } from '../../../../../lib/quiz-attempt'
 import { Icon } from '../../../../icons'
 import { startQuiz, submitQuiz } from '../actions'
+import { QuizBanner } from '../../../../quiz-question'
 import { QuizPlayer } from '../quiz-player'
 import { LEARNER_KIND, RESULT_TIMING, stateLabel, stateMessage, waitText } from '../quiz-labels'
 
@@ -29,14 +30,21 @@ export default async function LearnerQuiz({ params, searchParams }) {
   if (list.error || history.error) throw new Error('Quiz could not load')
   const quiz = list.data.find(item => item.id === quizId)
   if (!quiz || quiz.state === 'unavailable') notFound()
-  const attempt = quiz.state === 'in_progress' ? await loadQuizAttempt(client, quiz.sitting_id) : null
+  const [attempt, banner] = quiz.state === 'in_progress' ? await Promise.all([
+    loadQuizAttempt(client, quiz.sitting_id), client.rpc('quiz_attempt_banner', { sitting: quiz.sitting_id }),
+  ]) : []
   if (attempt?.error) throw new Error('Quiz attempt could not load')
   const label = stateLabel(quiz)
   const message = stateMessage(quiz)
   const rules = quiz.rules
+  const showHistoryFirst = status === 'submitted' || status === 'expired'
+  const results = !attempt && history.data.length > 0 && <AttemptHistory attempts={history.data} kind={quiz.kind} />
   return <main id="main" className="shell quiz-page">
     <p className="crumbs"><Link href={`/courses/${course}`}>Back to course</Link></p>
-    <header className="quiz-head">
+    {attempt ? <><h1 className="sr-only">{quiz.title}</h1>
+      <QuizBanner title={quiz.title} instructions={quiz.instructions} category={banner?.data?.category} minutes={banner?.data?.minutes ?? rules?.time_limit_minutes}
+        points={attempt.data.questions.length===attempt.data.question_count
+          ? attempt.data.questions.reduce((n,q)=>n+Number(q.marks),0):banner?.data?.points} /></> : <header className="quiz-head">
       <p className="subject">{LEARNER_KIND[quiz.kind] ?? 'Quiz'}{quiz.module_title ? ` · ${quiz.module_title}` : ''}</p>
       <h1>{quiz.title}</h1>
       <ul className="quiz-facts">
@@ -47,9 +55,10 @@ export default async function LearnerQuiz({ params, searchParams }) {
         {rules?.question_count > 0 && <li><strong>{rules.question_count}</strong> {rules.question_count === 1 ? 'question' : 'questions'}</li>}
         {rules?.time_limit_minutes && <li><strong>{rules.time_limit_minutes}</strong> min time limit</li>}
       </ul>
-    </header>
+    </header>}
     {status === 'expired' && <p className="notice" role="status">Time ran out before your answers reached {brand.short}.</p>}
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
+    {showHistoryFirst && results}
     {attempt ? <QuizPlayer key={quiz.sitting_id} attempt={attempt.data}
       submitAction={submitQuiz.bind(null, course, quizId, quiz.sitting_id)} />
       : <>
@@ -76,7 +85,7 @@ export default async function LearnerQuiz({ params, searchParams }) {
           <button className="button"><Icon name="play" />{stateLabel(quiz)?.text}</button>
         </form>}
       </>}
-    {!attempt && history.data.length > 0 && <AttemptHistory attempts={history.data} kind={quiz.kind} />}
+    {!showHistoryFirst && results}
   </main>
 }
 
@@ -101,7 +110,7 @@ function AttemptHistory({ attempts, kind }) {
             : kind === 'survey' ? 'Response recorded'
               : attempt.passed === true ? 'Passed' : attempt.passed === false ? 'Not passed yet' : 'Submitted'}
           {attempt.counted && attempts.length > 1 && kind !== 'survey' && <span className="quiz-chip" data-tone="accent">Counts</span>}</strong>
-        {attempt.released && attempt.score !== undefined && <p>{Number(attempt.score)} of {Number(attempt.max_score)} marks
+        {attempt.released && attempt.score !== undefined && <p>You scored {Number(attempt.score)} of {Number(attempt.max_score)} points
           {attempt.status === 'pending_review' ? ' so far; written answers are still being marked' : ''}</p>}
         {!attempt.released && <p>{attempt.release_at ? `Results appear on ${dateTimeInIndia(attempt.release_at)} IST.` : 'Results appear when your trainer releases them.'}</p>}
         <time dateTime={attempt.submitted_at}>{dateTimeInIndia(attempt.submitted_at)} IST</time>

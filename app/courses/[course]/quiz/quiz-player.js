@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
+import { QuestionBody } from '../../../quiz-question'
 import { Icon } from '../../../icons'
 import { quizDeadline, quizSecondsLeft, submitExpiredQuiz } from '../../../../lib/quiz-clock'
 import { nextQuestion, recordFocusLoss, saveAnswer } from './actions'
@@ -9,7 +10,7 @@ import { nextQuestion, recordFocusLoss, saveAnswer } from './actions'
 const CHOICE_KINDS = new Set(['single', 'multiple', 'true_false'])
 const isAnswered = (question, answer) => CHOICE_KINDS.has(question.kind) ? Array.isArray(answer) && answer.length > 0
   : typeof answer === 'string' && answer.trim() !== ''
-const letter = index => String.fromCharCode(65 + index)
+
 
 // Syncs with the server clock; controls stay locked until the remaining time is known.
 function useQuizClock(expiresAt, form, submitted) {
@@ -85,7 +86,6 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
   const [feedback, setFeedback] = useState(() => Object.fromEntries(initial.questions.filter(question => question.feedback).map(question => [question.id, question.feedback])))
   const [locked, setLocked] = useState(() => new Set(initial.questions.filter(question => question.locked).map(question => question.id)))
   const [enhanced, setEnhanced] = useState(false)
-  const [current, setCurrent] = useState(0)
   const [direction, setDirection] = useState('next')
   const [problem, setProblem] = useState('')
   const [saving, startSaving] = useTransition()
@@ -98,7 +98,7 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
   const instant = attempt.result_timing === 'instant'
   const questions = attempt.questions
   const total = attempt.question_count
-  const visibleIndex = forward ? questions.length - 1 : current
+  const visibleIndex = forward ? questions.length - 1 : 0
   const unanswered = questions.filter(question => !isAnswered(question, answers[question.id])).length
 
   useEffect(() => setEnhanced(true), [])
@@ -126,6 +126,7 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
   }, [attempt.sitting_id, instant])
 
   function choose(question, value, checked) {
+    setConfirming(false)
     const before = Array.isArray(answers[question.id]) ? answers[question.id] : []
     const answer = question.kind === 'multiple'
       ? (checked ? [...new Set([...before, value])] : before.filter(item => item !== value)).sort((a, b) => a - b)
@@ -135,6 +136,7 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
   }
 
   function type(question, value) {
+    setConfirming(false)
     setAnswers(state => ({ ...state, [question.id]: value }))
     persist(question, value)
   }
@@ -168,17 +170,9 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
   }
 
   function go(index) {
-    const target = Math.max(0, Math.min(questions.length - 1, index))
-    setDirection(target < current ? 'back' : 'next')
-    setCurrent(target)
-    setConfirming(false)
-    requestAnimationFrame(() => {
-      const box = root.current
-      if (!box) return
-      box.querySelector('.quiz-card:not([hidden]) legend')?.focus({ preventScroll: true })
-      const top = box.getBoundingClientRect().top
-      if (top < 120) window.scrollTo({ top: top + window.scrollY - 150, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    })
+    const target = document.getElementById('answer-'+index)
+    target?.querySelector('legend')?.focus({preventScroll:true})
+    target?.scrollIntoView({block:'center'})
   }
 
   function onSubmit(event) {
@@ -192,15 +186,15 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
     submitted.current = true
   }
 
-  const lastFree = !forward && current === questions.length - 1
   const lastForward = forward && attempt.current_index >= total - 1
-  const showSubmit = !enhanced || questions.length <= 1 || lastFree || lastForward
+  const showSubmit = !enhanced || !forward || lastForward
 
   return <form ref={form} action={submitAction} onSubmit={onSubmit} className="quiz-form">
-    {timed && <p role="timer" aria-live="off" data-low={seconds !== null && seconds <= 60 || undefined}>
+    {timed && <p role="timer" aria-live="off" data-low={seconds !== null && seconds <= 300 || undefined}>
       <Icon name="clock" />{seconds === null ? 'Checking time remaining…' : seconds === 0 ? 'Time is up'
         : `Time remaining ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
     </p>}
+    {timed && seconds>0 && seconds<=300 && <p role="status" className="timer-alert">{seconds<=60?'One minute or less remaining':'Five minutes or less remaining'}</p>}
     {timed && unavailable && <p role="status" className="notice">The timer is reconnecting. Answers unlock when the clock is available.</p>}
     {timed && seconds === 0 && <p role="status" className="notice">Submitting your answers…</p>}
     {leftTab > 0 && <p role="alert" className="notice quiz-tab-warning">
@@ -209,45 +203,19 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
     {problem && <p role="alert" className="notice">{problem}</p>}
     <fieldset className="timed-quiz-answers" aria-label="Quiz answers" disabled={clockLocked}>
       <div className="quiz-stepper" ref={root} data-enhanced={enhanced || undefined}>
-        {enhanced && total > 1 && <div className="quiz-progress">
+        {enhanced && forward && total > 1 && <div className="quiz-progress">
           <p><strong>Question {visibleIndex + 1}</strong> of {total}
-            <span>{forward ? (forward && instant ? 'Check each answer, then move on' : 'One question at a time')
-              : `${questions.length - unanswered} answered`}{saving ? ' · Saving…' : ''}</span></p>
+            <span>{instant ? 'Check each answer, then move on' : 'One question at a time'}{saving ? ' · Saving…' : ''}</span></p>
           <div className="quiz-progress-bar" aria-hidden="true"><span style={{ inlineSize: `${((visibleIndex + 1) / total) * 100}%` }} /></div>
         </div>}
         {questions.map((question, index) => {
           const answer = answers[question.id]
           const isLocked = locked.has(question.id)
           const note = feedback[question.id]
-          const hidden = enhanced && index !== visibleIndex
-          return <fieldset key={question.id} className="quiz-card" data-direction={direction} hidden={hidden || (!enhanced && forward && index !== visibleIndex)}>
-            <legend tabIndex={-1}>
-              <span className="quiz-number">Question {question.index + 1}{Number(question.marks) !== 1 && ` · ${Number(question.marks)} marks`}</span>
-              {question.prompt}
-            </legend>
-            {question.image_url && <img className="question-image" src={question.image_url} alt={`Illustration for question ${question.index + 1}`} />}
-            <input type="hidden" name={`${question.id}:present`} value="1" />
-            {CHOICE_KINDS.has(question.kind) ? <>
-              <p className="quiz-help">{question.kind === 'multiple' ? 'Choose all that apply' : 'Choose one answer'}</p>
-              <div className="quiz-choices">{question.choices.map((choice, choiceIndex) => {
-                const checked = Array.isArray(answer) && answer.includes(choice.value)
-                const right = note?.correct_choices?.includes(choice.value)
-                return <label className="inline-check quiz-choice" key={choice.value} data-right={right || undefined}
-                  data-wrong={note && checked && note.correct === false && note.correct_choices && !right || undefined}>
-                  <input name={question.id} type={question.kind === 'multiple' ? 'checkbox' : 'radio'} value={choice.value}
-                    checked={checked} disabled={isLocked} onChange={event => choose(question, choice.value, event.target.checked)} />
-                  <span className="choice-key" aria-hidden="true">{question.kind === 'true_false' ? (choiceIndex === 0 ? 'T' : 'F') : letter(choiceIndex)}</span>
-                  <span className="choice-text">{choice.label}</span>
-                </label>
-              })}</div>
-            </> : question.kind === 'number' ? <label className="quiz-text-answer">Your answer
-              <input name={question.id} inputMode="decimal" autoComplete="off" value={answer ?? ''} disabled={isLocked}
-                onChange={event => type(question, event.target.value)} maxLength={40} />
-            </label> : <label className="quiz-text-answer">Your answer
-              <textarea name={question.id} rows={4} maxLength={2000} value={answer ?? ''} disabled={isLocked}
-                onChange={event => type(question, event.target.value)} />
-              <small className="hint">A trainer marks written answers.</small>
-            </label>}
+          const hidden = forward && index !== visibleIndex
+          return <fieldset id={'answer-'+index} key={question.id} className="quiz-card" data-direction={direction} hidden={hidden}>
+            <QuestionBody question={question} number={question.index + 1} answer={answer}
+              locked={isLocked} note={note} choose={choose} type={type} />
             {instant && enhanced && !isLocked && <button type="button" className="button secondary quiz-check" disabled={!isAnswered(question, answer) || saving}
               onClick={() => check(question)}><Icon name="check" />{note ? 'Check again' : 'Check answer'}</button>}
             {note && <Feedback note={note} question={question} retry={attempt.instant_retry} />}
@@ -259,6 +227,9 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
         })}
         {confirming && <div className="quiz-confirm" role="alertdialog" aria-labelledby="confirm-title">
           <p id="confirm-title"><strong>{unanswered} {unanswered === 1 ? 'question has' : 'questions have'} no answer.</strong> Submit anyway?</p>
+          <div className="missed-links">{questions.map((q,i)=>!isAnswered(q,answers[q.id]) &&
+            (forward && i!==visibleIndex ? <span key={q.id}>Question {i+1} (locked)</span> :
+              <a href={'#answer-'+i} key={q.id} onClick={e=>{e.preventDefault();setConfirming(false);go(i)}}>Question {i+1}</a>))}</div>
           <div className="quiz-confirm-actions">
             <button type="button" className="button secondary" onClick={() => {
               setConfirming(false)
@@ -269,18 +240,7 @@ export function QuizPlayer({ attempt: initial, submitAction }) {
           </div>
         </div>}
         <div className="quiz-nav">
-          {enhanced && !forward && questions.length > 1 && <>
-            <button type="button" className="button secondary quiz-back" onClick={() => go(current - 1)} disabled={current === 0}>
-              <Icon name="chevronLeft" />Back
-            </button>
-            <div className="quiz-dots" role="group" aria-label="Jump to question">
-              {questions.map((question, index) => <button key={question.id} type="button" onClick={() => go(index)}
-                aria-label={`Question ${index + 1}${isAnswered(question, answers[question.id]) ? ', answered' : ''}`}
-                aria-current={index === current ? 'step' : undefined} data-answered={isAnswered(question, answers[question.id]) || undefined} />)}
-            </div>
-          </>}
-          {showSubmit && !confirming ? <SubmitButton disabled={clockLocked} />
-            : !forward && enhanced && !confirming && <button type="button" className="button" onClick={() => go(current + 1)}>Next<Icon name="chevronRight" /></button>}
+          {showSubmit && !confirming && <SubmitButton disabled={clockLocked} />}
         </div>
       </div>
     </fieldset>

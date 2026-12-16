@@ -111,7 +111,7 @@ function databaseMatches(ref) {
 async function exportStorage(directory) {
   const { ref, storage } = storageClient('BACKUP')
   if (!databaseMatches(ref)) throw new Error('Source database and Storage must point to the same project')
-  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => !bucket.public || ['platform-media', 'course-media'].includes(bucket.id))
+  const buckets = checked(await storage.listBuckets(), 'list buckets').filter(bucket => bucket.id !== 'quiz-imports' && (!bucket.public || ['platform-media', 'course-media'].includes(bucket.id)))
   await mkdir(join(directory, 'objects'))
   const manifest = { format: 1, source: ref, commit: process.env.GITHUB_SHA, buckets: [], objects: [] }
   for (const bucket of buckets) {

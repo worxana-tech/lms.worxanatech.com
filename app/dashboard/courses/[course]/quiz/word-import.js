@@ -1,8 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
-import { importWordQuiz, previewWordQuiz } from './actions'
 
 export function WordQuizImport({ course, quiz, published, demoPreview, demoImport }) {
   const [file, setFile] = useState(null)
@@ -11,7 +9,6 @@ export function WordQuizImport({ course, quiz, published, demoPreview, demoImpor
   const [mode, setMode] = useState('append')
   const [marks, setMarks] = useState('')
   const [busy, startTransition] = useTransition()
-  const router = useRouter()
   const errors = result?.errors ?? preview?.errors ?? []
 
   function run(action) {
@@ -22,18 +19,17 @@ export function WordQuizImport({ course, quiz, published, demoPreview, demoImpor
       setResult(null)
       try {
         if (action === 'preview') {
-          setPreview(await (demoPreview || previewWordQuiz)(course, data))
+          setPreview(await demoPreview(course, data))
         } else {
           data.set('importMode', mode)
           data.set('marks', marks)
           if (quiz) data.set('quiz', quiz)
           data.set('requestId', preview.requestId)
           data.set('digest', preview.digest)
-          const saved = await (demoImport || importWordQuiz)(course, data)
+          const saved = await demoImport(course, data)
           setResult(saved)
           if (saved.imported) {
             setPreview(null)
-            if (!demoImport) router.refresh()
           }
         }
       } catch {
