@@ -70,7 +70,7 @@ function OutlineRow({ course, item, current, done }) {
   return <li data-state={state} title={item.held === 'order' ? 'Finish the previous lesson first'
     : item.held && item.available_at ? `Opens ${dateTimeInIndia(item.available_at)} IST` : undefined}>
     {closed || item.id === current ? <div className="outline-row" aria-current={item.id === current ? 'page' : undefined}>
-      <span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span><span className="outline-title">{item.id === current ? "Current lesson" : item.title}</span>
+      <span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span><span className="outline-title">{item.title}</span>
     </div> : <form action={openLesson.bind(null, course, item.id, false)}>
       <button className="outline-row"><span className="outline-dot" aria-hidden="true"><Icon name={icon} /></span>
         <span className="outline-title">{item.title}</span></button>
@@ -139,15 +139,12 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
       {record.body && <div className="panel lesson-content"><Markdown skipHtml components={{
         img: ({ node, ...props }) => <img {...props} loading="lazy" referrerPolicy="no-referrer" />,
       }}>{lessonBody(record.body, record.title)}</Markdown></div>}
-      {(previous || following) && <nav className="lesson-pager" aria-label="Lesson navigation">
-        {previous ? <form action={openLesson.bind(null, course, previous.id, false)}>
+      {previous && <nav className="lesson-pager" aria-label="Lesson navigation">
+        <form action={openLesson.bind(null, course, previous.id, false)}>
           <button className="pager-link"><Icon name="chevronLeft" /><span><small>Previous</small>{previous.title}</span></button>
-        </form> : <span />}
-        {following && <form action={openLesson.bind(null, course, following.id, false)}>
-          <button className="pager-link pager-next"><span><small>Next</small>{following.title}</span><Icon name="chevronRight" /></button>
-        </form>}
+        </form>
       </nav>}
-      {!readOnly && <LessonBar completed={Boolean(completed)} completeAction={openLesson.bind(null, course, lesson, true)}
+      {(!readOnly || following) && <LessonBar readOnly={readOnly} completed={Boolean(completed)} completeAction={openLesson.bind(null, course, lesson, true)}
         blocked={upcoming || query.progress === 'early' ? 'You can mark this lesson complete after the session starts.' : null}
         nextAction={following ? openLesson.bind(null, course, following.id, false) : null} nextTitle={following?.title}
         progressLabel={regular.length ? `${doneCount} of ${regular.length} done` : null} />}

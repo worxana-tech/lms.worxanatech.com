@@ -12,7 +12,7 @@ function SetupField({ f, value, error, change }) {
   const label = <>{f.label} {required}</>
   const props = { id, name: f.name, 'aria-label': f.label, value: value || '', required: !f.optional,
     onChange: event => change(f.name, event.target.value), 'aria-invalid': error ? true : undefined,
-    'aria-describedby': error ? id + '-error' : undefined }
+    'aria-describedby': [f.hint && id + '-hint', error && id + '-error'].filter(Boolean).join(' ') || undefined }
   return <div className="setup-field" data-invalid={error ? true : undefined}>
     {f.type === 'choice' ? <Options name={f.name} legend={label} options={f.options} value={value}
       inputId={id} invalid={Boolean(error)} onChange={change} required={!f.optional} />
@@ -25,6 +25,7 @@ function SetupField({ f, value, error, change }) {
             <small className="hint">{f.name === 'picture' ? 'PNG, JPEG or WebP up to 2 MB.' : 'PNG or JPEG up to 1 MB.'} Leave blank to keep the current image.</small>
           </> : <input {...props} type={f.type} min={f.min} max={f.max} step={f.step} maxLength={f.type === 'text' ? f.max : undefined} />}
       </>}
+    {f.hint && <small className="hint" id={id + '-hint'}>{f.hint}</small>}
     {error && <p className="field-warning" id={id + '-error'}>{error}</p>}
   </div>
 }
@@ -72,7 +73,6 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const alert = useRef(null)
   const validationAttempt = useRef(false)
   const strip = useRef(null)
-  const scrolling = useRef(null)
   const quiz = meta.kind === 'quiz'
   const steps = setupSteps(values, meta)
   const savedSteps = setupSteps(confirmed, meta)
@@ -81,6 +81,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const [topic, setTopic] = useState(start || (guided ? first.id : 'review'))
   const index = Math.max(0, steps.findIndex(s => s.id === topic))
   const current = steps[index]
+  const previousTopic = useRef(topic)
   const review = current.id === 'review'
   const complete = s => s.id !== 'review' && !incomplete.some(m => m.id === s.id)
   const coursePath = '/dashboard/courses/' + (quiz ? course : id)
@@ -108,7 +109,10 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     }
     reveal()
     window.addEventListener('resize', reveal)
-    if (scrolling.current) scrolling.current.scrollTop = 0
+    if (previousTopic.current !== topic && form.current.getBoundingClientRect().top < 80) {
+      form.current.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+    previousTopic.current = topic
     return () => window.removeEventListener('resize', reveal)
   }, [topic])
   useEffect(() => {
@@ -226,7 +230,8 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
 
   function target(name) {
     const linked = steps.find(s => s.fields.some(f => f.name === name))
-    if (linked && linked.id !== current.id) {
+    const switching = linked && linked.id !== current.id
+    if (switching) {
       if (dirty && !confirm('Discard unsaved changes on this step?')) return
       setDirty(false)
       setValues(confirmed)
@@ -234,11 +239,13 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
       setTopic(linked.id)
       setErrors({ [name]: errors[name] })
     }
-    requestAnimationFrame(() => {
-      const input = document.getElementById('setup-' + name) || document.getElementById('setup-heading')
-      input?.focus()
-      input?.scrollIntoView({ block: 'center' })
-    })
+    const focusField = () => {
+      const input = form.current?.querySelector('#setup-' + CSS.escape(name)) || form.current?.querySelector('#setup-heading')
+      input?.focus({ preventScroll: true })
+      input?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    }
+    if (switching) requestAnimationFrame(focusField)
+    else focusField()
   }
 
   return <form className={'wizard ' + topic + '-settings'} ref={form} noValidate onSubmit={event => { event.preventDefault(); save(false) }}>
@@ -247,7 +254,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     <nav className="step-strip" aria-label="Setup steps" ref={strip}>{steps.map((step, i) =>
       <button type="button" key={step.id} disabled={busy || i > reached} aria-current={index === i ? 'step' : undefined}
         onClick={() => move(step.id)}>{complete(step) && i <= reached ? '✓ ' : ''}{step.title}</button>)}</nav>
-    <div className="wizard-scroll" ref={scrolling}>
+    <div className="wizard-body">
       {Object.keys(errors).length > 0 && <div className="setup-errors" tabIndex={-1} ref={alert} role="alert">
         <strong>Check these items</strong><ul>{Object.entries(errors).map(([name, message]) =>
           <li key={name}>{name === 'questions' ? <Link href={questions}>{message}</Link> :

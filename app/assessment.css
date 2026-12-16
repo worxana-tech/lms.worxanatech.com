@@ -477,23 +477,23 @@ label.batch-pick { cursor: pointer; }
   .settings-copy select { width: 100%; max-width: 100%; }
 }
 
+.editor-tabs-wrap { position: relative; min-width: 0; }
+.staff-section-nav.course-editor-tabs {
+  min-width: 0; overscroll-behavior-x: contain; scroll-padding-inline: 1.25rem 2.75rem;
+  --left-edge: black;
+  --right-edge: transparent;
+  mask-image: linear-gradient(to right, var(--left-edge), black 1.25rem, black calc(100% - 3.5rem), var(--right-edge) calc(100% - 1.2rem));
+}
+.course-editor-tabs[data-left] { --left-edge: transparent; }
+.course-editor-tabs[data-end] { --right-edge: black; }
+.editor-tabs-more {
+  position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
+  height: 2rem; width: 2rem; background: var(--surface-solid); color: var(--accent); border: 1px solid var(--glass-edge);
+  border-radius: 50%; box-shadow: var(--shadow-1); cursor: pointer; padding: 0;
+}
+.editor-tabs-more svg { width: 1rem; height: 1rem; }
+.course-editor-tabs[data-end] + .editor-tabs-more { display: none; }
 @media (width < 640px) {
-  .staff-section-nav.course-editor-tabs {
-    flex-wrap: nowrap;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 1.25rem;
-    padding-block: .3rem;
-    --left-edge: black;
-    --right-edge: transparent;
-    mask-image: linear-gradient(to right, var(--left-edge), black 1.25rem, black calc(100% - 1.25rem), var(--right-edge));
-  }
-  .course-editor-tabs::-webkit-scrollbar { display: none; }
-  .course-editor-tabs[data-left] { --left-edge: transparent; }
-  .course-editor-tabs[data-end] { --right-edge: black; }
-  .course-editor-tabs a { flex: none; white-space: nowrap; scroll-snap-align: center; }
+  .course-editor-tabs { scroll-snap-type: x proximity; }
+  .course-editor-tabs a { scroll-snap-align: center; }
 }

@@ -1,8 +1,8 @@
 .wizard {
-  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto minmax(0,1fr) auto;
-  height: max(21rem,calc(100dvh - 11.75rem)); gap: .4rem; margin: .45rem 0 1rem; min-width: 0;
+  display: grid; grid-template-columns: minmax(0,1fr); gap: .4rem; margin: .45rem 0 1rem; min-width: 0;
+  --bar-offset: 0px;
+  scroll-margin-block: 5.5rem var(--bar-offset);
 }
-.quiz-editor .wizard, .workspace-title + .wizard { height: max(20rem,calc(100dvh - 13rem)); }
 .step-heading, .setup-summary header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .step-heading h2 { margin: 0; font-size: 1.12rem; }
 .step-heading .hint { text-align: right; }
@@ -13,8 +13,8 @@
 }
 .step-strip button:disabled { cursor: default; color: var(--muted); opacity: .68; }
 .step-strip button[aria-current] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.wizard-scroll {
-  overflow: auto; scroll-padding: 1rem; padding: 1rem 1.15rem 1.3rem;
+.wizard-body {
+  padding: 1rem 1.15rem 1.3rem;
   background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--sheen),var(--shadow-1);
   border-radius: 1.25rem; min-width: 0; min-height: 0;
 }
@@ -23,8 +23,17 @@
 .wizard .setup-field > label, .wizard .rule legend { margin: 0 0 .4rem; font-weight: 640; font-size: .94rem; }
 .setup-field :is(input:not([type="radio"]),textarea,select) { margin: 0; width: 100%; }
 .required-note { font-size: .71rem; font-weight: 550; color: var(--muted); margin-inline-start: .3rem; }
-.wizard-bar.quiz-save-bar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .5rem; position: static; }
+/* Keep the footer in flow. Leave room for the sticky controls when focusing a field. */
+.wizard-body :is(input,textarea,select,button,a,.setup-errors,.rule-option) { scroll-margin-block: 6rem calc(6rem + var(--bar-offset)); }
+.wizard-body .rule-option input { scroll-margin-bottom: calc(9rem + var(--bar-offset)); }
+.wizard-body textarea { field-sizing: content; min-height: 6rem; }
+.workspace-body .wizard .wizard-bar.quiz-save-bar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .5rem; position: sticky; bottom: var(--bar-offset); }
 .wizard-bar .text-action { justify-self: center; }
+.wizard .wizard-bar::before {
+  content: ''; position: absolute; inset: -.55rem -1px 0;
+  z-index: -1; pointer-events: none; border-radius: 1rem;
+  background: linear-gradient(to bottom, transparent, var(--surface-solid) .6rem);
+}
 .wizard-bar .button { justify-self: auto; }
 .publish-reason { grid-column: 1/-1; font-size: .86rem; overflow-wrap: anywhere; }
 .publish-reason button { color: var(--accent); text-decoration: underline; font: inherit; border: none; padding: 0; background: none; cursor: pointer; }
@@ -35,18 +44,17 @@
 .setup-summary dt { color: var(--muted); }
 .setup-summary dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width:60rem) {
-  .workspace-body main .wizard { height: max(22rem,calc(100dvh - 19rem - env(safe-area-inset-bottom))); }
+  .wizard { --bar-offset: calc(5.5rem + env(safe-area-inset-bottom)); }
   .workspace-body .wizard-bar.quiz-save-bar { padding: .45rem; }
   .wizard .wizard-bar > button { font-size: .8rem; padding-inline: .7rem; }
   .wizard .wizard-bar .text-action { padding: 0; }
-  .wizard-scroll { padding: .95rem; }
+  .wizard-body { padding: .95rem; }
   .wizard .step-heading h2 { font-size: 1rem; }
   .wizard .publish-reason button { font-size: inherit; padding: 0; }
   .wizard .step-heading .hint { font-size: .73rem; max-width: 40%; }
   .step-strip { scrollbar-width: none; }
 }
 @media (max-width: 25rem) {
-  .workspace-body main .wizard:has(.publish-reason) { height: max(25rem,calc(100dvh - 19rem - env(safe-area-inset-bottom))); }
   .wizard .rule-option > span { padding-inline: .7rem; }
   .wizard .rule-option strong { font-size: .86rem; }
 }
@@ -60,17 +68,11 @@
 .wizard .setup-summary header { margin: 0 0 .5rem; }
 .wizard .setup-field { align-self: start; }
 .wizard .setup-field .rule { background: none; }
-.wizard .wizard-bar { margin: 0; }
+.wizard .wizard-bar { margin: 0; isolation: isolate; }
 .wizard .wizard-bar button:disabled { opacity: .55; cursor: default; }
 .wizard .wizard-bar .text-action { background: none; color: var(--accent); }
 .wizard fieldset.wizard-fields { margin: 0; padding: 0; }
 .wizard .setup-field label { margin-top: 0; }
-@media (min-width:60.01rem) {
-  .workspace-body .wizard { height: max(19rem,calc(100dvh - 11.3rem)); }
-  .workspace-body .workspace-title + .wizard { height: max(19rem,calc(100dvh - 12.7rem)); }
-  .workspace-body .quiz-tabs + .wizard { height: max(19rem,calc(100dvh - 13.3rem)); }
-  .workspace-body .quiz-editor:has(.notice) .wizard { height: max(18rem,calc(100dvh - 17rem)); }
-}
 
 .workspace-body .wizard .setup-field > label { display: block; }
 .wizard .setup-field .required-note { display: inline; }

@@ -31,8 +31,9 @@ export function quizSteps(v, { lessons = [] } = {}) {
       graded && yes('negative_marking', 'Negative marking'),
       graded && v.negative_marking === 'yes' && number('negative_ratio', 'Fraction deducted for a wrong answer', .01, 1, .01),
       scored && yes('partial_marks', 'Partial marks for multiple-choice questions')),
-    step('attempts', 'Attempts', number('attempt_limit', 'Attempts allowed', 1, 20),
-      number('cooldown_minutes', 'Wait between attempts in minutes (0 for no wait)', 0, 525600),
+    step('attempts', 'Attempts',
+      { ...number('attempt_limit', 'Attempts allowed', 1, 20), hint: 'Staff can unlock extra attempts for a learner.' },
+      { ...number('cooldown_minutes', 'Wait between attempts in minutes', 0, 525600), hint: 'Enter 0 for no wait.' },
       scored && choice('score_policy', 'Score that counts', { highest: 'Highest', latest: 'Latest', first: 'First' }),
       graded && yes('retake_after_pass', 'Retake after passing')),
     step('results', 'Results', choice('result_timing', 'When results appear', {

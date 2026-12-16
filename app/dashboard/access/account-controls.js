@@ -15,7 +15,7 @@ export function AccountControls({ people, search, page }) {
         <button type="button" onClick={() => { setAccount(person.email); document.getElementById('account-controls-title')?.scrollIntoView({ block: 'center' }) }}>
           <strong>{person.full_name || person.email}</strong>
           {person.full_name && <span>{person.email}</span>}
-          <small>{person.account_role.replace('_', ' ')} · {person.deactivated_at ? 'Deactivated' : 'Active'}</small>
+          <small>{person.account_role.replace('_', ' ')} <span>{person.deactivated_at ? 'Deactivated' : 'Active'}</span></small>
         </button>
       </li>)}</ul> : <p>{people ? 'No matching accounts.' : 'Accounts could not be loaded.'}</p>}
       {page > 1 && <a href={href(page - 1)}>Previous accounts</a>}{' '}

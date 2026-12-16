@@ -89,7 +89,7 @@ test('local PDF worker reads text, vector and bitmap positions without uploading
           const { readQuizPdf } = await import('/pdf-quiz.js')
           const blob = new Blob([Uint8Array.fromBase64(data)])
           try {
-            const { questions, errors, pictures, warnings } = await readQuizPdf(blob, pdfjs)
+            const { text, questions, errors, pictures, warnings } = await readQuizPdf(blob, pdfjs)
             const crops = {}
             for (const [number, picture] of Object.entries(pictures)) {
               const bitmap = await createImageBitmap(picture)
@@ -98,13 +98,22 @@ test('local PDF worker reads text, vector and bitmap positions without uploading
               ctx.drawImage(bitmap, 0, 0)
               crops[number] = [...ctx.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data]
             }
-            return { questions, errors, warnings, crops }
+            return { text, questions, errors, warnings, crops }
           } catch (error) {
             return { error: error.message }
           }
         },
         (await readFile(new URL(file + '.pdf', folder))).toString('base64')
       )
+    const word = await docx(await readFile(new URL('heading.docx', folder)))
+    const pdf = await parse('heading')
+    assert.equal(pdf.text, word.text)
+    assert.deepEqual(pdf.warnings, word.warnings)
+    assert.deepEqual(pdf.errors, word.errors)
+    assert.deepEqual(pdf.errors, ['Question 1: add an ANSWER line at the end.'])
+    assert.deepEqual(pdf.questions, word.questions)
+    assert.equal(pdf.questions[0].prompt, 'Which table stores incident records?')
+
     const parsed = await parse('pictures')
     assert.deepEqual(parsed.errors, [])
     assert.deepEqual(

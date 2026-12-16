@@ -1,5 +1,6 @@
 'use client'
 
+import { Icon } from '../../../icons'
 import { useLayoutEffect, useRef } from 'react'
 
 export function EditorTabs({ active, children }) {
@@ -31,7 +32,13 @@ export function EditorTabs({ active, children }) {
     }
   }, [active])
 
-  return <nav ref={ref} className="staff-section-nav course-editor-tabs" aria-label="Course editor sections">
-    {children}
-  </nav>
+  return <div className="editor-tabs-wrap">
+    <nav ref={ref} className="staff-section-nav course-editor-tabs" aria-label="Course editor sections">
+      {children}
+    </nav>
+    <button type="button" className="editor-tabs-more" aria-label="Show more course tabs"
+      onClick={() => ref.current.scrollBy({ left: ref.current.clientWidth * .75 })}>
+      <Icon name="chevronRight" />
+    </button>
+  </div>
 }

@@ -38,6 +38,19 @@ export function FileImport({ course, quiz, remaining, onClose }) {
     Number(points) <= 1000 &&
     Math.abs(Math.round(Number(points) * 100) - Number(points) * 100) < 1e-6
   const excess = chosen.length > remaining
+  const reasons = []
+  if (!validPoints) reasons.push(['import-points', 'enter points per question'])
+  if (!chosen.length && rows.length) reasons.push(['import-1', 'include at least one question'])
+  if (excess) reasons.push(['import-' + chosen[remaining].number, 'skip ' + (chosen.length - remaining) + ' to fit this quiz'])
+  for (const row of issues) reasons.push(['import-' + row.number, 'fix or skip Question ' + row.number])
+
+  function jumpTo(event, id) {
+    event.preventDefault()
+    const target = event.currentTarget.closest('.import-review').querySelector('#' + id)
+    const control = target.querySelector('textarea') || target.querySelector('button') || target
+    control.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
   useEffect(() => {
     if (source || error) focus.current?.focus()
     return undefined
@@ -107,7 +120,7 @@ export function FileImport({ course, quiz, remaining, onClose }) {
   }
 
   async function save() {
-    if (busy || !chosen.length || !validPoints || issues.length || excess) return
+    if (busy || reasons.length || !chosen.length) return
     setError('')
     setBusy('Adding questions…')
     try {
@@ -197,7 +210,7 @@ export function FileImport({ course, quiz, remaining, onClose }) {
               <div className="setup-errors" role="alert">
                 {issues.map(r => (
                   <p key={r.number}>
-                    <a href={'#import-' + r.number}>
+                    <a href={'#import-' + r.number} onClick={event => jumpTo(event, 'import-' + r.number)}>
                       Question {r.number}: {r.problem}
                     </a>
                   </p>
@@ -207,6 +220,7 @@ export function FileImport({ course, quiz, remaining, onClose }) {
             <label>
               Points per question <small>Required</small>
               <input
+                id="import-points"
                 type="number"
                 min=".01"
                 max="1000"
@@ -280,10 +294,18 @@ export function FileImport({ course, quiz, remaining, onClose }) {
       ))}
       {source && (
         <div className="forms-import-bar">
+          <div className="import-reasons" id="import-reasons" role="status">
+            {busy || (reasons.length > 0 && <>To add: {reasons.map(([id, label], index) => (
+              <span key={label}>{index > 0 && ' · '}
+                <a href={'#' + id} onClick={event => jumpTo(event, id)}>{label}</a>
+              </span>
+            ))}</>)}
+          </div>
           <button
             type="button"
             className="button"
-            disabled={!!busy || !validPoints || !!issues.length || !chosen.length || excess}
+            aria-describedby="import-reasons"
+            disabled={!!busy || reasons.length > 0}
             onClick={save}
           >
             Add {chosen.length} {chosen.length === 1 ? 'question' : 'questions'}
