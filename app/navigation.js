@@ -14,6 +14,7 @@ const learnerLinks = [
   { label: 'Home', href: '/dashboard', icon: 'home', exact: true },
   { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
   { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
+  { label: 'My progress', href: '/dashboard/progress', icon: 'chart' },
   { label: 'Certificates', href: '/dashboard/certificates', icon: 'award' },
   { label: 'My orders', href: '/dashboard/orders', icon: 'wallet' },
   { label: 'Profile', href: '/dashboard/profile', icon: 'user' },
@@ -22,7 +23,10 @@ const learnerLinks = [
 export function workspaceLinks(role) {
   if (role === 'learner') return [{ links: learnerLinks }]
   return [
-    { links: [{ label: 'Overview', href: '/dashboard', icon: 'grid', exact: true }] },
+    { links: [
+      { label: 'Overview', href: '/dashboard', icon: 'grid', exact: true },
+      { label: 'Analytics', href: '/dashboard/analytics', icon: 'chart' },
+    ] },
     { label: 'Teaching', links: [
       { label: 'Courses', href: '/dashboard/courses', icon: 'book' },
       { label: 'Learning paths', href: '/dashboard/paths', icon: 'route' },
@@ -59,9 +63,9 @@ export function tabLinks(account) {
   ] }
   if (account.role === 'learner') return { tabs: [
     { label: 'Home', learner: true, href: '/dashboard', icon: 'home', exact: true },
-    { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
+    { label: 'My courses', href: '/dashboard/learning', icon: 'book', also: ['/catalogue'] },
     { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
-    { label: 'Catalogue', learner: true, href: '/catalogue', match: '/courses', icon: 'compass' },
+    { label: 'Progress', href: '/dashboard/progress', icon: 'chart' },
     { label: 'Profile', href: '/dashboard/profile', icon: 'user', also: ['/dashboard/certificates', '/dashboard/orders'] },
   ] }
   const finance = account.role === 'super_admin'
