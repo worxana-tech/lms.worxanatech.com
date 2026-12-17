@@ -456,6 +456,13 @@ test('Home, account forms and workspace navigation work across roles and display
       const box = nav?.getBoundingClientRect()
       return nav?.scrollWidth > nav?.clientWidth && nav.scrollLeft > 0 && tab.left >= box.left && tab.right <= box.right
     })
+    // Once the strip has scrolled, a back arrow brings the earlier tabs back into view.
+    const back = desktop.getByRole('button', { name: 'Show earlier course tabs', exact: true })
+    await back.waitFor({ state: 'visible' })
+    await screenshot(desktop, 'course-editor-tabs-phone')
+    const startLeft = await desktop.locator('.course-editor-tabs').evaluate(nav => nav.scrollLeft)
+    await back.click()
+    await desktop.waitForFunction(start => document.querySelector('.course-editor-tabs').scrollLeft < start, startLeft)
     const lines = await sections.getByRole('link').evaluateAll(links => links.map(link => link.offsetTop))
     assert.ok(lines.length >= 8)
     assert.equal(new Set(lines).size, 1)
