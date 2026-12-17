@@ -36,6 +36,10 @@ export function EditorTabs({ active, children }) {
     <nav ref={ref} className="staff-section-nav course-editor-tabs" aria-label="Course editor sections">
       {children}
     </nav>
+    <button type="button" className="editor-tabs-back" aria-label="Show earlier course tabs"
+      onClick={() => ref.current.scrollBy({ left: -ref.current.clientWidth * .75 })}>
+      <Icon name="chevronLeft" />
+    </button>
     <button type="button" className="editor-tabs-more" aria-label="Show more course tabs"
       onClick={() => ref.current.scrollBy({ left: ref.current.clientWidth * .75 })}>
       <Icon name="chevronRight" />
