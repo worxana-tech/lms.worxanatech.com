@@ -4,7 +4,7 @@ export function publicLinks(account) {
   const learner = account?.role === 'learner' && !account.termsRequired
   return [
     { label: 'Home', learner, href: learner ? '/dashboard' : '/', icon: 'home', exact: true },
-    { label: 'Practice', href: '/practice', icon: 'target' },
+    { label: 'Practice', href: learner ? '/dashboard/practice' : '/practice', icon: 'target' },
     { label: 'Courses', learner, href: '/catalogue', match: '/courses', icon: 'compass' },
     { label: 'Learning paths', href: '/learning-paths', icon: 'route' },
   ]
@@ -13,6 +13,7 @@ export function publicLinks(account) {
 const learnerLinks = [
   { label: 'Home', href: '/dashboard', icon: 'home', exact: true },
   { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
+  { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
   { label: 'Certificates', href: '/dashboard/certificates', icon: 'award' },
   { label: 'My orders', href: '/dashboard/orders', icon: 'wallet' },
   { label: 'Profile', href: '/dashboard/profile', icon: 'user' },
@@ -25,6 +26,7 @@ export function workspaceLinks(role) {
     { label: 'Teaching', links: [
       { label: 'Courses', href: '/dashboard/courses', icon: 'book' },
       { label: 'Learning paths', href: '/dashboard/paths', icon: 'route' },
+      { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
       { label: 'Marking', href: '/dashboard/marking', icon: 'pen' },
       { label: 'Certificate requests', href: '/dashboard/certificate-requests', icon: 'award' },
     ] },
@@ -58,7 +60,7 @@ export function tabLinks(account) {
   if (account.role === 'learner') return { tabs: [
     { label: 'Home', learner: true, href: '/dashboard', icon: 'home', exact: true },
     { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
-    { label: 'Practice', href: '/practice', icon: 'target' },
+    { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
     { label: 'Catalogue', learner: true, href: '/catalogue', match: '/courses', icon: 'compass' },
     { label: 'Profile', href: '/dashboard/profile', icon: 'user', also: ['/dashboard/certificates', '/dashboard/orders'] },
   ] }

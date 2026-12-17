@@ -1,0 +1,56 @@
+/* Practice: topic chips, set cards, the start screen and the end-of-round summary. Uses the glass tokens. */
+.topic-chips { display: flex; gap: .5rem; margin: 0 0 1.1rem; padding: .1rem .1rem .4rem; overflow-x: auto; scrollbar-width: thin; }
+.topic-chips a {
+  flex: none; padding: .45rem .95rem; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--surface);
+  color: var(--ink); font-size: .88rem; font-weight: 620; text-decoration: none; box-shadow: var(--sheen); white-space: nowrap;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
+}
+.topic-chips a:hover { transform: translateY(-1px); }
+.topic-chips a[aria-current="page"] { background: var(--accent); border-color: transparent; color: light-dark(#fff, #14112b); }
+.topic-chips a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.practice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.practice-card {
+  display: grid; grid-template-rows: auto auto 1fr auto; gap: .75rem; margin: 0; padding: 1.1rem 1.15rem 1.15rem;
+  border-radius: 1.6rem; background: var(--surface); border: 1px solid var(--glass-edge);
+  box-shadow: var(--sheen), 0 14px 30px -24px light-dark(rgb(37 44 97 / .55), rgb(0 0 0 / .8));
+}
+.practice-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.practice-topic { color: var(--accent); font-size: .78rem; font-weight: 720; letter-spacing: .04em; text-transform: uppercase; }
+.practice-card h2 { margin: 0; font-size: 1.12rem; line-height: 1.3; text-wrap: balance; }
+.practice-card h2 a { color: var(--ink); text-decoration: none; }
+.practice-card h2 a:hover { color: var(--accent); }
+.practice-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; align-self: start; }
+.practice-stats div { display: grid; gap: .15rem; min-width: 0; }
+.practice-stats dt { color: var(--muted); font-size: .74rem; }
+.practice-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.practice-card form, .practice-card .button { justify-self: start; }
+.practice-closed { margin: 0; }
+
+.practice-start { margin: 1.2rem 0 0; }
+.practice-result { display: grid; gap: 1rem; margin-block-end: 1rem; }
+.practice-result h2 { margin: 0; }
+.practice-result-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem; margin: 0; }
+.practice-result-stats div { padding: .85rem 1rem; border-radius: 1.2rem; background: var(--accent-soft); }
+.practice-result-stats dt { color: var(--muted); font-size: .8rem; }
+.practice-result-stats dd { margin: .2rem 0 0; font-size: 1.6rem; font-weight: 780; font-variant-numeric: tabular-nums; color: var(--ink); }
+.practice-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.practice-result-actions form { margin: 0; }
+.practice-missed { display: grid; gap: .85rem; margin: .75rem 0 0; padding-inline-start: 1.3rem; }
+.practice-missed li p { margin: .15rem 0; }
+
+/* Public Practice page. */
+.practice-public { display: grid; gap: 2rem; }
+.practice-public-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .85rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.practice-public-list li {
+  display: grid; gap: .35rem; margin: 0; padding: 1rem 1.1rem; border-radius: 1.4rem; background: var(--surface);
+  border: 1px solid var(--glass-edge); box-shadow: var(--sheen);
+}
+.practice-public-list strong { font-size: 1.02rem; }
+.practice-public-list span { color: var(--muted); font-size: .86rem; }
+.practice-public-list a { justify-self: start; margin-block-start: .35rem; }
+
+@media (max-width: 30rem) {
+  .practice-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .practice-result-actions .button { flex: 1 1 100%; justify-content: center; }
+}

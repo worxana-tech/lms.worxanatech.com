@@ -19,7 +19,7 @@ export function quizChecklist(quiz, questions = []) {
     graded && ['Scoring', 'Negative marking', set(quiz.negative_marking)],
     quiz.negative_marking && ['Scoring', 'Marks deducted for a wrong answer', set(quiz.negative_ratio)],
     scored && ['Scoring', 'Partial marks', set(quiz.partial_marks)],
-    ['Attempts', 'Attempts allowed', set(quiz.attempt_limit)],
+    ['Attempts', 'Attempts allowed', set(quiz.attempt_limit) || quiz.unlimited_attempts === true],
     ['Attempts', 'Wait between attempts', set(quiz.cooldown_minutes)],
     graded && ['Attempts', 'Retake after passing', set(quiz.retake_after_pass)],
     scored && ['Attempts', 'Score that counts', set(quiz.score_policy)],
@@ -48,6 +48,8 @@ export function quizChecklist(quiz, questions = []) {
   const pool = questions.filter(question => question.active)
   const choice = ['single', 'multiple', 'true_false']
   items.push(['Questions', 'Add an active question', pool.length > 0])
+  if (quiz.course_id === null && pool.some(question => question.kind === 'short_text'))
+    items.push(['Questions', 'Practice sets check answers automatically, so change or remove the text questions', false])
   if (quiz.kind !== 'survey') {
     if (pool.some(question => choice.includes(question.kind))) {
       items.push(['Questions', 'Mark the correct answer for every choice question',

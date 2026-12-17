@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test --test-concurrency=3 tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs tests/payment-pdf.test.mjs tests/invoice.test.mjs tests/certificate.test.mjs tests/assessments.test.mjs tests/certificate-rules.test.mjs tests/schedule-rules.test.mjs tests/course-batches.test.mjs tests/notifications-setup.test.mjs tests/platform-settings.test.mjs",
+    "test": "node --test --test-concurrency=3 tests/foundation.test.mjs tests/courses.test.mjs tests/transport.test.mjs tests/payment-pdf.test.mjs tests/invoice.test.mjs tests/certificate.test.mjs tests/assessments.test.mjs tests/certificate-rules.test.mjs tests/schedule-rules.test.mjs tests/course-batches.test.mjs tests/notifications-setup.test.mjs tests/platform-settings.test.mjs tests/practice-sets.test.mjs",
     "test:catalogue": "node --test tests/catalogue.test.mjs",
     "test:quiz-browser": "node --test tests/quiz-browser.test.mjs",
     "test:workspace-browser": "node --test --test-concurrency=1 tests/workspace-browser.test.mjs tests/setup-browser.test.mjs",
@@ -16,7 +16,8 @@
     "prebuild": "node scripts/prepare-pdf-worker.mjs",
     "predev": "node scripts/prepare-pdf-worker.mjs",
     "test:quiz-builder": "node --test tests/quiz-builder-browser.test.mjs",
-    "test:quiz-import": "node --test tests/quiz-import.test.mjs"
+    "test:quiz-import": "node --test tests/quiz-import.test.mjs",
+    "test:practice-sets-browser": "node --test tests/practice-sets-browser.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

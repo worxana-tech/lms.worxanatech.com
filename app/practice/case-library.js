@@ -5,7 +5,7 @@ import { CaseArt } from './case-art'
 export function CaseLibrary() {
   return <section id="practice" className="case-library" aria-labelledby="practice-title">
     <div className="library-heading">
-      <h2 id="practice-title">The practice desk</h2>
+      <h2 id="practice-title">Case studies</h2>
       <p>Pick a case. Get feedback on your decision. No sign-in needed.</p>
     </div>
     <div className="case-grid">{practiceCases.map(item =>

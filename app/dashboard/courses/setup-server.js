@@ -30,6 +30,33 @@ function convert(f, value) {
   return value
 }
 
+// Practice sets: the Admin's four steps map onto the shared quiz engine.
+function practiceColumns(step, v) {
+  if (step.id === 'basics') return { title: v.title, practice_topic: v.practice_topic, instructions: v.instructions || '' }
+  if (step.id === 'audience')
+    return { practice_audience: v.practice_audience, practice_course_id: v.practice_audience === 'course' ? v.practice_course_id : null }
+  if (step.id !== 'rules') return {}
+  const reveal = v.reveal === 'yes'
+  const timed = v.timed === 'yes'
+  const unlimited = v.attempts === 'unlimited'
+  return {
+    // Feedback after each question runs as Check, then Next; feedback at the end shows the whole round as one form.
+    result_timing: v.result_timing, instant_retry: v.result_timing === 'instant' ? false : null,
+    navigation: v.result_timing === 'instant' ? 'forward' : 'free',
+    show_correct_answers: reveal, show_explanations: reveal, answer_reveal: reveal ? 'immediately' : null,
+    timed, time_limit_minutes: timed ? Number(v.time_limit_minutes) : null,
+    question_selection: v.question_selection, draw_count: v.question_selection === 'random' ? Number(v.draw_count) : null,
+    unlimited_attempts: unlimited, attempt_limit: unlimited ? null : Number(v.attempt_limit),
+  }
+}
+
+// Engine settings that are not practice concepts: no waiting, no grading rules, nothing to unlock first.
+const PRACTICE_ENGINE = {
+  kind: 'practice', course_id: null, is_final: false, cooldown_minutes: 0, score_policy: 'highest', show_score: true,
+  show_question_results: true, navigation: 'free', shuffle_questions: false, shuffle_choices: false, tab_warning: false,
+  partial_marks: false, availability: 'always', prerequisite: 'none', show_rules: true,
+}
+
 // Write only this topic. Derive dependent columns from the validated active controls.
 function columns(step, v, quiz) {
   const row = Object.fromEntries(step.fields.filter(f => f.type !== 'file').map(f => [f.name, convert(f, v[f.name])]))
@@ -81,22 +108,36 @@ function columns(step, v, quiz) {
   return row
 }
 
+export async function practiceMeta(client) {
+  const [courses, topics] = await Promise.all([
+    client.from('courses').select('id,title,status').neq('status', 'archived').order('title').limit(500),
+    client.from('course_quizzes').select('practice_topic').is('course_id', null).not('practice_topic', 'is', null).limit(1000),
+  ])
+  if (courses.error || topics.error) return null
+  return { courses: courses.data.map(({ id, title }) => ({ id, title })),
+    topics: [...new Set(topics.data.map(row => row.practice_topic))].sort((a, b) => a.localeCompare(b)) }
+}
+
 export async function persistStep(kind, course, quizId, topic, form) {
-  const quiz = kind === 'quiz'
+  const practice = kind === 'practice'
+  const quiz = kind === 'quiz' || practice
   const id = quiz ? quizId : course
-  if ((quiz && !isRecordId(course)) || (id !== null && !isRecordId(id)) || (!id && topic !== 'basics'))
+  if ((kind === 'quiz' && !isRecordId(course)) || (id !== null && !isRecordId(id)) || (!id && topic !== 'basics'))
     return { errors: { review: 'Open the editor again.' } }
   const { client, role, user } = await requireCourseStaff(true)
   const table = quiz ? 'course_quizzes' : 'courses'
-  const scoped = query => quiz ? query.eq('id', id).eq('course_id', course) : query.eq('id', id)
-  const [record, lessons, questions, batches] = await Promise.all([
+  const scoped = query => practice ? query.eq('id', id).is('course_id', null)
+    : quiz ? query.eq('id', id).eq('course_id', course) : query.eq('id', id)
+  const [record, lessons, questions, batches, extra] = await Promise.all([
     id ? scoped(client.from(table).select('*')).single() : { data: {} },
-    quiz ? client.from('lessons').select('id,title,module_title').eq('course_id', course) : null,
+    kind === 'quiz' ? client.from('lessons').select('id,title,module_title').eq('course_id', course) : null,
     quiz && id ? client.from('quiz_questions').select('kind,active,correct_choices,number_answer').eq('quiz_id', id) : null,
     !quiz && id ? client.from('course_batches').select('id').eq('course_id', course).is('archived_at', null).limit(1) : null,
+    practice ? practiceMeta(client) : null,
   ])
-  if ([record, lessons, questions, batches].some(result => result?.error)) return { errors: { review: 'Reload the editor to check the latest settings.' } }
-  const meta = { kind, finance: role === 'super_admin', lessons: lessons?.data, batchCount: batches?.data?.length,
+  if ([record, lessons, questions, batches].some(result => result?.error) || (practice && !extra))
+    return { errors: { review: 'Reload the editor to check the latest settings.' } }
+  const meta = { kind, finance: role === 'super_admin', lessons: lessons?.data, batchCount: batches?.data?.length, ...extra,
     questionProblems: quiz ? questionProblems(record.data, questions?.data ?? []) : [] }
   const current = setupValues(record.data, kind)
   const fields = values => setupSteps(values, meta).find(s => s.id === topic)
@@ -130,7 +171,7 @@ export async function persistStep(kind, course, quizId, topic, form) {
   const step = fields(submitted)
   const errors = validateStep(step, submitted, meta, true)
   if (Object.keys(errors).length) return { errors }
-  const row = columns(step, submitted, quiz)
+  const row = practice ? practiceColumns(step, submitted) : columns(step, submitted, quiz)
   if (topic === 'details') {
     const picture = await coursePicture(client, user, form.get('picture'))
     if (picture.error) return { errors: { picture: picture.error === 'invalid-picture'
@@ -153,7 +194,8 @@ export async function persistStep(kind, course, quizId, topic, form) {
     if (error) return { errors: databaseError(error, step) }
     return { id, values: { ...current, ...Object.fromEntries(step.fields.map(f => [f.name, submitted[f.name]])) } }
   }
-  if (!id && quiz) {
+  if (!id && practice) Object.assign(row, PRACTICE_ENGINE)
+  if (!id && kind === 'quiz') {
     const last = await client.from(table).select('position').eq('course_id', course).order('position', { ascending: false }).limit(1)
     if (last.error) return { errors: { title: 'Could not check the quiz order. Please try again.' } }
     Object.assign(row, { course_id: course, position: Math.min((last.data[0]?.position ?? 0) + 1, 999), is_final: false })

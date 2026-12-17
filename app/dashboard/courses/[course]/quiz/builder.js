@@ -408,7 +408,7 @@ export function Builder({ course, quiz, questions, focus, actor, category }) {
           {adding && (
             <div className="card-toolbar">
               {Object.entries(types)
-                .filter(([k]) => !survey || k !== 'number')
+                .filter(([k]) => (!survey || k !== 'number') && (quiz.course_id !== null || k !== 'short_text'))
                 .map(([k, label]) => (
                   <button type="button" key={k} onClick={() => add(k)}>
                     {label}
