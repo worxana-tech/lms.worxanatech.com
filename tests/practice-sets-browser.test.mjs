@@ -105,8 +105,43 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
     await radio.locator('xpath=following-sibling::span[1]').click()
     assert.ok(await radio.isChecked(), group + ' should be ' + option)
   }
+  // At 1280 x 609, scrolled to the bottom, the sticky Back / Next bar must sit below the step's last row,
+  // and every Edit link on the review step must clear the bar once it has keyboard focus.
+  const barClear = async step => {
+    await page.setViewportSize({ width: 1280, height: 609 })
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    const result = await page.evaluate(() => {
+      const form = [...document.querySelectorAll('form.wizard')].find(el => el.getClientRects().length)
+      const barTop = form.querySelector('.wizard-bar').getBoundingClientRect().top
+      const rows = [...form.querySelectorAll('.wizard-body *')].filter(el => el.getClientRects().length && !el.children.length)
+      const last = Math.max(...rows.map(el => el.getBoundingClientRect().bottom))
+      const hidden = []
+      for (const edit of form.querySelectorAll('.setup-summary .text-action')) {
+        edit.focus()
+        const box = edit.getBoundingClientRect()
+        if (box.bottom > form.querySelector('.wizard-bar').getBoundingClientRect().top) hidden.push(edit.getAttribute('aria-label'))
+      }
+      return { last, barTop, hidden }
+    })
+    assert.ok(result.last <= result.barTop + 0.5, `${step}: the last row (bottom ${result.last}) clears the bar (top ${result.barTop})`)
+    assert.deepEqual(result.hidden, [], step + ': no Edit link sits under the bar')
+    await page.evaluate(() => window.scrollTo(0, 0))
+  }
   const { data: { user: adminUser } } = await db.auth.admin.getUserById(admin.id)
   await session(staff, app, adminUser.email, db)
+
+  // Before any free set exists, a learner with no course sees the empty state, with a way to the free case studies.
+  const emptyContext = await browser.newContext({ viewport: { width: 1280, height: 609 }, reducedMotion: 'reduce' })
+  const empty = await emptyContext.newPage()
+  await session(emptyContext, app, outsider.email, db)
+  await empty.goto(app + '/dashboard/practice')
+  await empty.getByText('No practice sets are open for you yet.').filter({ visible: true }).first().waitFor()
+  const caseLink = empty.getByRole('link', { name: 'Try a free case study', exact: true }).filter({ visible: true }).first()
+  assert.equal(await caseLink.getAttribute('href'), '/practice', 'the empty state links to the free case studies')
+  assert.ok(await empty.getByRole('link', { name: 'Go to my courses', exact: true }).filter({ visible: true }).first().isVisible())
+  await snap(empty, 'learner-empty')
+  await emptyContext.close()
 
   // Staff list and the four-step wizard.
   await page.goto(app + '/dashboard/practice')
@@ -116,10 +151,12 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
   await page.getByLabel('Practice set title', { exact: true }).fill(title)
   await page.getByLabel('Topic', { exact: true }).fill('SQL joins')
   await page.getByLabel('Description for learners', { exact: true }).fill('Warm up before the joins lesson.')
+  await barClear('Basics')
   await button('Next').click()
   await page.getByRole('group', { name: 'Who can practise' }).filter({ visible: true }).first().waitFor()
   await page.waitForURL(/\/dashboard\/practice\/[0-9a-f-]{36}\?resume=1/)
   const set = page.url().match(/practice\/([0-9a-f-]{36})/)[1]
+  await barClear('Who can use it')
   await snap(page, 'wizard-audience', '.wizard-fields')
   await choose('Who can practise', 'Free for all signed-in learners')
   await button('Next').click()
@@ -129,9 +166,11 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
   await choose('Time limit for each round', 'None')
   await choose('Questions per round', 'All questions')
   await choose('Rounds allowed', 'Unlimited')
+  await barClear('Practice rules')
   await snap(page, 'wizard-rules', '.wizard-fields')
   await button('Next').click()
   await page.getByText('To publish, finish:').filter({ visible: true }).first().waitFor()
+  await barClear('Review and publish')
   const saved = await check(db.from('course_quizzes').select('*').eq('id', set).single())
   assert.equal(saved.course_id, null)
   assert.equal(saved.practice_audience, 'free')
@@ -197,6 +236,8 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
   }
   await learner.locator('.practice-card', { hasText: title }).getByRole('button', { name: 'Start' }).click()
   await learner.getByRole('button', { name: 'Check answer' }).filter({ visible: true }).first().waitFor()
+  assert.ok(await learner.locator('.forms-metadata').filter({ visible: true }).first().getByText('2 points', { exact: true }).isVisible(),
+    'a 2-point round says "2 points"')
   // Question 1: wrong answer, Check, red feedback with the correct answer and explanation, then Next.
   await pick('INNER JOIN')
   await learner.getByRole('button', { name: 'Check answer' }).click()
@@ -218,6 +259,9 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
   await learner.getByRole('button', { name: 'Practise the ones I missed' }).click()
   await learner.getByRole('button', { name: 'Check answer' }).filter({ visible: true }).first().waitFor()
   assert.equal(await learner.locator('.quiz-card').count(), 1)
+  const banner = await learner.locator('.forms-metadata').filter({ visible: true }).first().innerText()
+  assert.match(banner, /(^|\n)1 point(\n|$)/, 'a 1-point round says "1 point"')
+  assert.doesNotMatch(banner, /1 points/)
   await pick('LEFT JOIN')
   await learner.getByRole('button', { name: 'Check answer' }).click()
   await learner.getByText('Correct', { exact: true }).filter({ visible: true }).first().waitFor()
@@ -244,4 +288,26 @@ test('practice sets: wizard, builder, free and course-only access, feedback and 
   assert.equal(await guest.locator('.practice-public-list li', { hasText: courseTitle }).count(), 0)
   assert.equal(await guest.locator('.case-card').count(), 3)
   await snap(guest, 'public-practice')
+
+  // Rounds tab on a phone: cards, emails on one line (never split mid-word), no sideways scroll.
+  await page.goto(app + '/dashboard/practice/' + set + '?view=results')
+  await page.getByRole('heading', { name: 'Rounds' }).filter({ visible: true }).first().waitFor()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.waitForTimeout(200)
+  const rounds = await page.evaluate(() => {
+    const table = [...document.querySelectorAll('.practice-rounds-table')].find(el => el.getClientRects().length)
+    const emails = [...table.querySelectorAll('.round-email')].map(el => ({
+      text: el.textContent, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+      full: el.title }))
+    return { emails, cards: getComputedStyle(table.querySelector('tbody tr')).display, overflow: document.documentElement.scrollWidth > innerWidth }
+  })
+  assert.equal(rounds.emails.length, 2, 'both rounds are listed')
+  for (const email of rounds.emails) {
+    assert.equal(email.lines, 1, email.full + ' stays on one line')
+    assert.equal(email.text, email.full, 'the full email is in the text and on hover')
+  }
+  assert.equal(rounds.cards, 'block', 'rounds show as cards on a phone')
+  assert.equal(rounds.overflow, false, 'the Rounds tab has no sideways scroll at 375 px')
+  await snap(page, 'rounds-tab')
+  await page.setViewportSize({ width: 1280, height: 609 })
 })
