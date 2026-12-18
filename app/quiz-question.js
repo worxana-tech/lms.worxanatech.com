@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import './quiz-cards.css'
+import { pointsLabel } from '../lib/quiz-card'
 
 export function QuizBanner({ title, instructions, points, minutes, category, children }) {
   const hue = Array.from(category || title).reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 360, 0)
@@ -10,7 +11,7 @@ export function QuizBanner({ title, instructions, points, minutes, category, chi
       <h2>{title}</h2>
       {instructions && <p className="quiz-instructions">{instructions}</p>}
       <div className="forms-metadata">
-        {points != null && <span>{Number(Number(points).toFixed(2))} points</span>}
+        {points != null && <span>{pointsLabel(points)}</span>}
         {minutes && <span>{minutes} min time limit</span>}
         {children}
       </div>

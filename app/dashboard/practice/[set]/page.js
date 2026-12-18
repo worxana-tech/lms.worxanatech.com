@@ -13,6 +13,7 @@ import { questionProblems } from '../../courses/setup-fields'
 import { practiceMeta } from '../../courses/setup-server'
 import { deletePractice, grantPracticeRounds, practiseMissed, savePracticeSettings, submitPractice, unpublishPractice } from '../actions'
 import { FEEDBACK, PracticeAction, duration } from '../parts'
+import '../../../analytics.css'
 import '../../../practice.css'
 
 const STAFF_NOTICES = {
@@ -107,12 +108,14 @@ async function PracticeRounds({ client, practice }) {
           {practice.unlimited_attempts ? 'unlimited rounds' : `${practice.attempt_limit ?? '—'} rounds each`}</p>
       </div>
       {data.length === 0 ? <p className="hint">No rounds yet.</p>
-        : <div className="table-scroll"><table className="quiz-attempts-table">
+        : <div className="analytics-table-wrap"><table className="analytics-table practice-rounds-table">
           <thead><tr><th scope="col">Learner</th><th scope="col">Finished (IST)</th><th scope="col">Score</th></tr></thead>
           <tbody>{data.map(row => <tr key={row.id}>
-            <th scope="row">{row.learner_name}<small>{row.email}</small></th>
-            <td>{dateTimeInIndia(row.submitted_at)}</td>
-            <td>{`${Number(row.score ?? 0)} / ${Number(row.max_score ?? 0)} (${Number(row.percent ?? 0)}%)`}</td>
+            <th scope="row">{row.learner_name}
+              {row.email && <small className="round-email" title={row.email} tabIndex={0}>
+                {row.email.split('@')[0]}@<wbr />{row.email.split('@').slice(1).join('@')}</small>}</th>
+            <td data-label="Finished (IST)">{dateTimeInIndia(row.submitted_at)}</td>
+            <td data-label="Score">{`${Number(row.score ?? 0)} / ${Number(row.max_score ?? 0)} (${Number(row.percent ?? 0)}%)`}</td>
           </tr>)}</tbody>
         </table></div>}
     </section>

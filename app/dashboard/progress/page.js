@@ -51,7 +51,7 @@ export default async function ProgressPage() {
       <section className="panel analytics-panel" aria-labelledby="scores-title">
         <header><div><h2 id="scores-title">Quiz scores</h2>
           <p className="hint">{sharedMark != null ? 'The dashed line is the pass mark.' : quizzes.length ? 'Each point shows its own pass mark.' : 'Graded quizzes with released results.'}</p></div></header>
-        <LineChart title="Quiz scores over time" yLabel="Score (%)" max={100} format={value => percent(value)}
+        <LineChart tidyLabels title="Quiz scores over time" yLabel="Score (%)" max={100} format={value => percent(value)}
           threshold={sharedMark ?? undefined} thresholdLabel={sharedMark != null ? `Pass mark ${percent(sharedMark)}` : undefined}
           points={quizzes.map(quiz => ({ key: quiz.id, label: dayLabel(indiaDay.format(new Date(quiz.at))), short: quiz.title, value: Number(quiz.percent),
             note: [quiz.title, quiz.course_title, quiz.pass_mark != null && `pass mark ${percent(quiz.pass_mark)}`].filter(Boolean).join(', ') }))} />

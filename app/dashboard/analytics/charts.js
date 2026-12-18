@@ -1,5 +1,6 @@
 // Small SVG charts. No library. Each mark can take keyboard focus, and its value shows on hover and on focus.
 // Colours come from the theme tokens in analytics.css, so the charts read in light and dark.
+import { axisLabels } from '../../../lib/analytics'
 
 const WIDTH = 640
 const HEIGHT = 240
@@ -34,7 +35,7 @@ function Tip({ x, y, text }) {
   </g>
 }
 
-function Axes({ max, format, labels, xFor, yLabel }) {
+function Axes({ max, format, labels, xFor, yLabel, tidy }) {
   const inner = HEIGHT - PAD.top - PAD.bottom
   const every = Math.max(1, Math.ceil(labels.length / 8))
   return <g className="chart-axes" aria-hidden="true">
@@ -45,13 +46,16 @@ function Axes({ max, format, labels, xFor, yLabel }) {
         <text x={PAD.left - 8} y={y + 4} textAnchor="end">{format(Math.round(tick * 10) / 10)}</text>
       </g>
     })}
-    {labels.map((label, index) => index % every === 0 &&
-      <text key={index} x={xFor(index)} y={HEIGHT - PAD.bottom + 18} textAnchor="middle">{label}</text>)}
+    {tidy
+      ? axisLabels(labels, labels.map((label, index) => xFor(index)), { width: WIDTH }).map(({ index, x, anchor }) =>
+        <text key={index} x={x} y={HEIGHT - PAD.bottom + 18} textAnchor={anchor}>{labels[index]}</text>)
+      : labels.map((label, index) => index % every === 0 &&
+        <text key={index} x={xFor(index)} y={HEIGHT - PAD.bottom + 18} textAnchor="middle">{label}</text>)}
     {yLabel && <text className="chart-axis-name" x={PAD.left} y={HEIGHT - 6} textAnchor="start">{yLabel}</text>}
   </g>
 }
 
-export function LineChart({ title, points, format = plainNumber, yLabel, threshold, thresholdLabel, max: fixedMax }) {
+export function LineChart({ title, points, format = plainNumber, yLabel, threshold, thresholdLabel, max: fixedMax, tidyLabels = false }) {
   const values = points.map(point => point.value).filter(value => value != null)
   if (!values.length || values.every(value => Number(value) === 0)) return <Empty title={title} />
   const max = fixedMax ?? niceMax(Math.max(...values, threshold ?? 0))
@@ -66,7 +70,7 @@ export function LineChart({ title, points, format = plainNumber, yLabel, thresho
   const area = visible.length > 1 ? `${path} L${visible.at(-1).x.toFixed(1)},${base} L${visible[0].x.toFixed(1)},${base} Z` : null
   return <div className="chart-box">
     <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={title}>
-      <Axes max={max} format={format} labels={points.map(point => point.label)} xFor={xFor} yLabel={yLabel} />
+      <Axes max={max} format={format} labels={points.map(point => point.label)} xFor={xFor} yLabel={yLabel} tidy={tidyLabels} />
       {threshold != null && <g className="chart-threshold" aria-hidden="true">
         <line x1={PAD.left} x2={WIDTH - PAD.right} y1={yFor(threshold)} y2={yFor(threshold)} />
         <text x={WIDTH - PAD.right} y={yFor(threshold) - 6} textAnchor="end">{thresholdLabel}</text>

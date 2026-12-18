@@ -78,7 +78,10 @@ async function LearnerPractice({ client, topic }) {
       description="Test yourself as often as you like. Practice never affects your grades, progress or certificates." />
     {error ? <p className="notice" role="status">Practice sets could not be loaded. Refresh the page to try again.</p>
       : !sets.length ? <div className="workspace-empty"><Icon name="target" /><p>No practice sets are open for you yet.</p>
-        <Link className="button secondary" href="/dashboard/learning">Go to my courses</Link></div>
+        <div className="hero-actions">
+          <Link className="button secondary" href="/dashboard/learning">Go to my courses</Link>
+          <Link className="text-action" href="/practice">Try a free case study</Link>
+        </div></div>
       : <>
         {topics.length > 1 && <nav className="topic-chips" aria-label="Filter by topic">
           <Link href="/dashboard/practice" aria-current={!chosen ? 'page' : undefined}>All topics</Link>

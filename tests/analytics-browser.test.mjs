@@ -113,6 +113,9 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   await page.goto(app + '/dashboard/analytics?tab=revenue')
   await visible(page, 'h1').waitFor()
   assert.equal(await visible(page, 'h1').textContent(), 'This page isn’t here.')
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(500)
+  assert.match(await page.title(), /^Page not found/, 'the not-found page keeps the not-found tab title after loading')
 
   // Phone: tables become cards and charts scroll inside their own box.
   await page.goto(app + '/dashboard/analytics?range=90&course=' + course)
@@ -146,9 +149,31 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   await snap(page, 'my-progress')
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('.chart-box')].every(box => box.scrollWidth <= box.clientWidth + 1)),
     'progress charts fit their panels on a desktop screen')
+  // Quiz scores on a phone: each date label once, none cut off at the chart's edge, none overlapping.
+  await page.setViewportSize({ width: 375, height: 812 })
+  const axis = await page.evaluate(() => {
+    const svg = [...document.querySelectorAll('svg.chart[aria-label="Quiz scores over time"]')].find(el => el.getClientRects().length)
+    if (!svg) return null
+    const frame = svg.getBoundingClientRect()
+    const labels = [...svg.querySelectorAll('.chart-axes > text:not(.chart-axis-name)')].map(text => {
+      const box = text.getBoundingClientRect()
+      return { text: text.textContent, left: box.left, right: box.right }
+    }).sort((a, b) => a.left - b.left)
+    return { frame: { left: frame.left, right: frame.right }, labels }
+  })
+  assert.ok(axis && axis.labels.length > 0, 'the learner has quiz scores to chart')
+  for (const [i, label] of axis.labels.entries()) {
+    assert.ok(label.left >= axis.frame.left - 0.5 && label.right <= axis.frame.right + 0.5, `"${label.text}" is inside the chart at 375 px`)
+    if (i) assert.ok(label.left >= axis.labels[i - 1].right, `"${axis.labels[i - 1].text}" and "${label.text}" do not overlap`)
+    if (i) assert.notEqual(label.text, axis.labels[i - 1].text, 'a date is labelled only when it changes')
+  }
+  await page.setViewportSize({ width: 1280, height: 609 })
   await page.goto(app + '/dashboard/analytics')
   await visible(page, 'h1').waitFor()
   assert.equal(await visible(page, 'h1').textContent(), 'This page isn’t here.')
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(500)
+  assert.match(await page.title(), /^Page not found/, 'the not-found page keeps the not-found tab title after loading')
   assert.equal((await page.request.get(app + '/dashboard/analytics/export?table=learners')).status(), 404)
 
   // Server time on the seeded database: the whole streamed page, median of three warm runs.

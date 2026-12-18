@@ -2,18 +2,24 @@ import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { requireCourseStaff } from '../../../lib/course-access'
+import { getAccountSession, requireCourseStaff } from '../../../lib/course-access'
 import { GRAINS, RANGES, analyticsFilters, analyticsHref, change, dayLabel, monthLabel, periodLabel, rpcFilters } from '../../../lib/analytics'
 import { dateInIndia, whenInIndia } from '../../../lib/dates'
 import { formatInr } from '../../../lib/money'
 import { pageNumber } from '../../../lib/paging'
+import { platformSettings } from '../../../lib/platform-settings'
 import { Icon } from '../../icons'
 import { PageHeading } from '../heading'
 import { Paging } from '../paging'
 import { BarChart, LineChart, StepBars } from './charts'
 import '../../analytics.css'
 
-export const metadata = { title: 'Analytics' }
+// Same rule as the page: anyone it shows "This page isn’t here." to gets the not-found title too.
+export async function generateMetadata({ searchParams }) {
+  const [session, query, { brand }] = await Promise.all([getAccountSession(), searchParams, platformSettings()])
+  const allowed = session.role === 'super_admin' || (session.role === 'admin' && query?.tab !== 'revenue')
+  return { title: allowed ? 'Analytics' : 'Page not found | ' + brand.organisation }
+}
 
 const count = value => new Intl.NumberFormat('en-IN').format(Number(value ?? 0))
 const percent = value => (value == null ? '—' : `${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`)
