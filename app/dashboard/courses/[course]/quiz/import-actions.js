@@ -5,6 +5,7 @@ import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access
 import { readQuizDocument } from '../../../../../lib/word-quiz'
 import { parseQuizText, splitQuizBlocks } from '../../../../../lib/quiz-text'
 import { normalizeQuizPicture, picturePreview } from '../../../../../lib/quiz-picture'
+import { isQuizScope, scopeQuiz } from '../../../../../lib/quiz-scope'
 
 const docType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const invalid = { error: 'Open a draft quiz and try again.' }
@@ -12,13 +13,10 @@ const path = request => request + '.docx'
 const imagePath = (course, quiz, user, request, n, ext) => [course, quiz, user.id, request, n + '.' + ext].join('/')
 
 async function draft(course, quiz) {
-  if (!isRecordId(course) || !isRecordId(quiz)) return
+  if (!isQuizScope(course) || !isRecordId(quiz)) return
   const session = await requireCourseStaff(true)
-  const { data } = await session.client
-    .from('course_quizzes')
-    .select('id')
+  const { data } = await scopeQuiz(session.client.from('course_quizzes').select('id'), course)
     .eq('id', quiz)
-    .eq('course_id', course)
     .eq('published', false)
     .maybeSingle()
   return data && session

@@ -1,0 +1,135 @@
+/* Analytics and My progress. Charts are plain SVG; every colour comes from the theme tokens. */
+.analytics-page { display: grid; gap: 1.1rem; }
+.analytics-page > * { min-width: 0; }
+
+.analytics-tabs, .analytics-grain { display: flex; flex-wrap: wrap; gap: .35rem; }
+.analytics-tabs a, .analytics-grain a {
+  display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; font-weight: 650;
+  color: var(--muted); text-decoration: none; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+.analytics-tabs a[aria-current], .analytics-grain a[aria-current] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.analytics-grain { margin-block-end: .6rem; }
+
+.analytics-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; padding: 1rem 1.1rem; }
+.analytics-filters label { display: grid; gap: .3rem; font-size: .86rem; font-weight: 650; color: var(--muted); }
+.analytics-filters select, .analytics-filters input { min-height: 2.6rem; min-width: 10rem; max-width: 100%; }
+.analytics-dates { display: none; gap: .75rem 1rem; flex-wrap: wrap; }
+.analytics-filters:has(select[name="range"] option[value="custom"]:checked) .analytics-dates { display: flex; }
+
+.analytics-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: .75rem; margin: 0; }
+.analytics-metrics > div {
+  display: grid; align-content: start; gap: .2rem; padding: .95rem 1.05rem; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--sheen);
+}
+.analytics-metrics dt { font-size: .84rem; font-weight: 650; color: var(--muted); }
+.analytics-metrics dd { margin: 0; font-size: 1.65rem; font-weight: 780; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.analytics-metrics dd.metric-foot { font-size: .8rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.metric-change { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.metric-change[data-trend="up"] { color: var(--success); background: var(--success-soft); }
+.metric-change[data-trend="down"] { color: var(--danger); background: var(--danger-soft); }
+.metric-change[data-trend="flat"], .metric-change[data-trend="new"] { color: var(--muted); background: var(--surface-2); }
+
+.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.1rem; }
+.analytics-grid > * { min-width: 0; }
+.analytics-panel { display: grid; gap: .6rem; align-content: start; padding: 1.1rem 1.2rem; min-width: 0; }
+.analytics-panel > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
+.analytics-panel h2 { margin: 0; font-size: 1.08rem; }
+.analytics-panel header .hint { margin: .2rem 0 0; font-size: .86rem; }
+.analytics-panel header .button { min-height: 2.25rem; padding: 0 .85rem; font-size: .84rem; gap: .35rem; }
+.analytics-panel header .button svg { width: 1rem; height: 1rem; }
+.analytics-match { margin: -.3rem 0 0; }
+
+/* Charts keep their proportions and scroll sideways inside their own box on narrow screens. */
+.chart-box { overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -.25rem; padding: .25rem; }
+.chart { display: block; width: 100%; height: auto; overflow: visible; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart text { fill: var(--muted); font-family: inherit; }
+.chart-axes line { stroke: var(--line); stroke-width: 1; }
+.chart-axis-name { font-weight: 600; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chart-dot { fill: var(--surface-solid); stroke: var(--accent); stroke-width: 2; }
+.chart-bar { fill: var(--accent); }
+.chart-track { fill: var(--surface-2); }
+.chart-hit { fill: transparent; }
+.chart-threshold line { stroke: var(--warning); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.chart-threshold text { fill: var(--warning); font-weight: 650; }
+.chart-step-label { fill: var(--ink) !important; font-size: 13px; font-weight: 600; }
+.chart-step-value { fill: var(--ink) !important; font-size: 13px; font-weight: 700; }
+.chart-step-share { fill: var(--muted); font-weight: 600; }
+.chart-tip { opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+.chart-tip rect { fill: var(--ink); }
+.chart-tip text { fill: var(--surface-solid) !important; font-weight: 700; font-size: 12px; }
+.chart-point { outline: none; cursor: default; }
+.chart-point:hover .chart-tip, .chart-point:focus .chart-tip { opacity: 1; }
+.chart-point:hover .chart-bar, .chart-point:focus-visible .chart-bar { fill: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
+.chart-point:focus-visible .chart-dot { stroke-width: 3.5; r: 6; }
+.chart-point:focus-visible .chart-hit { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.chart-empty { display: grid; place-items: center; min-height: 8rem; margin: 0; padding: 1rem; border-radius: var(--r-md);
+  color: var(--muted); font-weight: 600; text-align: center; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.chart-empty p { margin: 0; }
+
+.analytics-table-wrap { overflow-x: auto; }
+.analytics-table { width: 100%; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.analytics-table th, .analytics-table td { padding: .62rem .7rem; text-align: start; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.analytics-table thead th { font-size: .78rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.analytics-table tbody th { font-weight: 650; }
+.analytics-table [data-align="end"] { text-align: end; }
+.analytics-table tbody tr:last-child > * { border-bottom: 0; }
+.analytics-table tbody tr { position: relative; }
+.analytics-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.analytics-table tr[data-flag="attention"] > th { box-shadow: inset 3px 0 0 var(--warning); }
+.analytics-table .row-link::after { content: ""; position: absolute; inset: 0; }
+.analytics-table .status-chip[data-tone="success"] { color: var(--success); background: var(--success-soft); box-shadow: none; }
+.analytics-table .status-chip[data-tone="warning"] { color: var(--warning); background: var(--warning-soft); box-shadow: none; }
+.table-more { margin-block-start: .4rem; }
+.table-more > summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: 0 1rem 0 .5rem; border-radius: 999px; cursor: pointer;
+  font-weight: 650; color: var(--accent); background: var(--accent-soft); list-style: none; }
+.table-more > summary::-webkit-details-marker { display: none; }
+.table-more[open] > summary { margin-block-end: .6rem; }
+.analytics-prompt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 38rem; font-weight: 600; }
+.analytics-progress { display: inline-flex; align-items: center; justify-content: end; gap: .5rem; }
+.analytics-progress meter { width: 4.5rem; height: .5rem; }
+
+/* My progress (learner). */
+.progress-page { display: grid; gap: 1.1rem; }
+.progress-page > * { min-width: 0; }
+.topic-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.topic-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .75rem .9rem;
+  border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.topic-list strong { overflow-wrap: anywhere; }
+.topic-list .topic-meter { grid-column: 1; display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; }
+.topic-list meter { flex: 1; max-width: 12rem; height: .55rem; }
+.topic-list .button { grid-column: 2; grid-row: 1 / span 2; }
+
+@media (max-width: 41.99rem) {
+  .analytics-filters { display: grid; grid-template-columns: 1fr; }
+  .analytics-filters select, .analytics-filters input { width: 100%; min-width: 0; }
+  .analytics-dates { grid-template-columns: 1fr 1fr; }
+  .analytics-filters:has(select[name="range"] option[value="custom"]:checked) .analytics-dates { display: grid; }
+  .analytics-metrics { grid-template-columns: 1fr 1fr; }
+  .analytics-metrics dd { font-size: 1.35rem; }
+  .analytics-panel { padding: 1rem; }
+  /* Charts keep a readable size and scroll sideways inside their box instead of shrinking. */
+  .chart { min-width: 34rem; }
+  .chart-steps { min-width: 30rem; }
+
+  /* Tables turn into labelled cards. */
+  .analytics-table-wrap { overflow: visible; }
+  .analytics-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .analytics-table, .analytics-table tbody, .analytics-table tr, .analytics-table th, .analytics-table td { display: block; }
+  .analytics-table tbody { display: grid; gap: .6rem; }
+  .analytics-table tbody tr { padding: .7rem .85rem; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .analytics-table tr[data-flag="attention"] { box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--warning); }
+  .analytics-table tr[data-flag="attention"] > th { box-shadow: none; }
+  .analytics-table th, .analytics-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .28rem 0; border: 0; text-align: end; }
+  .analytics-table tbody th { padding-block-end: .45rem; margin-block-end: .2rem; border-bottom: 1px solid var(--line); text-align: start; font-size: 1rem; }
+  .analytics-table td::before { content: attr(data-label); flex: none; color: var(--muted); font-size: .82rem; font-weight: 600; text-align: start; }
+  .analytics-table tbody th::before { content: none; }
+  .analytics-prompt { max-width: none; }
+  .topic-list li { grid-template-columns: 1fr; }
+  .topic-list .button { grid-column: 1; grid-row: auto; justify-self: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-tip { transition: none; }
+}

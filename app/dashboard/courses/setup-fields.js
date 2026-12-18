@@ -59,6 +59,30 @@ export function quizSteps(v, { lessons = [] } = {}) {
   ]
 }
 
+// Practice sets: four steps. The Admin chooses every rule; the engine's other settings are fixed for practice.
+export function practiceSteps(v, { courses = [], topics = [] } = {}) {
+  return [
+    step('basics', 'Basics', text('title', 'Practice set title', 150),
+      { ...text('practice_topic', 'Topic', 60), suggestions: topics, hint: 'Type a new topic or pick one you used before.' },
+      text('instructions', 'Description for learners', 4000, true)),
+    step('audience', 'Who can use it', choice('practice_audience', 'Who can practise', {
+      free: 'Free for all signed-in learners', course: 'Only learners of one course',
+    }), v.practice_audience === 'course' && field('practice_course_id', 'Course', 'select', {
+      options: courses.map(c => [c.id, c.title]), placeholder: 'Choose a course',
+    })),
+    step('rules', 'Practice rules',
+      choice('result_timing', 'Feedback', { instant: 'After each question', submit: 'At the end of the round' }),
+      yes('reveal', 'Show correct answers and explanations'),
+      choice('timed', 'Time limit for each round', { no: 'None', yes: 'Set minutes' }),
+      v.timed === 'yes' && number('time_limit_minutes', 'Minutes allowed', 1, 240),
+      choice('question_selection', 'Questions per round', { all: 'All questions', random: 'A random selection' }),
+      v.question_selection === 'random' && number('draw_count', 'Number of questions', 1, 100),
+      choice('attempts', 'Rounds allowed', { unlimited: 'Unlimited', limited: 'A set number' }),
+      v.attempts === 'limited' && { ...number('attempt_limit', 'Rounds allowed per learner', 1, 20), hint: 'Staff can unlock extra rounds for a learner.' }),
+    step('review', 'Review and publish'),
+  ]
+}
+
 function certificateFields(v) {
   const active = v.certificate_enabled === 'yes'
   const grades = ['grade','both'].includes(v.certificate_result_display)
@@ -128,7 +152,10 @@ export function setupValues(record, kind) {
   for (const [name, value] of Object.entries(record)) {
     v[name] = value == null ? '' : typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value)
   }
-  if (kind === 'quiz') {
+  if (kind === 'practice') {
+    v.reveal = record.show_correct_answers == null ? '' : record.show_correct_answers ? 'yes' : 'no'
+    v.attempts = record.unlimited_attempts ? 'unlimited' : record.attempt_limit ? 'limited' : ''
+  } else if (kind === 'quiz') {
     for (const key of ['opens_at', 'closes_at', 'results_release_at']) v[key] = indiaLocalInput(record[key])
   } else {
     v.access_until = indiaLocalInput(record.access_until).slice(0, 10)
@@ -200,12 +227,12 @@ export function validateStep(step, v, meta, submitting = false) {
 }
 
 export function setupSteps(v, meta) {
-  return meta.kind === 'quiz' ? quizSteps(v, meta) : courseSteps(v, meta)
+  return meta.kind === 'quiz' ? quizSteps(v, meta) : meta.kind === 'practice' ? practiceSteps(v, meta) : courseSteps(v, meta)
 }
 
 export function pendingSteps(v, meta) {
   const missing = setupSteps(v, meta).filter(s => Object.keys(validateStep(s, v, meta)).length)
-  if (meta.kind === 'quiz' && meta.questionProblems?.length) missing.push({ id: 'questions', title: 'Questions' })
+  if ((meta.kind === 'quiz' || meta.kind === 'practice') && meta.questionProblems?.length) missing.push({ id: 'questions', title: 'Questions' })
   if (meta.kind === 'course' && !meta.finance && !v.pricing) missing.push({ id: 'price', title: 'Price' })
   return missing
 }

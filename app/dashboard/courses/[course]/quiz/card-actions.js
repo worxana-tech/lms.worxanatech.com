@@ -4,12 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { requireCourseStaff, isRecordId } from '../../../../../lib/course-access'
 import { cardErrors } from '../../../../../lib/quiz-card'
 import { normalizeQuizPicture } from '../../../../../lib/quiz-picture'
+import { isQuizScope, scopeCourse, scopeQuiz } from '../../../../../lib/quiz-scope'
 
 const failure = { error: 'The question could not be confirmed. Check the draft and try again.' }
 
 export async function saveCard(course, quiz, card, form) {
   if (
-    ![course, quiz, card?.id].every(isRecordId) ||
+    !isQuizScope(course) ||
+    ![quiz, card?.id].every(isRecordId) ||
     !Number.isInteger(card.position) ||
     card.position < 1 ||
     card.position > 100
@@ -17,11 +19,13 @@ export async function saveCard(course, quiz, card, form) {
     return failure
   const { client } = await requireCourseStaff(true)
   const [record, prior] = await Promise.all([
-    client.from('course_quizzes').select('kind,published').eq('course_id', course).eq('id', quiz).single(),
+    scopeQuiz(client.from('course_quizzes').select('kind,published,course_id'), course).eq('id', quiz).single(),
     client.from('quiz_questions').select('id').eq('quiz_id', quiz).eq('id', card.id).maybeSingle(),
   ])
   if (!record.data || record.data.published || prior.error) return failure
   const errors = cardErrors(card, record.data.kind === 'survey')
+  if (record.data.course_id === null && card.kind === 'short_text')
+    errors.kind = 'Practice sets check answers automatically. Choose another question type.'
   if (Object.keys(errors).length) return { errors }
   const { kind, position } = card
   const bucket = client.storage.from('quiz-media')
@@ -59,7 +63,7 @@ export async function saveCard(course, quiz, card, form) {
   const bank = client.from('quiz_questions')
   const write = prior.data
     ? bank.update(row).eq('quiz_id', quiz).eq('id', card.id)
-    : bank.insert({ ...row, id: card.id, course_id: course, quiz_id: quiz })
+    : bank.insert({ ...row, id: card.id, course_id: scopeCourse(course), quiz_id: quiz })
   const { data, error } = await write.select('*').single()
   if (error || !data) return failure
   const picture = image_path ? (await bucket.createSignedUrl(image_path, 3600)).data?.signedUrl : null

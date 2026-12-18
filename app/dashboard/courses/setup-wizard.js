@@ -18,12 +18,14 @@ function SetupField({ f, value, error, change }) {
       inputId={id} invalid={Boolean(error)} onChange={change} required={!f.optional} />
       : <><label htmlFor={id}>{label}</label>
         {f.type === 'textarea' ? <textarea {...props} rows={3} maxLength={f.max} />
-          : f.type === 'select' ? <select {...props}><option value="">Choose a lesson</option>
+          : f.type === 'select' ? <select {...props}><option value="">{f.placeholder || 'Choose a lesson'}</option>
             {f.options.map(([key, name]) => <option value={key} key={key}>{name}</option>)}</select>
           : f.type === 'file' ? <>
             <input {...props} value={undefined} type="file" accept={f.name === 'picture' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg'} />
             <small className="hint">{f.name === 'picture' ? 'PNG, JPEG or WebP up to 2 MB.' : 'PNG or JPEG up to 1 MB.'} Leave blank to keep the current image.</small>
-          </> : <input {...props} type={f.type} min={f.min} max={f.max} step={f.step} maxLength={f.type === 'text' ? f.max : undefined} />}
+          </> : <input {...props} type={f.type} min={f.min} max={f.max} step={f.step} maxLength={f.type === 'text' ? f.max : undefined}
+            list={f.suggestions?.length ? id + '-list' : undefined} />}
+        {f.suggestions?.length > 0 && <datalist id={id + '-list'}>{f.suggestions.map(item => <option key={item} value={item} />)}</datalist>}
       </>}
     {f.hint && <small className="hint" id={id + '-hint'}>{f.hint}</small>}
     {error && <p className="field-warning" id={id + '-error'}>{error}</p>}
@@ -44,7 +46,7 @@ function Summary({ steps, values, edit, meta, questions }) {
       {step.id === 'details' && values.thumbnail_url && <img className="picture-preview" alt="Course picture" src={values.thumbnail_url} />}
       {step.id === 'access' && values.enrolment_kind === 'batches' && <p>{meta.batchCount} active batches</p>}
     </section>)}
-    {meta.kind === 'quiz' && <section className="setup-summary">
+    {(meta.kind === 'quiz' || meta.kind === 'practice') && <section className="setup-summary">
       <Link href={questions}>Questions ({meta.questionCount})</Link>
       {meta.questionProblems?.map(issue => <p className="field-warning" key={issue}>{issue}</p>)}
     </section>}
@@ -73,7 +75,8 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const alert = useRef(null)
   const validationAttempt = useRef(false)
   const strip = useRef(null)
-  const quiz = meta.kind === 'quiz'
+  const practice = meta.kind === 'practice'
+  const quiz = meta.kind === 'quiz' || practice
   const steps = setupSteps(values, meta)
   const savedSteps = setupSteps(confirmed, meta)
   const incomplete = pendingSteps(confirmed, meta)
@@ -85,7 +88,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const review = current.id === 'review'
   const complete = s => s.id !== 'review' && !incomplete.some(m => m.id === s.id)
   const coursePath = '/dashboard/courses/' + (quiz ? course : id)
-  const list = quiz ? coursePath + '/quiz' : '/dashboard/courses'
+  const list = practice ? '/dashboard/practice' : quiz ? coursePath + '/quiz' : '/dashboard/courses'
   const path = quiz ? list + '/' + id : coursePath
   const questions = path + '?view=questions'
   const resumeKey = 'setup-resume-' + id

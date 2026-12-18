@@ -11,7 +11,7 @@ export default async function WorkspaceLayout({ children }) {
   const section = route.pathname.split('/')[2]
   if (role === 'admin' && (['orders', 'commerce', 'access', 'drive-sharing', 'settings'].includes(section)
     || (section === 'courses' && route.searchParams.get('view') === 'access'))) notFound()
-  if (role === 'learner' && section && !['orders', 'learning', 'certificates', 'profile'].includes(section)) notFound()
+  if (role === 'learner' && section && !['orders', 'learning', 'practice', 'progress', 'certificates', 'profile'].includes(section)) notFound()
   return <div className="shell centre-workspace">
     <WorkspaceSidebar role={role} />
     <div className="workspace-body">{children}</div>
