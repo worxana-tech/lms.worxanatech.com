@@ -2,7 +2,7 @@
 
 Current production uses the Worxana Vercel project and hosted Supabase. The live site is https://lms-worxanatech-com.vercel.app. The intended custom domain is lms.worxanatech.com, subject to the DNS vendor completing the Vercel setup.
 
-This guide describes the settings observed on 10 December 2026. Check the hosting and database dashboards before changing a release. The GitHub repository is https://github.com/worxana-tech/lms.worxanatech.com and the production Vercel project tracks the branch `codex/manual-password-recovery`. A push to that branch can deploy to production. GitHub's default branch is `main`, which can contain a different revision. Check the active production deployment and commit in Vercel before changing the tracked branch or deploying.
+This guide describes the settings observed on 10 December 2026. Check the hosting and database dashboards before changing a release. The GitHub repository is https://github.com/worxana-tech/lms.worxanatech.com and the production Vercel project tracks the branch `production` (renamed on GitHub on 18 December 2026). A push to that branch can deploy to production. GitHub's default branch is `main`, which can contain a different revision. Check the active production deployment and commit in Vercel before changing the tracked branch or deploying.
 
 ## Current launch status
 
@@ -15,7 +15,7 @@ This guide describes the settings observed on 10 December 2026. Check the hostin
 
 ## Deploying the application
 
-1. Work on a separate branch or checkout. Preserve newer commits and verify the target branch before pushing. The current live production branch is `codex/manual-password-recovery`.
+1. Work on a separate branch or checkout. Preserve newer commits and verify the target branch before pushing. The current live production branch is `production` (its name since 18 December 2026).
 2. Test with `npm test`, `npm run build`, `npm run test:catalogue`, `npm run test:practice-browser`, `npm run test:quiz-browser` and `npm audit --omit=dev`. For local builds that exercise authenticated pages, set `SUPABASE_URL=http://127.0.0.1:1` and `SUPABASE_PUBLISHABLE_KEY=sb_publishable_local_fixture`.
 3. Push the verified commit to the production branch. Check Vercel's deployment status, production alias and commit SHA. After deployment, run `npm run smoke:deployment -- https://lms-worxanatech-com.vercel.app` and open the public site and Super Admin dashboard.
 4. Vercel production requires `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL`, `AUTH_CAPTCHA=off` and `AUTH_GOOGLE=on`. Manual recovery requires the server-only `SUPABASE_RECOVERY_SECRET`. `UPI_PAYEE_VPA` and `UPI_PAYEE_NAME` configure the manual UPI payee. Store secrets only in the appropriate private server-side settings.
