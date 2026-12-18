@@ -54,3 +54,13 @@
   .practice-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .practice-result-actions .button { flex: 1 1 100%; justify-content: center; }
 }
+
+/* Rounds tab: the learner's email sits on its own line and never breaks mid-word. It is cut with an ellipsis;
+   hovering shows the full address, and keyboard focus unfolds it (it may break only after the @). */
+.practice-rounds-table tbody th { min-width: 0; }
+.practice-rounds-table .round-email { display: block; max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  overflow-wrap: normal; word-break: normal; color: var(--muted); font-size: .8rem; line-height: 1.35; font-weight: 400; border-radius: var(--r-sm); }
+.practice-rounds-table .round-email:focus-visible { white-space: normal; text-overflow: clip; outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 41.99rem) {
+  .practice-rounds-table tbody th { flex-direction: column; align-items: stretch; gap: .1rem; }
+}
