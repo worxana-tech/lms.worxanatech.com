@@ -1,13 +1,12 @@
 import { PageHeading } from '../heading'
 import Link from 'next/link'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { changePassword, signOut, updateProfile, updateProfilePhoto } from '../../account/actions'
+import { changePassword, signOut, updateProfilePhoto } from '../../account/actions'
 import { Icon } from '../../icons'
 import { PhotoPicker } from './photo-picker'
+import { DetailsForm } from './details-form'
 
 const messages = {
-  saved: 'Your profile was updated.',
-  invalid: 'Check the name, phone number and professional summary.',
   'photo-invalid': 'Choose a JPEG, PNG or WebP image up to 2 MB.',
   'photo-saved': 'Your profile photo was updated.',
   'password-invalid': 'Enter your current password and a new password of at least 8 characters.',
@@ -30,6 +29,8 @@ function Row({ href, icon, tone, label, detail }) {
   </Link>
 }
 
+export const metadata = { title: 'Profile' }
+
 export default async function ProfilePage({ searchParams }) {
   const { client, user, role } = await requireLearnerSession()
   const [{ data: photo }, certificates, orders] = await Promise.all([
@@ -40,7 +41,8 @@ export default async function ProfilePage({ searchParams }) {
   const { status } = await searchParams
   const message = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : null
   const failed = typeof status === 'string' && /invalid|error/.test(status)
-  const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : ''
+  const text = value => typeof value === 'string' ? value : ''
+  const fullName = text(user.user_metadata?.full_name)
   const roleLabel = { learner: 'Learner', admin: 'Course admin', super_admin: 'Super admin' }[role] ?? 'Member'
   return <main id="main" className="dashboard-overview settings-page">
     <PageHeading section="You" title="Profile" description="Update your personal details, picture and password." />
@@ -62,20 +64,7 @@ export default async function ProfilePage({ searchParams }) {
     </nav>}
     <section aria-labelledby="details-title">
       <h2 className="settings-heading" id="details-title">Personal details</h2>
-      <form action={updateProfile} className="settings-group settings-form">
-        <label className="settings-field"><span>Full name</span>
-          <input name="fullName" autoComplete="name" required maxLength={120} defaultValue={fullName} />
-        </label>
-        <label className="settings-field"><span>Phone</span><input name="phone" type="tel" autoComplete="tel" maxLength={30} placeholder="Optional"
-          defaultValue={typeof user.user_metadata?.profile_phone === 'string' ? user.user_metadata.profile_phone : ''} /></label>
-        <label className="settings-field settings-field-stack"><span>Professional summary</span><textarea name="summary" maxLength={1000} rows={4}
-          placeholder="A line or two about your role and goals"
-          defaultValue={typeof user.user_metadata?.professional_summary === 'string' ? user.user_metadata.professional_summary : ''} /></label>
-        <div className="settings-actions">
-          <p className="hint">Your name appears on certificates you earn from now on.</p>
-          <button type="submit" className="button">Save changes</button>
-        </div>
-      </form>
+      <DetailsForm details={{ fullName, phone: text(user.user_metadata?.profile_phone), summary: text(user.user_metadata?.professional_summary) }} />
     </section>
     <section aria-labelledby="security-title">
       <h2 className="settings-heading" id="security-title">Security</h2>

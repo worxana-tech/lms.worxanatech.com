@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
-import { platformSettings } from '../../../lib/platform-settings'
 import { dateInIndia } from '../../../lib/dates'
 import { Icon } from '../../icons'
 import { PageHeading } from '../heading'
@@ -11,10 +10,7 @@ import { savePracticeSettings } from './actions'
 import { PracticeAction } from './parts'
 import '../../practice.css'
 
-export async function generateMetadata() {
-  const { brand } = await platformSettings()
-  return { title: 'Practice | ' + brand.short }
-}
+export const metadata = { title: 'Practice' }
 
 const NOTICES = { deleted: 'Practice set deleted.' }
 

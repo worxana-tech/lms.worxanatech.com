@@ -23,7 +23,7 @@ const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['nor
 export async function generateMetadata() {
   const { brand } = await platformSettings()
   return {
-    title: brand.organisation + ' | ServiceNow training',
+    title: { default: brand.organisation + ' | ServiceNow training', template: '%s | ' + brand.organisation },
     description: 'Explore ServiceNow training courses from ' + brand.organisation + '.',
     applicationName: brand.short,
     appleWebApp: { capable: true, title: brand.short, statusBarStyle: 'default' },

@@ -3,7 +3,7 @@ import { platformSettings } from '../../lib/platform-settings'
 import { Suspense } from 'react'
 import { PageLoading } from '../page-loading'
 import Link from 'next/link'
-import { requireLearnerSession } from '../../lib/course-access'
+import { getAccountSession, requireLearnerSession } from '../../lib/course-access'
 import { dateTimeInIndia } from '../../lib/dates'
 import { orderDisplayStatus } from '../../lib/money'
 import { nextCourseLesson } from '../../lib/next-lesson'
@@ -166,6 +166,11 @@ async function LearnerDashboard({ client, user }) {
       </section>
       : <EmptyLearning suggestions={catalogue?.courses?.slice(0, 3)} secondary={Boolean(action)} />}
   </main>
+}
+
+export async function generateMetadata() {
+  const { role } = await getAccountSession()
+  return { title: role === 'learner' ? 'Home' : 'Overview' }
 }
 
 export default async function Dashboard() {

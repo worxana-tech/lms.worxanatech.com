@@ -2,6 +2,7 @@
 
 import { accountErrors } from './validation'
 
+import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'node:crypto'
@@ -127,18 +128,20 @@ export async function signOut() {
   redirect(result?.error ? '/?account=sign-out-error' : '/?account=signed-out')
 }
 
-export async function updateProfile(form) {
+export async function updateProfile(_previous, form) {
   const { client } = await requireLearnerSession(true)
   const name = form.get('fullName')
   const fullName = typeof name === 'string' ? name.trim() : ''
   const phone = String(form.get('phone') ?? '').trim()
   const summary = String(form.get('summary') ?? '').trim()
-  if (!fullName || fullName.length > 120 || (phone && !/^[+\d ()-]{5,30}$/.test(phone)) || summary.length > 1000) {
-    redirect('/dashboard/profile?status=invalid')
-  }
+  const answer = status => ({ status, values: { fullName, phone, summary } })
+  if (!fullName || fullName.length > 120) return answer('name')
+  if (phone && !/^[+\d ()-]{5,30}$/.test(phone)) return answer('phone')
+  if (summary.length > 1000) return answer('summary')
 
   const { error } = await client.auth.updateUser({ data: { full_name: fullName, profile_phone: phone, professional_summary: summary } })
-  redirect(`/dashboard/profile?status=${error ? 'error' : 'saved'}`)
+  if (!error) revalidatePath('/dashboard/profile')
+  return answer(error ? 'error' : 'saved')
 }
 
 export async function changePassword(form) {

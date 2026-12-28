@@ -8,6 +8,8 @@ import { printableName } from '../../../../lib/pdf-text'
 import { Icon } from '../../../icons'
 import { certificateDetails } from '../../../../lib/certificate-details'
 
+export const metadata = { title: 'Certificate' }
+
 export default async function Certificate({ params }) {
   const { brand } = await platformSettings()
   const { certificate } = await params

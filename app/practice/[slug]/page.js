@@ -1,4 +1,3 @@
-import { platformSettings } from '../../../lib/platform-settings'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { practiceCases } from '../../../lib/practice-cases'
@@ -10,10 +9,9 @@ export function generateStaticParams() {
   return practiceCases.map(({ slug }) => ({ slug }))
 }
 export async function generateMetadata({ params }) {
-  const { brand } = await platformSettings()
   const { slug } = await params
   const item = practiceCases.find(entry => entry.slug === slug)
-  return item ? { title: `${item.title} | ${brand.short} Practice Desk`, description: item.summary } : {}
+  return item ? { title: item.title, description: item.summary } : {}
 }
 export default async function PracticeCase({ params }) {
   const { slug } = await params

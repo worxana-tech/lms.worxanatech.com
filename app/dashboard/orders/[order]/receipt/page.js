@@ -9,6 +9,8 @@ import { PrintCertificate as PrintDocument } from '../../../certificates/[certif
 import { Icon } from '../../../../icons'
 import { orderNumber } from '../../../../../lib/order-number'
 
+export const metadata = { title: 'Payment acknowledgement' }
+
 export default async function OrderReceipt({ params }) {
   const { brand } = await platformSettings()
   const { order } = await params

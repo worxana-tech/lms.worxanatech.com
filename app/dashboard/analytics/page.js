@@ -7,7 +7,6 @@ import { GRAINS, RANGES, analyticsFilters, analyticsHref, change, dayLabel, mont
 import { dateInIndia, whenInIndia } from '../../../lib/dates'
 import { formatInr } from '../../../lib/money'
 import { pageNumber } from '../../../lib/paging'
-import { platformSettings } from '../../../lib/platform-settings'
 import { Icon } from '../../icons'
 import { analyticsTabs } from '../../navigation'
 import { SectionTabs } from '../../section-tabs'
@@ -18,9 +17,9 @@ import '../../analytics.css'
 
 // Same rule as the page: anyone it shows "This page isn’t here." to gets the not-found title too.
 export async function generateMetadata({ searchParams }) {
-  const [session, query, { brand }] = await Promise.all([getAccountSession(), searchParams, platformSettings()])
+  const [session, query] = await Promise.all([getAccountSession(), searchParams])
   const allowed = session.role === 'super_admin' || (session.role === 'admin' && query?.tab !== 'revenue')
-  return { title: allowed ? 'Analytics' : 'Page not found | ' + brand.organisation }
+  return { title: allowed ? 'Analytics' : 'Page not found' }
 }
 
 const count = value => new Intl.NumberFormat('en-IN').format(Number(value ?? 0))

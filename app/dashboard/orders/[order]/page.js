@@ -4,14 +4,20 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isRecordId, requireLearnerSession } from '../../../../lib/course-access'
 import { formatInr, orderDisplayStatus, orderPayments, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../../lib/money'
-import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
+import { changeOrder, changeSpecialAccess, reopenOrder } from '../actions'
 import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
+import { CloseOrderForm } from './close-form'
 import { orderNumber } from '../../../../lib/order-number'
 import { PurchaseAccess } from '../../../purchase-access'
 import { Icon } from '../../../icons'
 import { accessSummary, batchDates, classDays, classTimes } from '../../../course-schedule'
 import { paymentDetails } from '../../../../lib/platform-payment'
+
+export async function generateMetadata({ params }) {
+  const { order } = await params
+  return { title: isRecordId(order) ? 'Order ' + orderNumber(order) : 'Page not found' }
+}
 
 export default async function OrderPage({ params, searchParams }) {
   const settings = await platformSettings()
@@ -127,14 +133,8 @@ export default async function OrderPage({ params, searchParams }) {
         <summary>{finance ? 'Close unpaid order' : 'Request cancellation'}</summary>
         {finance ? <p>Check the bank statement before closing this order.</p>
           : <p>{brand.short} will check for payment before closing this order.</p>}
-        <form action={closeOrder.bind(null, order, 'cancelled')}>
-          <label>Cancellation reason<textarea name="reason" required maxLength={500} rows={2} /></label>
-          <button className="button">{finance ? 'Confirm cancellation' : 'Request cancellation'}</button>
-        </form>
-        {finance && <form className="subsection" action={closeOrder.bind(null, order, 'failed')}>
-          <label>Payment failure reason<textarea name="reason" required maxLength={500} rows={2} /></label>
-          <button className="button">Mark payment failed</button>
-        </form>}
+        <CloseOrderForm order={order} outcome="cancelled" label="Cancellation reason" button={finance ? 'Confirm cancellation' : 'Request cancellation'} />
+        {finance && <CloseOrderForm order={order} outcome="failed" label="Payment failure reason" button="Mark payment failed" className="subsection" />}
       </details>}
     </section>
     {finance && <section className="panel editor-panel">

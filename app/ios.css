@@ -78,7 +78,7 @@ svg.brand-mark { display: block; inline-size: 2.4rem; block-size: 2.4rem; flex: 
 .navigation-popover a, .navigation-popover button { border-radius: .9rem; gap: .65rem; font-weight: 560; }
 .navigation-popover a svg, .navigation-popover button svg { width: 1.1rem; height: 1.1rem; color: var(--muted); }
 .navigation-popover a:hover, .navigation-popover button:hover { background: var(--accent-soft); color: var(--accent); }
-.header-sign-in.button { min-height: 42px; }
+.header-sign-in.button { min-height: 44px; }
 
 /* ---------- Floating tab bar (phones and small tablets) ---------- */
 .tab-bar { display: none; }
@@ -1001,6 +1001,9 @@ li[data-passed] > .attempt-score { background: var(--success-soft); color: var(-
 .profile-email { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .profile-role { margin: .45rem 0 0; padding: .2rem .7rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 700; }
 .settings-notice { margin: 0; }
+.settings-form > .settings-notice { margin: .8rem 1rem 0; }
+.progress-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; }
+.progress-start p { margin: 0; }
 .settings-heading { margin: .6rem 0 .45rem 1.1rem; color: var(--muted); font-family: var(--font-sans); font-size: .78rem; font-weight: 680; letter-spacing: .05em; text-transform: uppercase; }
 .settings-group { display: grid; margin: 0; padding: 0; overflow: hidden; border-radius: 1.5rem; background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--sheen), 0 12px 28px -24px light-dark(rgb(37 44 97 / .5), rgb(0 0 0 / .8)); }
 .settings-row {

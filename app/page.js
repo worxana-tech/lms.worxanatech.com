@@ -1,4 +1,5 @@
 import { platformSettings } from '../lib/platform-settings'
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAccountSession } from '../lib/course-access'
@@ -10,6 +11,7 @@ import { getCatalogue } from './catalogue-data'
 import { LegacyHomeLinks } from './legacy-home-links'
 import { Icon } from './icons'
 import { LinkPending } from './navigation-feedback'
+import { PageLoading } from './page-loading'
 
 import { HomeCopy } from './home-copy'
 
@@ -62,13 +64,18 @@ function HeroCourses({ courses }) {
   </section>
 }
 
+// Who may see this page is settled before anything is sent, so a learner still gets a real redirect.
 export default async function Home({ searchParams }) {
+  const session = await getAccountSession()
+  if (session.user && session.role === 'learner' && !session.termsRequired) redirect('/dashboard')
+  return <Suspense fallback={<PageLoading label="Loading…" shape="catalogue" />}><HomeContent searchParams={searchParams} /></Suspense>
+}
+
+async function HomeContent({ searchParams }) {
   const settings = await platformSettings()
   const features = ['video', 'layers', 'clipboard', 'award'].map((icon, i) => ({
     icon, title: settings['card_' + (i + 1) + '_title'], text: settings['card_' + (i + 1) + '_text'],
   }))
-  const session = await getAccountSession()
-  if (session.user && session.role === 'learner' && !session.termsRequired) redirect('/dashboard')
   const demo = demoModeEnabled()
   const { courses, message } = demo ? { courses: getDemoCourses() } : await getCatalogue()
   const query = await searchParams

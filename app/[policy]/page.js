@@ -38,7 +38,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }) {
   const { policy } = await params
   const pages = await policyPages()
-  return Object.hasOwn(pages, policy) ? { title: `${pages[policy].title} | ${(await platformSettings()).brand.full}` } : {}
+  return Object.hasOwn(pages, policy) ? { title: pages[policy].title } : {}
 }
 
 export default async function PolicyPage({ params }) {

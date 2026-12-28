@@ -5,6 +5,8 @@ import { demoModeEnabled, getDemoCourses, learningPaths } from '../../lib/demo-c
 
 export const dynamic = 'force-dynamic'
 
+export const metadata = { title: 'Courses', description: 'Browse ServiceNow courses by level, with prices, length and what each one covers.' }
+
 export default async function Catalogue({ searchParams }) {
   const demo = demoModeEnabled()
   const { courses, message } = demo ? { courses: getDemoCourses() } : await getCatalogue()

@@ -39,6 +39,10 @@ export default async function ProgressPage() {
   const sharedMark = marks.length === 1 ? marks[0] : null
   return <main id="main" className="shell workspace-page progress-page">
     <PageHeading section="Learning" title="My progress" description="Your lessons, quiz scores, practice and attendance. Only you and your course staff can see this." />
+    {!lessons && !quizzes.length && !topics.length && <div className="notice progress-start">
+      <p>These charts fill in as you finish lessons, quizzes and practice.</p>
+      <Link className="button secondary" href="/dashboard/learning">Go to my courses</Link>
+    </div>}
     <dl className="analytics-metrics progress-metrics">
       <div><dt>Courses</dt><dd>{courses ? count(courses.length) : '—'}</dd>
         <dd className="metric-foot"><Link href="/dashboard/learning">See my courses</Link></dd></div>

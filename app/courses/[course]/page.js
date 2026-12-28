@@ -1,3 +1,6 @@
+import { Suspense, cache } from 'react'
+import { PageLoading } from '../../page-loading'
+import { shortDescription } from '../../../lib/page-text'
 import { CoursePicture } from '../../course-picture'
 import { platformSettings } from '../../../lib/platform-settings'
 import { LessonSubmit } from '../../navigation-feedback'
@@ -68,20 +71,37 @@ function BatchOption({ row, course, pick, only }) {
   </li>
 }
 
+// Published courses only, read once for the title and the page.
+const publishedCourse = cache(async course => {
+  const client = isRecordId(course) ? await sessionClient() : null
+  if (!client) return { data: null }
+  return client.from('courses')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
+    .eq('id', course).eq('status', 'published').maybeSingle()
+})
+
+export async function generateMetadata({ params }) {
+  const { data } = await publishedCourse((await params).course)
+  return data ? { title: data.title, description: shortDescription(data.summary) } : { title: 'Page not found' }
+}
+
 export default async function CoursePage({ params, searchParams }) {
   const [{ course }, client] = await Promise.all([params, sessionClient()])
   if (!isRecordId(course)) notFound()
   if (!client) notFound()
 
   const [{ data: record, error }, session, outline, { brand }] = await Promise.all([
-    client.from('courses')
-    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
-    .eq('id', course).eq('status', 'published').maybeSingle(),
-    getAccountSession(), client.rpc('public_course_outline', { course }), platformSettings(),
+    publishedCourse(course), getAccountSession(), client.rpc('public_course_outline', { course }), platformSettings(),
   ])
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
+  // The missing-page answer is settled above, so the loading shape cannot hide it.
+  return <Suspense fallback={<PageLoading label="Loading course…" />}>
+    <CourseDetails course={course} client={client} record={record} session={session} outline={outline} brand={brand} searchParams={searchParams} />
+  </Suspense>
+}
 
+async function CourseDetails({ course, client, record, session, outline, brand, searchParams }) {
   const batchCourse = record.enrolment_kind === 'batches'
   const { user } = session
   const [batchResult, access] = await Promise.all([

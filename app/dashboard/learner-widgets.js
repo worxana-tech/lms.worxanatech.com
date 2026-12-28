@@ -133,7 +133,8 @@ export function CourseTiles({ courses, thumbnails }) {
 export function CertificateGallery({ certificates }) {
   if (!certificates?.length) return <div className="cert-empty">
     <span className="cert-empty-badge" aria-hidden="true"><Icon name="award" /></span>
-    <p>Finish a course to earn a certificate anyone can verify online. It will appear here.</p>
+    <div><p>Finish a course to earn a certificate anyone can verify online. It will appear here.</p>
+      <Link className="button secondary" href="/dashboard/learning">Go to my courses</Link></div>
   </div>
   return <ul className="cert-gallery">{certificates.map((certificate, index) => <li className="cert-card" key={certificate.id} style={{ '--i': index }}>
     <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>

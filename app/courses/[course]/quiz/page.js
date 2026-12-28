@@ -4,6 +4,8 @@ import { isRecordId, requireLearnerSession } from '../../../../lib/course-access
 import { Icon } from '../../../icons'
 import { LEARNER_KIND, stateLabel } from './quiz-labels'
 
+export const metadata = { title: 'Quizzes' }
+
 export default async function CourseQuizList({ params }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
