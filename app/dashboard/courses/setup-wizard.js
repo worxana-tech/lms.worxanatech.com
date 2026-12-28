@@ -34,6 +34,23 @@ export function SetupField({ f, value, error, change }) {
   </div>
 }
 
+// The fields of one screen. A screen with several groups shows each group under its own name.
+export function FieldGroups({ step, values, errors, change, disabled, extra }) {
+  const parts = step.parts ?? [step]
+  return parts.map(part => <fieldset key={part.id} className="wizard-fields" disabled={disabled}>
+    {parts.length > 1 && <legend className="topic-part">{part.title}</legend>}
+    {part.fields.map(f => <SetupField key={f.name} f={f} value={values[f.name]} error={errors[f.name]} change={change} />)}
+    {extra(part)}
+  </fieldset>)
+}
+
+// Errors in the order the fields are on screen, so the first one is the first to fix.
+export function inFieldOrder(step, problems) {
+  const order = step.fields.map(f => f.name)
+  const place = name => order.includes(name) ? order.indexOf(name) : order.length
+  return Object.fromEntries(Object.entries(problems).sort(([a], [b]) => place(a) - place(b)))
+}
+
 export function SetupErrors({ errors, go, questions }) {
   return Object.keys(errors).length > 0 && <div className="setup-errors" role="alert">
     <strong>Check these items</strong><ul>{Object.entries(errors).map(([name, message]) =>
@@ -179,7 +196,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     const data = new FormData(form.current)
     const unchanged = !dirty && id && !review && complete(current)
     if (unchanged) data.set('checkOnly', 'yes')
-    const problems = { ...validateStep(current, values, meta, !unchanged), ...fileProblems(data) }
+    const problems = inFieldOrder(current, { ...validateStep(current, values, meta, !unchanged), ...fileProblems(data) })
     setMessage('')
     if (Object.keys(problems).length) {
       validationAttempt.current = true
@@ -256,14 +273,13 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
       <SetupErrors errors={errors} go={target} questions={questions} />
       {!quiz && !meta.finance && ['notifications','review'].includes(topic) && <p className="hint">The Super Admin sets the price</p>}
       {review ? <Summary steps={steps} values={confirmed} edit={move} meta={meta} questions={questions} /> :
-        <fieldset key={topic} className="wizard-fields" disabled={busy}>
-          {current.fields.map(f => <SetupField key={f.name} f={f} value={values[f.name]} error={errors[f.name]} change={change} />)}
-          {!current.fields.length && <p>{values.kind ? 'This quiz type has no scoring rules.' : 'Choose a quiz type in Basics first.'}</p>}
-          {topic === 'time' && values.availability === 'window' && <p className="hint">Enter at least one opening or closing time.</p>}
-          {topic === 'details' && values.thumbnail_url && <img className="picture-preview" alt="Current course picture" src={values.thumbnail_url} />}
-          {topic === 'access' && values.enrolment_kind === 'batches' && <Link href={coursePath + '?view=classes'}>Manage batches ({meta.batchCount})</Link>}
-          {topic === 'certificate' && values.certificate_signature_path && <p className="hint">A signature is on file.</p>}
-        </fieldset>}
+        <FieldGroups key={topic} step={current} values={values} errors={errors} change={change} disabled={busy} extra={({ id: part, fields }) => <>
+          {!fields.length && <p>{values.kind ? 'This quiz type has no scoring rules.' : 'Choose a quiz type in Basics first.'}</p>}
+          {part === 'time' && quiz && values.availability === 'window' && <p className="hint">Enter at least one opening or closing time.</p>}
+          {part === 'details' && values.thumbnail_url && <img className="picture-preview" alt="Current course picture" src={values.thumbnail_url} />}
+          {part === 'access' && values.enrolment_kind === 'batches' && <Link href={coursePath + '?view=classes'}>Manage batches ({meta.batchCount})</Link>}
+          {part === 'certificate' && values.certificate_signature_path && <p className="hint">A signature is on file.</p>}
+        </>} />}
     </div>
     <footer className="wizard-bar quiz-save-bar">
       {review && !live && blocked.length > 0 && <div className="publish-reason">To publish, finish: {blocked.map((step, i) =>

@@ -10,7 +10,21 @@ const yes = (name, label) => choice(name, label, { yes: 'Yes', no: 'No' })
 const dateTime = (name, label) => field(name, label + ' (IST)', 'datetime-local', { optional: true })
 const step = (id, title, ...fields) => ({ id, title, fields: fields.filter(Boolean) })
 
-export function quizSteps(v, { lessons = [] } = {}) {
+// One screen made of several groups of fields, checked and saved together. The rules stay with each group.
+const merged = (id, title, ...parts) => ({ id, title, parts, fields: parts.flatMap(part => part.fields) })
+
+// Quizzes: four steps. Each one is one or more groups of rules.
+export function quizSteps(v, meta) {
+  const parts = Object.fromEntries(quizParts(v, meta).map(part => [part.id, part]))
+  return [
+    merged('basics', 'Basics', parts.basics, parts.prerequisites),
+    merged('attempts', 'Time and attempts', parts.time, parts.attempts, parts.taking),
+    merged('results', 'Scoring and results', parts.scoring, parts.results),
+    step('review', 'Review and publish'),
+  ]
+}
+
+function quizParts(v, { lessons = [] } = {}) {
   const graded = v.kind === 'graded'
   const scored = graded || v.kind === 'practice'
   const modules = Object.fromEntries(lessons.filter(l => l.module_title).map(l => [l.module_title, l.module_title]))
@@ -55,7 +69,6 @@ export function quizSteps(v, { lessons = [] } = {}) {
     }), v.prerequisite === 'lessons' && number('prerequisite_percent', 'Lessons completed (%)', 1, 100),
       v.prerequisite === 'module' && choice('prerequisite_module', 'Module to finish', modules),
       yes('show_rules', 'Show rules before starting')),
-    step('review', 'Review and publish'),
   ]
 }
 
@@ -149,7 +162,6 @@ export function courseSteps(v, { finance }) {
 
 // Settings topics for a course that already exists. Each one is one or more setup steps saved together,
 // so the fields, conditions and checks stay in one place.
-const merged = (id, title, ...parts) => ({ id, title, parts, fields: parts.flatMap(part => part.fields) })
 const TOPIC_STEPS = {
   'about-course': ['About', 'basics', 'details', 'about'],
   'lesson-rules': ['Lesson rules', 'lessons', 'live'],
@@ -225,7 +237,7 @@ export function validateStep(step, v, meta, submitting = false) {
     if (v.opens_at && v.closes_at && v.closes_at <= v.opens_at) errors.closes_at = 'Close the quiz after it opens.'
   }
   if (step.id === 'results' && v.result_timing === 'close' && (v.availability !== 'window' || !v.closes_at))
-    errors.result_timing = 'Set a closing time in Time or choose another release option.'
+    errors.result_timing = 'Set a closing time in Time and attempts or choose another release option.'
   if (step.id === 'about' && v.total_hours) {
     const minutes = Number(v.total_hours) * 60 + Number(v.total_minutes || 0)
     if (minutes < 1 || minutes > 10000) errors.total_hours = 'Enter a duration from 1 to 10,000 minutes.'

@@ -279,3 +279,103 @@ test('course editor: five tabs, settings topics, setup steps and old addresses',
     await owner.waitForURL(/view=settings/)
   })
 })
+
+test('quiz builder: four steps, a half-finished quiz, More and results on a phone', { timeout: 120000 }, async t => {
+  const { owner, admin, open, undo } = await start(t)
+  const course = await makeCourse(undo, { title: 'Staff quiz course', status: 'draft' })
+  const [{ id: source, first_published_at: _first, ...seed }] = await check(db.from('course_quizzes').select('*').eq('kind', 'graded').eq('published', true).not('course_id', 'is', null).limit(1))
+  const addQuiz = async changes => (await check(db.from('course_quizzes').insert({ ...seed, course_id: course, lesson_id: null, published: false, is_final: false, ...changes }).select('id').single())).id
+  undo.push(async () => {
+    const quizzes = await check(db.from('course_quizzes').select('id').eq('course_id', course))
+    await check(db.from('quiz_questions').delete().in('quiz_id', quizzes.map(quiz => quiz.id)))
+    await check(db.from('course_quizzes').delete().eq('course_id', course))
+  })
+  const readQuiz = id => check(db.from('course_quizzes').select('*').eq('id', id).maybeSingle())
+  const base = '/dashboard/courses/' + course + '/quiz/'
+  const wizard = page => shown(page, 'form.wizard')
+
+  await t.test('a half-finished quiz opens at the first step with something missing', async () => {
+    const half = await addQuiz({ title: 'Half quiz', attempt_limit: null, result_timing: null })
+    for (const size of sizes) {
+      await open(owner, base + half, size)
+      await wizard(owner).getByRole('heading', { name: /Step 4 of 4/ }).waitFor()
+      assert.deepEqual(await shown(owner, '.step-strip').getByRole('button').evaluateAll(all => all.map(el => el.textContent.replace('✓ ', ''))),
+        ['Basics', 'Time and attempts', 'Scoring and results', 'Review and publish'])
+      assert.deepEqual(await wizard(owner).locator('.publish-reason button').allTextContents(), ['Time and attempts', 'Scoring and results'])
+      await wizard(owner).locator('.publish-reason button').last().click()
+      await wizard(owner).getByRole('heading', { name: /Step 3 of 4/ }).waitFor()
+      await noSideways(owner, 'quiz step 3')
+      // The old builder left its own marker in the browser, whatever step it was on.
+      await owner.evaluate(key => localStorage.setItem(key, 'cooldown'), 'setup-resume-' + half)
+      await open(owner, base + half, size)
+      await wizard(owner).getByRole('heading', { name: /Step 2 of 4/ }).waitFor()
+      assert.equal(await shown(owner, '.setup-errors').count(), 0)
+      await owner.waitForFunction(() => document.title.startsWith('Half quiz · Staff quiz course'))
+    }
+  })
+
+  await t.test('rules that depend on another step still hold, and the bar never covers the field to fix', async () => {
+    const id = await addQuiz({ title: 'Cross rules', availability: 'always', opens_at: null, closes_at: null })
+    for (const size of sizes) {
+      await open(admin, base + id, size)
+      const form = wizard(admin)
+      await form.getByRole('button', { name: 'Edit Scoring and results' }).click()
+      const before = await readQuiz(id)
+      await form.locator('[name=result_timing][value=close] + span').click()
+      await form.getByRole('button', { name: 'Next', exact: true }).click()
+      await form.locator('.setup-errors').getByText('Set a closing time in Time and attempts or choose another release option.').waitFor()
+      assert.deepEqual(await readQuiz(id), before)
+      const [field, bar] = await admin.evaluate(() => [document.activeElement.closest('.setup-field').querySelector('input:focus').getBoundingClientRect().bottom,
+        [...document.querySelectorAll('.quiz-save-bar')].find(el => el.getClientRects().length).getBoundingClientRect().top])
+      assert.ok(field <= bar, 'the bar covers the field')
+      admin.once('dialog', dialog => dialog.accept())
+      await form.getByRole('button', { name: 'Basics' }).click()
+      await form.getByRole('heading', { name: /Step 1 of 4/ }).waitFor()
+      assert.equal(await form.locator('[name=prerequisite][value=module]').count(), 0, 'no modules, so no module rule')
+    }
+  })
+
+  await t.test('More holds the final assessment and deleting, with the same rules', async () => {
+    const id = await addQuiz({ title: 'More quiz' })
+    await open(owner, base + id, phone)
+    const more = shown(owner, '.quiz-more')
+    assert.equal(await more.getAttribute('open'), null)
+    await more.locator('summary').click()
+    await more.getByRole('button', { name: 'Make it the final assessment' }).click()
+    await shown(owner, '.editor-title').getByText('Final assessment', { exact: true }).waitFor()
+    assert.equal((await readQuiz(id)).is_final, true)
+    await more.locator('summary').click()
+    await more.getByLabel('Quiz title').fill('Wrong name')
+    await more.getByRole('button', { name: 'Delete quiz' }).click()
+    await says(owner, 'Type the quiz title exactly to delete it.')
+    assert.ok(await readQuiz(id))
+    await more.getByLabel('Quiz title').fill('More quiz')
+    await more.getByRole('button', { name: 'Delete quiz' }).click()
+    await says(owner, 'Quiz deleted.')
+    assert.equal(await readQuiz(id), null)
+    const published = await addQuiz({ title: 'Was published' })
+    const [{ id: _question, ...question }] = await check(db.from('quiz_questions').select('*').eq('quiz_id', source).eq('active', true).limit(1))
+    await check(db.from('quiz_questions').insert({ ...question, quiz_id: published }))
+    for (const state of [true, false]) await check(db.from('course_quizzes').update({ published: state }).eq('id', published))
+    assert.ok((await readQuiz(published)).first_published_at)
+    await open(owner, base + published)
+    await more.locator('summary').click()
+    assert.equal(await more.getByRole('button', { name: 'Delete quiz' }).count(), 0)
+  })
+
+  await t.test('results are a table on a desktop and labelled rows on a phone', async () => {
+    const [{ quiz_id }] = await check(db.from('quiz_attempts').select('quiz_id,course_quizzes!inner(course_id)').not('submitted_at', 'is', null).not('course_quizzes.course_id', 'is', null).limit(1))
+    const { course_id } = await readQuiz(quiz_id)
+    for (const size of sizes) {
+      await open(admin, '/dashboard/courses/' + course_id + '/quiz/' + quiz_id + '?view=results', size)
+      const cell = shown(admin, '.quiz-attempts-table td[data-label=Score]').first()
+      await cell.waitFor()
+      assert.equal(await cell.evaluate(el => getComputedStyle(el, '::before').content), size === phone ? '"Score"' : 'none')
+      await noSideways(admin, 'quiz results')
+      await shown(admin, 'main').getByRole('heading', { name: 'Unlock extra attempts' }).waitFor()
+      await open(admin, '/dashboard/courses/' + course_id + '/quiz/' + quiz_id + '?view=questions', size)
+      await shown(admin, '.quiz-tabs').waitFor()
+      await noSideways(admin, 'quiz questions')
+    }
+  })
+})
