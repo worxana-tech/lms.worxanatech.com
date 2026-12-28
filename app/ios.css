@@ -221,6 +221,8 @@ fieldset { background: light-dark(rgb(255 255 255 / .45), rgb(255 255 255 / .03)
 .staff-section-nav a[aria-current] { color: var(--accent); background: var(--surface-solid); }
 input[type="file"]::file-selector-button { background: var(--accent-fill); }
 .text-action { color: var(--accent); }
+.empty-copy .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.1rem; }
+.verified-result { margin-top: 1.25rem; }
 
 /* ---------- Forms ---------- */
 input, textarea, select {
@@ -271,7 +273,7 @@ progress { background: var(--line); }
 .site-footer.is-full nav a:hover { background: none; text-decoration: underline; text-underline-offset: .25em; }
 .site-footer.is-full nav svg { flex: none; width: 1.1rem; height: 1.1rem; }
 @media (max-width: 57rem) {
-  .site-footer.is-full .shell { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: "brand brand" "learn help" "policies help" "social social"; gap: .5rem 1.1rem; }
+  .site-footer.is-full .shell { grid-template-columns: minmax(0, 1fr) fit-content(62%); grid-template-areas: "brand brand" "learn help" "policies help" "social social"; gap: .5rem 1.1rem; }
   .site-footer.is-full .footer-brand { grid-area: brand; }
   .site-footer.is-full nav a { font-size: .86rem; }
   .site-footer.is-full nav:nth-of-type(1) { grid-area: learn; }
@@ -724,6 +726,7 @@ ul.lesson-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; p
 .lesson-grid .lesson-action .button { min-height: 38px; padding: .45rem 1rem; font-size: .88rem; }
 .lesson-grid .lesson-action .button { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
 .lesson-grid .lesson-action .button:hover { background: var(--accent-fill); color: #fff; }
+@media (max-width: 57rem) { .session-actions .button, .lesson-grid .lesson-action .button { min-height: 44px; } }
 .lesson-state { display: grid; place-items: center; inline-size: 2.4rem; block-size: 2.4rem; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
 .lesson-state svg { width: 1.05rem; height: 1.05rem; }
 .lesson-grid > li[data-state="done"] .lesson-state { background: linear-gradient(145deg, #2dd4bf, #0d9488); color: #fff; box-shadow: 0 6px 12px -6px rgb(13 148 136 / .7); }

@@ -1,5 +1,6 @@
 import { CoursePicture } from '../course-picture'
 import Link from 'next/link'
+import { levelName } from '../../lib/course-level'
 import { Icon } from '../icons'
 import { LinkPending } from '../navigation-feedback'
 
@@ -168,7 +169,7 @@ export function EmptyLearning({ suggestions, secondary = false }) {
       <h3>Suggested for you</h3>
       <ul>{suggestions.map((course, index) => <li key={course.id} style={{ '--i': index }}>
         <Link className="stretched-link" href={courseHref(course.id)}>{course.title}</Link>
-        <span className="hint">{[course.level, course.duration, course.price].filter(Boolean).join(' · ')}</span>
+        <span className="hint">{[levelName(course.level), course.duration, course.price].filter(Boolean).join(' · ')}</span>
       </li>)}</ul>
     </div>}
   </section>

@@ -143,6 +143,8 @@ test('visitor and learner screens', { timeout: 240000, concurrency: 2 }, async t
         const footer = page.locator('footer')
         for (const size of sizes) {
           await open('/catalogue', size)
+          const mail = footer.locator('a[href^="mailto:"]')
+          assert.equal(await mail.evaluate(link => { const text = document.createRange(); text.selectNodeContents(link); return text.getClientRects().length }), 1, 'the email stays on one line')
           assert.deepEqual(await footer.locator('nav').evaluateAll(all => all.map(nav => nav.ariaLabel)), ['Learn', 'Help', 'Policies'])
           for (const link of await footer.locator('a').all()) assert.ok((await link.boundingBox()).height >= 43.5, await link.textContent())
         }
@@ -312,6 +314,9 @@ test('visitor and learner screens', { timeout: 240000, concurrency: 2 }, async t
           answer(none)
           await open('/dashboard', size)
           await page.getByRole('heading', { name: 'Find your first course' }).waitFor()
+          const [browse, free] = await Promise.all(['Browse courses', 'Try a free case'].map(name => page.locator('.empty-copy').getByRole('link', { name }).boundingBox()))
+          assert.ok(free.x - browse.x - browse.width >= 8 || free.y >= browse.y + browse.height, 'a gap between the two links')
+          assert.doesNotMatch(await page.locator('.suggestions').innerText(), /beginner|intermediate|advanced/)
           assert.equal(await main().locator('.panel').count(), 1)
           assert.deepEqual((await mainButtons()).map(text => text.trim()), ['Browse courses'])
           await page.getByRole('link', { name: 'Try a free case' }).waitFor()
