@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { getAccountSession } from '../lib/course-access'
 import { BrandMark } from './site-header'
 import { CatalogueBrowser } from './catalogue-browser'
+import { CourseCard } from './course-card'
 import { demoModeEnabled, getDemoCourses, learningPaths } from '../lib/demo-courses'
 import { getCatalogue } from './catalogue-data'
 import { LegacyHomeLinks } from './legacy-home-links'
@@ -50,6 +51,17 @@ function HeroVisual() {
   </div>
 }
 
+function HeroCourses({ courses }) {
+  const shown = courses.slice(0, 3)
+  return <section className="hero-courses" data-count={shown.length} aria-labelledby="hero-courses-title">
+    <h2 id="hero-courses-title" className="sr-only">Courses you can join</h2>
+    <div className="course-list"><ul className="course-cards">
+      {shown.map((course, index) => <CourseCard key={course.id} course={course} index={index} href={`/courses/${course.id}`} />)}
+    </ul></div>
+    <Link className="hero-all" href="/catalogue">{courses.length > 1 ? `See all ${courses.length} courses` : 'See the course list'} <span aria-hidden="true">→</span></Link>
+  </section>
+}
+
 export default async function Home({ searchParams }) {
   const settings = await platformSettings()
   const features = ['video', 'layers', 'clipboard', 'award'].map((icon, i) => ({
@@ -62,6 +74,7 @@ export default async function Home({ searchParams }) {
   const query = await searchParams
   const selected = demo && learningPaths.some(path => path.id === query.path) ? query.path : ''
   const hasCourses = Boolean(courses?.length)
+  const published = !demo && hasCourses
   const featuredCase = '/practice/incident-triage'
   return <main id="main" className="training-home">
     <LegacyHomeLinks />
@@ -85,7 +98,7 @@ export default async function Home({ searchParams }) {
             <span><Icon name="circleCheck" />Certificates</span>
           </p>
         </div>
-        <HeroVisual />
+        {published ? <HeroCourses courses={courses} /> : <HeroVisual />}
       </div>
     </section>
     <div className="shell training-content">
@@ -108,7 +121,7 @@ export default async function Home({ searchParams }) {
           </li>)}
         </ul>
       </section>}
-      <CatalogueBrowser key={selected} courses={courses ?? []} paths={learningPaths} initialPath={selected} message={message} demo={demo} showPractice={false} />
+      {!published && <CatalogueBrowser key={selected} courses={courses ?? []} paths={learningPaths} initialPath={selected} message={message} demo={demo} onHome />}
     </div>
   </main>
 }

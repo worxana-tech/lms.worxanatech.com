@@ -633,7 +633,7 @@ test('demo routes and sample courses are available only in a demo environment', 
     startApp({ ...settings, VERCEL_ENV: '', WORXANA_HOSTED: '1' }),
   ])
   const landing = await html(demo + '/catalogue')
-  assert.match(landing, /Course catalogue/)
+  assert.match(landing, /<h1[^>]*>Courses<\/h1>/)
   assert.match(landing, /6<!-- --> <!-- -->courses/)
   const course = await html(`${demo}/demo/platform-essentials`)
   assert.match(course, /Course outline/)

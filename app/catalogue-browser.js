@@ -1,24 +1,32 @@
 'use client'
 
-import { CoursePicture } from './course-picture'
 import { useState } from 'react'
 import Link from 'next/link'
 import { RetryPage } from './navigation-feedback'
+import { CourseCard } from './course-card'
+import { courseLevels, levelName } from '../lib/course-level'
 
-export function CatalogueBrowser({ courses, paths, initialPath, message, demo, showPractice = true }) {
+export function CatalogueBrowser({ courses, paths, initialPath, message, demo, onHome = false }) {
   const [query, setQuery] = useState('')
   const [path, setPath] = useState(initialPath)
+  const [level, setLevel] = useState('')
+  const levels = onHome ? [] : courseLevels.filter(item => courses.some(course => course.level?.toLowerCase() === item))
+  const Heading = onHome ? 'h2' : 'h1'
   const search = query.trim().toLowerCase()
-  const filtered = courses.filter(course => (!path || course.path === path) &&
+  const filtered = courses.filter(course => (!path || course.path === path) && (!level || course.level?.toLowerCase() === level) &&
     [course.title, course.summary, course.level, course.category].some(value => value?.toLowerCase().includes(search)))
 
   return <section id="catalogue" className="catalogue-section" aria-labelledby="catalogue-title">
     <div className="section-title catalogue-heading">
-      <h2 id="catalogue-title">Course catalogue</h2>
+      <Heading id="catalogue-title">{onHome ? 'Course catalogue' : 'Courses'}</Heading>
       {courses.length > 0 && <label className="catalogue-search">
         <span className="sr-only">Search courses</span>
         <input type="search" placeholder="Search courses" value={query} onChange={event => setQuery(event.target.value)} />
       </label>}
+      {levels.length > 1 && <div className="filter-row level-row" role="group" aria-label="Filter by level">
+        {['', ...levels].map(item => <button key={item} type="button" aria-pressed={level === item}
+          onClick={() => setLevel(item)}>{levelName(item) || 'All'}</button>)}
+      </div>}
     </div>
     {demo && <div className="filter-row" aria-label="Filter by learning path">
       <button type="button" aria-pressed={!path} onClick={() => setPath('')}>All courses</button>
@@ -26,28 +34,14 @@ export function CatalogueBrowser({ courses, paths, initialPath, message, demo, s
         onClick={() => setPath(item.id)}>{item.title}</button>)}
     </div>}
     {courses.length > 0 && <p className="result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'course' : 'courses'}</p>}
-    {filtered.length ? <ul className="catalogue-grid course-cards">{filtered.map((course, index) => {
-      const href = demo ? `/demo/${course.id}` : `/courses/${course.id}`
-      return <li className="training-card course-card" key={course.id} data-theme={course.theme || 'mint'} style={{ '--i': Math.min(index, 8) }}>
-        <div className="course-card-art" data-art={index % 4}>
-          <CoursePicture title={course.title} category={course.category} src={course.thumbnail} loading={index < 3 ? 'eager' : 'lazy'} />
-          <span className="course-card-tag" title={course.category || undefined}>{course.category || 'Course'}</span>
-        </div>
-        <div className="course-card-body">
-          <h3><Link className="stretched-link" href={href}>{course.title}</Link></h3>
-          {course.summary && <p>{course.summary}</p>}
-          <div className="card-footer">
-            <span className="card-facts">{course.price && <strong>{course.price}</strong>}{course.duration && <span>{course.duration}</span>}{course.level && <span>{course.level}</span>}</span>
-            <span className="card-go" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-          </div>
-        </div>
-      </li>
-    })}</ul> : courses.length ? <div className="catalogue-empty">
+    {filtered.length ? <div className="course-list"><ul className="catalogue-grid course-cards">
+      {filtered.map((course, index) => <CourseCard key={course.id} course={course} index={index} href={demo ? `/demo/${course.id}` : `/courses/${course.id}`} />)}
+    </ul></div> : courses.length ? <div className="catalogue-empty">
       <p>No courses match your search or filter.</p>
-      <button className="text-action" type="button" onClick={() => { setPath(''); setQuery('') }}>Clear filters</button>
+      <button className="text-action" type="button" onClick={() => { setPath(''); setLevel(''); setQuery('') }}>Clear filters</button>
     </div> : <div className="catalogue-empty">
       <p>{message || 'Courses will appear here as they are published.'}</p>
-      <div className="catalogue-empty-actions">{message && <RetryPage />}{showPractice && <Link className="button" href="/practice/incident-triage">Try a free case</Link>}
+      <div className="catalogue-empty-actions">{message && <RetryPage />}{!onHome && <Link className="button" href="/practice/incident-triage">Try a free case</Link>}
         <Link href="/contact">Ask about upcoming training</Link></div>
     </div>}
   </section>
