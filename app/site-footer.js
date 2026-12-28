@@ -3,7 +3,7 @@ import { socialNetworks } from '../lib/social-links'
 import { Icon } from './icons'
 
 function Group({ title, children }) {
-  return <nav aria-label={title}><h2>{title}</h2><ul>{children}</ul></nav>
+  return <nav aria-label={title}><p className="footer-title">{title}</p><ul>{children}</ul></nav>
 }
 
 // Staff keep the short footer. Visitors and learners get every public page.

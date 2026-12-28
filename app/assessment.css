@@ -399,6 +399,7 @@ label.batch-pick { cursor: pointer; }
 .batch-option-text > .hint { font-size: .82rem; }
 .batch-option-side { display: grid; justify-items: end; gap: .45rem; }
 .batch-option-side form { margin: 0; }
+.batch-option-side .quiz-chip { max-inline-size: 100%; white-space: normal; }
 .your-batch .batch-option-text { gap: .3rem; }
 @media (max-width: 39rem) {
   .batch-option { grid-template-columns: 1fr; }

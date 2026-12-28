@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { accountLinks, activeLink, analyticsTabs, headerLinks, sectionTabs, staffLinks, tabLinks } from '../app/navigation.js'
 import { staffWaiting } from '../lib/staff-waiting.js'
+import { certificateId } from '../lib/certificate-id.js'
+import { shortDescription } from '../lib/page-text.js'
 
 const account = (role, termsRequired = false) => ({ role, termsRequired })
 const labels = links => links.map(link => link.label)
@@ -154,4 +156,20 @@ test('waiting work: zero is hidden, and an unknown count is reported as a failur
 test('waiting work: a single cancellation request opens its order directly', async () => {
   const one = await staffWaiting(client({ ...five, cancellations: 1 }), 'super_admin')
   assert.equal(one.rows.find(row => row.key === 'cancellations').href, '/dashboard/orders/order-1')
+})
+
+test('a certificate ID is read on its own or from a pasted link, and nothing else', () => {
+  const id = '0a1b2c3d-1111-4222-8333-0123456789ab'
+  for (const text of [id, '  ' + id.toUpperCase() + '\n', 'https://lms.example.org/certificates/' + id, 'lms.example.org/certificates/' + id + '?utm=x',
+    'See https://lms.example.org/certificates/' + id + '/ please']) assert.equal(certificateId(text), id, text)
+  for (const text of ['', '   ', null, undefined, 7, 'abc', id.slice(1), id + 'a', 'https://lms.example.org/courses/' + id,
+    '/certificates/' + id + '0', 'x'.repeat(10000), id + ' '.repeat(10000) + 'x']) assert.equal(certificateId(text), null)
+})
+
+test('page descriptions are one line and end at a word', () => {
+  assert.equal(shortDescription('Two\n  lines'), 'Two lines')
+  for (const text of ['', '  ', null, undefined]) assert.equal(shortDescription(text), undefined)
+  const long = shortDescription('word '.repeat(80))
+  assert.ok(long.length <= 155 && long.endsWith('word…'))
+  assert.ok(shortDescription('x'.repeat(400)).length <= 155)
 })

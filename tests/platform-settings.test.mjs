@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { applyLearningMigrations } from './helpers/learning-schema.mjs'
 import { defaults, sections } from '../lib/platform-fields.js'
 import { paymentDetails } from '../lib/platform-payment.js'
+import { socialError } from '../lib/social-links.js'
 
 const db = new PGlite()
 const id = n => '00000000-0000-4000-9400-00000000000' + n
@@ -68,6 +69,34 @@ test('settings enforce required fields, lengths, contact, tax, UPI and hero form
     await assert.rejects(save(owner, patch), { code: '22023' })
   }
   await save(owner, { support_phone: '+91 91234 56789', invoice_gstin: '37ABCDE1234F1Z5', upi_vpa: 'test@bank', hero_highlight: null })
+})
+
+test('only a Super Admin can set the social addresses, and only real ones are accepted', async () => {
+  const read = async () => (await db.query('select social_linkedin,social_instagram,social_youtube,social_facebook from public.platform_settings')).rows[0]
+  const none = { social_linkedin: null, social_instagram: null, social_youtube: null, social_facebook: null }
+  const good = { social_linkedin: 'https://www.linkedin.com/company/example', social_instagram: 'https://instagram.com/example',
+    social_youtube: 'https://youtu.be/example', social_facebook: 'https://www.facebook.com/example' }
+  assert.deepEqual(await read(), none)
+  for (const [field, value] of Object.entries(good)) {
+    assert.equal(socialError(field, value), null)
+    for (const user of [null, learner, admin]) await assert.rejects(save(user, { [field]: value }), { code: '42501' })
+    await save(owner, { [field]: value })
+    await save(owner, { [field]: value + '-new' })
+    assert.equal((await read())[field], value + '-new')
+    const host = new URL(value).host
+    for (const bad of ['http://' + host + '/a', 'javascript:alert(1)', 'https://example.org/a', 'https://' + host + '.example.org/',
+      'https://example.org/' + host, 'https://user@' + host + '/a', 'https://' + host + '@example.org/', 'https://' + host + '/a b',
+      'https://' + host + '/"onclick="x', 'https://not' + host.replace('www.', '') + '/a', ' ' + value, value + '\n', host + '/a', '']) {
+      if (bad) assert.ok(socialError(field, bad), 'form accepts ' + JSON.stringify(bad))
+      await assert.rejects(save(owner, { [field]: bad }), { code: '22023' }, 'database accepts ' + JSON.stringify(bad))
+    }
+    assert.equal((await read())[field], value + '-new')
+  }
+  const filled = await read()
+  await save(owner, { footer_line: 'Another section' })
+  assert.deepEqual(await read(), filled)
+  for (const field of Object.keys(good)) await save(owner, { [field]: null })
+  assert.deepEqual(await read(), none)
 })
 
 test('platform media allow only Super Admin image uploads and protect referenced objects', async () => {

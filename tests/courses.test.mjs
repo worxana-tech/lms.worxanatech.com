@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { csvCell, financeFilters } from '../lib/finance.js'
 import { orderDisplayStatus } from '../lib/money.js'
 import { parseQuizText, readQuizDocument } from '../lib/word-quiz.js'
+import { orderNumber } from '../lib/order-number.js'
 
 const db = new PGlite()
 const id = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
@@ -328,6 +329,10 @@ test('staff can see learner identity and learning history, but only Super Admin 
   await as(owner, async () => {
     assert.deepEqual((await searchOrders(null, otherCourse)).rows, [{ learner_email: 'learner@example.com' }, { learner_email: 'stranger@example.com' }])
     assert.deepEqual((await searchOrders('learner@', otherCourse)).rows, [{ learner_email: 'learner@example.com' }])
+    const { rows: [{ id: found }] } = await db.query('select id from public.finance_orders($1,$2,null,null,null,null,null)', ['learner@', otherCourse])
+    for (const text of [orderNumber(found), orderNumber(found).toLowerCase(), found]) {
+      assert.ok((await db.query('select id from public.finance_orders(null,null,null,null,null,null,$1)', [text])).rows.some(row => row.id === found), text)
+    }
     const { rows: [{ report }] } = await db.query('select public.finance_summary(null,$1,null,null,null,null,null) report', [otherCourse])
     assert.equal(report.gross, 50000)
     assert.equal(report.refunds, 50000)

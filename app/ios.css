@@ -263,7 +263,7 @@ progress { background: var(--line); }
 .site-footer.is-full .shell { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(auto-fit, minmax(8rem, auto)); align-items: start; gap: 1rem 2.5rem; }
 .site-footer.is-full .footer-brand { padding-top: .1rem; }
 .site-footer.is-full nav { display: block; min-width: 0; }
-.site-footer.is-full h2 { margin: 0 0 .15rem; color: var(--ink); font-family: inherit; font-size: .84rem; font-weight: 680; letter-spacing: 0; line-height: 1.4; }
+.site-footer.is-full .footer-title { margin: 0 0 .15rem; color: var(--ink); font-family: inherit; font-size: .84rem; font-weight: 680; letter-spacing: 0; line-height: 1.4; }
 .site-footer.is-full ul { margin: 0; padding: 0; list-style: none; }
 .site-footer.is-full li { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .site-footer.is-full ul { display: block; }
@@ -278,7 +278,7 @@ progress { background: var(--line); }
   .site-footer.is-full nav:nth-of-type(2) { grid-area: help; }
   .site-footer.is-full nav:nth-of-type(3) { grid-area: policies; }
   .site-footer.is-full nav:nth-of-type(4) { grid-area: social; }
-  .site-footer.is-full nav:nth-of-type(4) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .site-footer.is-full nav:nth-of-type(4) .footer-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .site-footer.is-full nav:nth-of-type(4) ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.1rem; }
 }
 .footer-brand strong { color: var(--ink); }
@@ -301,6 +301,7 @@ progress { background: var(--line); }
 /* ==========================================================================
    Shared building blocks
    ========================================================================== */
+.stretched-link.transition-link { position: static; }
 .stretched-link::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .stagger > *, .course-tiles > *, .cert-gallery > *, .suggestions li {
   animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms + 60ms);

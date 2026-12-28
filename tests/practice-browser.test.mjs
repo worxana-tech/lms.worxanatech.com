@@ -45,6 +45,7 @@ test('guests can discover a case, retry a decision and continue through all thre
     }
     await page.getByRole('link', { name: 'Back to the practice desk' }).click()
     await page.waitForURL(app + '/practice')
+    await page.locator('.case-card').first().waitFor()
     assert.equal(await page.locator('.case-card').count(), 3)
     assert.equal((await page.request.get(app + '/practice/unknown')).status(), 404)
 
