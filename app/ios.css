@@ -587,7 +587,7 @@ progress { background: var(--line); }
 /* Public Home: real courses in place of the drawn phone. */
 .hero-courses { position: relative; z-index: 1; display: grid; gap: .9rem; min-width: 0; }
 .hero-courses .course-cards { padding: 0; list-style: none; }
-.hero-courses .training-card.course-card { background: light-dark(#fff, #14141e); }
+.hero-courses .training-card.course-card { background: var(--surface-solid); }
 @media (max-width: 40rem) { .hero-courses .course-card-art { width: 4.9rem; } .catalogue-page .card-length { display: none; } .course-list .card-facts { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; } }
 .hero-all { display: inline-flex; align-items: center; justify-self: start; gap: .35rem; min-height: 44px; color: #fff; font-weight: 620; text-decoration: none; }
 .hero-all:hover { color: #fff; text-decoration: underline; text-underline-offset: .25em; }
