@@ -33,22 +33,22 @@ export async function saveSettings(section, previous, form) {
   for (const [field, label, limit] of sections[section]) {
     const value = form.get(field)
     if (typeof value !== 'string' || value.trim().length > limit || (requiredFields.includes(field) && !value.trim())) {
-      return { error: 'Check ' + label + ' and try again.' }
+      return { error: 'Check ' + label + ' and try again.', field }
     }
     changes[field] = value.trim() || null
     const problem = socialError(field, changes[field])
-    if (problem) return { error: problem }
+    if (problem) return { error: problem, field }
   }
   if (changes.invoice_gstin) changes.invoice_gstin = changes.invoice_gstin.toUpperCase()
   if (changes.hero_highlight && !changes.hero_headline?.endsWith(changes.hero_highlight)) {
-    return { error: 'The highlighted text must match the end of the headline.' }
+    return { error: 'The highlighted text must match the end of the headline.', field: 'hero_highlight' }
   }
   const files = []
   for (const [field, label] of images[section] || []) {
     const file = form.get(field)
     if (file?.size) {
       const bytes = await validateImage(field, file)
-      if (!bytes) return { error: label + ' needs a valid PNG, JPEG or WebP within the size limit.' }
+      if (!bytes) return { error: label + ' needs a valid PNG, JPEG or WebP within the size limit.', field }
       files.push({ field, bytes, type: file.type })
     } else if (form.get(field + '_choice') === 'remove') changes[field] = null
   }
@@ -57,7 +57,7 @@ export async function saveSettings(section, previous, form) {
     if (current.unavailable) return { error: 'Reload the payment settings before saving.' }
     if (current.qr_path && !files.length && changes.qr_path !== null &&
         paymentDetails(current).vpa !== paymentDetails(changes).vpa) {
-      return { error: 'Replace or remove the existing QR when changing the UPI ID.' }
+      return { error: 'Replace or remove the existing QR when changing the UPI ID.', field: 'qr_path' }
     }
   }
   const bucket = client.storage.from('platform-media')

@@ -671,3 +671,88 @@ test('marking: quiz results to release', { timeout: 120000 }, async t => {
     assert.notEqual((await page.request.get(app + '/api/staff-waiting')).status(), 200)
   })
 })
+
+test('platform settings open one topic at a time', { timeout: 100000 }, async t => {
+  const { app, owner: page, admin, open, undo } = await start(t)
+  const topics = ['Brand', 'Support contact', 'Invoices', 'Payments', 'Home page']
+  const current = () => shown(page, '.quiz-tabs a[aria-current]').innerText()
+  const [saved] = await check(db.from('platform_settings').select('*').limit(1))
+  undo.push(() => check(db.from('platform_settings').update({ footer_line: saved.footer_line, support_phone: saved.support_phone }).eq('id', saved.id)))
+
+  await t.test('each topic has its address, one form and its own Save', async () => {
+    for (const size of sizes) for (const [index, id] of ['brand', 'support', 'invoices', 'payments', 'home'].entries()) {
+      await open(page, '/dashboard/settings?topic=' + id, size)
+      assert.deepEqual(await shown(page, '.quiz-tabs a').allInnerTexts(), topics)
+      assert.equal(await current(), topics[index])
+      assert.equal(await shown(page, 'main form').count(), 1)
+      await shown(page, 'main').getByRole('button', { name: 'Save ' + topics[index].toLowerCase(), exact: true }).waitFor()
+      await noSideways(page, 'settings ' + id)
+    }
+  })
+
+  await t.test('old # links open their topic, also when already on the page', async () => {
+    for (const [id, label] of [['support', 'Support contact'], ['invoices', 'Invoices'], ['payments', 'Payments'], ['home', 'Home page'], ['brand', 'Brand']]) {
+      await page.goto('about:blank')
+      await open(page, '/dashboard/settings#' + id, desktop)
+      await page.waitForURL(at => at.searchParams.get('topic') === id)
+      await shown(page, '.quiz-tabs a[aria-current]').filter({ hasText: label }).waitFor()
+    }
+    await page.evaluate(() => { location.hash = '#invoices' })
+    await shown(page, '.quiz-tabs a[aria-current]').filter({ hasText: 'Invoices' }).waitFor()
+  })
+
+  await t.test('an empty setting says Not set and stays empty', async () => {
+    await open(page, '/dashboard/settings?topic=invoices', phone)
+    const label = shown(page, 'label').filter({ hasText: 'GSTIN' })
+    assert.equal(await label.locator('input').inputValue(), saved.invoice_gstin ?? '')
+    if (!saved.invoice_gstin) await label.getByText('Not set').waitFor()
+  })
+
+  await t.test('leaving with typed text asks first, saving stays on the topic', async () => {
+    await open(page, '/dashboard/settings?topic=brand', desktop)
+    await page.getByLabel('Footer line').fill('Topic test footer')
+    let asked = 0
+    const refuse = dialog => { asked++; return dialog.dismiss() }
+    page.on('dialog', refuse)
+    await shown(page, '.quiz-tabs a').filter({ hasText: 'Invoices' }).click()
+    assert.equal(asked, 1)
+    assert.equal(await current(), 'Brand')
+    assert.equal(await page.getByLabel('Footer line').inputValue(), 'Topic test footer')
+    await page.getByRole('button', { name: 'Save brand' }).click()
+    await says(page, 'Brand saved.')
+    assert.equal(await current(), 'Brand')
+    assert.equal((await check(db.from('platform_settings').select('footer_line').eq('id', saved.id).single())).footer_line, 'Topic test footer')
+    await shown(page, '.quiz-tabs a').filter({ hasText: 'Support contact' }).click()
+    await page.waitForURL(at => at.searchParams.get('topic') === 'support')
+    assert.equal(asked, 1, 'nothing to warn about after saving')
+    page.off('dialog', refuse)
+  })
+
+  await t.test('a refused save keeps the text, gives the reason and goes to the field', async () => {
+    await open(page, '/dashboard/settings?topic=support', phone)
+    const linkedin = page.getByLabel('LinkedIn')
+    await shown(page, 'summary').filter({ hasText: 'Social links' }).click()
+    await page.getByLabel('Phone').fill('+91 90000 00000')
+    await linkedin.fill('https://example.com/not-linkedin')
+    await shown(page, 'summary').filter({ hasText: 'Social links · 1 of 4 set' }).click()
+    await page.getByRole('button', { name: 'Save support contact' }).click()
+    await shown(page, '.form-error[role=alert]').waitFor()
+    assert.equal(await linkedin.inputValue(), 'https://example.com/not-linkedin')
+    assert.equal(await page.getByLabel('Phone').inputValue(), '+91 90000 00000')
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'social_linkedin')
+    assert.equal((await check(db.from('platform_settings').select('support_phone').eq('id', saved.id).single())).support_phone, saved.support_phone)
+  })
+
+  await t.test('the home page cards open on their own and save with the topic', async () => {
+    await open(page, '/dashboard/settings?topic=home', phone)
+    assert.equal(await shown(page, '[name^=card_]').count(), 0)
+    await shown(page, 'summary').filter({ hasText: 'Card 2' }).click()
+    assert.equal(await page.locator('[name=card_2_title]').inputValue(), saved.card_2_title ?? '')
+    assert.equal(await shown(page, '[name^=card_]').count(), 2)
+  })
+
+  await t.test('an Admin has no settings', async () => {
+    for (const path of ['/dashboard/settings', '/dashboard/settings?topic=payments']) assert.equal((await open(admin, path, desktop)).status(), 404)
+  })
+  assert.ok(app)
+})
