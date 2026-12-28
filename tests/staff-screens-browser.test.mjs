@@ -386,7 +386,7 @@ test('one learner: tabs, actions under More, and finance only for the Super Admi
   const { user } = await check(db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: 'Staff Screens Learner' } }))
   const course = await makeCourse(undo, { title: 'Learner tabs course', status: 'published' })
   undo.push(async () => {
-    for (const table of ['course_access_history', 'course_enrolments']) await check(db.from(table).delete().eq('learner_id', user.id))
+    for (const table of ['course_access_history', 'course_enrolments', 'course_orders']) await check(db.from(table).delete().eq('learner_id', user.id))
   })
   const base = '/dashboard/learners/' + user.id
   const enrolment = () => check(db.from('course_enrolments').select('*').eq('learner_id', user.id).eq('course_id', course).maybeSingle())
@@ -443,6 +443,23 @@ test('one learner: tabs, actions under More, and finance only for the Super Admi
     await row.getByRole('button', { name: 'Revoke access' }).click()
     await shown(owner, '.learner-rows').getByText(/^Revoked/).waitFor()
     assert.ok((await enrolment()).revoked_at)
+  })
+
+  await t.test('paid access that was revoked is restored from the Courses tab, by the Super Admin only', async () => {
+    const order = await check(db.from('course_orders').insert({ course_id: course, learner_id: user.id, amount_paise: 100000,
+      item_title: 'Learner tabs course', status: 'approved' }).select('id').single())
+    await check(db.from('course_enrolments').update({ source_order_id: order.id, revoked_at: new Date().toISOString() }).eq('learner_id', user.id).eq('course_id', course))
+    await open(admin, base, desktop)
+    await shown(admin, '.learner-rows').getByText(/^Revoked/).waitFor()
+    assert.equal(await admin.getByText('Restore paid access').count(), 0)
+    await open(owner, base, desktop)
+    const row = shown(owner, '.learner-rows > li').filter({ hasText: 'Learner tabs course' }).first()
+    assert.equal(await row.getByRole('button', { name: 'Restore access' }).isVisible(), false)
+    await row.getByText('More', { exact: true }).click()
+    await row.getByLabel('Reason').fill('Paid, revoked by mistake')
+    await row.getByRole('button', { name: 'Restore access' }).click()
+    await saved(owner, 'courses')
+    assert.equal((await enrolment()).revoked_at, null)
   })
 
   await t.test('certificate and account actions work from their tab', async () => {
