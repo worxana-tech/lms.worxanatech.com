@@ -2,12 +2,11 @@
 .analytics-page { display: grid; gap: 1.1rem; }
 .analytics-page > * { min-width: 0; }
 
-.analytics-tabs, .analytics-grain { display: flex; flex-wrap: wrap; gap: .35rem; }
-.analytics-tabs a, .analytics-grain a {
-  display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; font-weight: 650;
-  color: var(--muted); text-decoration: none; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
-}
-.analytics-tabs a[aria-current], .analytics-grain a[aria-current] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.analytics-now { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: 0; }
+.analytics-now dl { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: 0; }
+.analytics-now dl div { display: flex; gap: .35rem; }
+.analytics-now dd { margin: 0; font-weight: 700; color: var(--ink); }
+
 .analytics-grain { margin-block-end: .6rem; }
 
 .analytics-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; padding: 1rem 1.1rem; }

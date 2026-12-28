@@ -2,45 +2,39 @@
 
 import { useBrand } from './brand-context'
 
+import Form from 'next/form'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { createContext, useContext, useLayoutEffect, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { signOut } from './account/actions'
 import { Icon } from './icons'
 import { LinkPending } from './navigation-feedback'
 import { NotificationFeed } from './notification-feed'
-import { isActive, publicLinks, tabLinks, workspaceLinks } from './navigation'
+import { accountLinks, activeLink, headerLinks, isLearner, isStaff, staffLinks, tabLinks } from './navigation'
 import { Sheet } from './sheet'
-import { ThemeToggle } from './theme-toggle'
+import { WaitingButton } from './staff-waiting'
+import { DarkModeItem, ThemeToggle } from './theme-toggle'
 
-function NavigationLink({ item, path, prefetch, showIcon = false }) {
-  const active = isActive(item, path)
-  return <Link className="transition-link" href={item.href} prefetch={prefetch}
-    aria-current={active ? (path === item.href ? 'page' : 'location') : undefined}>
-    {showIcon && item.icon && <Icon name={item.icon} />}<span>{item.label}</span><LinkPending />
-  </Link>
-}
-
-function WorkspaceLinks({ role, path, prefetch }) {
-  return workspaceLinks(role).map(group => <div className="navigation-group" key={group.links[0].href}>
-    {group.label && <p>{group.label}</p>}
-    {group.links.map(item => <NavigationLink key={item.href} item={item} path={path} prefetch={prefetch} showIcon />)}
-  </div>)
+function NavigationLinks({ links, path, showIcon = false }) {
+  const active = activeLink(links, path)
+  return links.map(item => <Link key={item.href} className="transition-link" href={item.href} prefetch={item.prefetch}
+    aria-current={item === active ? 'page' : undefined}>
+    {showIcon && <Icon name={item.icon} />}<span>{item.label}</span><LinkPending />
+  </Link>)
 }
 
 export function WorkspaceSidebar({ role }) {
   const path = usePathname()
   return <aside className="workspace-sidebar">
-    <nav aria-label={role === 'learner' ? 'Learning navigation' : 'Staff navigation'}>
-      <WorkspaceLinks role={role} path={path} />
-    </nav>
+    <nav className="navigation-group" aria-label="Staff navigation"><NavigationLinks links={staffLinks(role)} path={path} showIcon /></nav>
   </aside>
 }
 
-function Brand() {
+function Brand({ account }) {
   const brand = useBrand()
-  return <Link href="/" className="brand" aria-label={brand.full + ' home'}>
+  const [href, place] = isLearner(account) ? ['/dashboard', ' learning home'] : isStaff(account) ? ['/dashboard', ' overview'] : ['/', ' home']
+  return <Link href={href} className="brand" aria-label={brand.full + place}>
     <BrandMark />
     <span>{brand.short}{brand.product && <span className="brand-product">{brand.product}</span>}</span>
   </Link>
@@ -76,32 +70,47 @@ function initialsOf(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || 'W'
 }
 
-// Small popover menu. Closes on outside press, Escape and navigation.
-function AccountMenu({ account, workspaceLabel }) {
+// Small popover menu. Closes on outside press, Escape, leaving it with Tab and navigation.
+function AccountMenu({ account }) {
   const ref = useRef(null)
+  const focusFirst = useRef(false)
   const [open, setOpen] = useState(false)
+  const items = () => [...(ref.current?.querySelectorAll('[role^="menuitem"]') ?? [])]
   useEffect(() => {
     if (!open) return
+    if (focusFirst.current) items()[0]?.focus()
     const outside = event => { if (!ref.current?.contains(event.target)) setOpen(false) }
     const escape = event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [open])
-  return <div className="identity-menu" ref={ref}>
+  function move(event) {
+    const list = items()
+    const index = list.indexOf(document.activeElement)
+    const next = { ArrowDown: (index + 1) % list.length, ArrowUp: (index <= 0 ? list.length : index) - 1, Home: 0, End: list.length - 1 }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    list[next]?.focus()
+  }
+  const { before, after } = accountLinks(account)
+  const row = item => <Link key={item.href} role="menuitem" href={item.href} prefetch={false}><Icon name={item.icon} />{item.label}</Link>
+  return <div className="identity-menu" ref={ref}
+    onBlur={event => { if (event.relatedTarget && !ref.current?.contains(event.relatedTarget)) setOpen(false) }}>
     <button type="button" className="identity-button" aria-expanded={open} aria-haspopup="menu" aria-label="Account menu"
-      onClick={() => setOpen(value => !value)}>
+      onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); if (open) items()[0]?.focus(); else { focusFirst.current = true; setOpen(true) } } }}
+      onClick={event => { focusFirst.current = event.detail === 0; setOpen(value => !value) }}>
       <span className="identity-initials" aria-hidden="true">{initialsOf(account.name)}</span>
       <span className="identity-name">{account.name.trim().split(/\s+/)[0]}</span>
       <svg className="identity-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
-    {open && <m.div className="navigation-popover" role="menu" onClick={event => { if (event.target.closest('a')) setOpen(false) }}
+    {open && <m.div className="navigation-popover" role="menu" aria-label="Account" onKeyDown={move}
+      onClick={event => { if (event.target.closest('a')) setOpen(false) }}
       initial={{ opacity: 0, y: -6, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
       <p className="account-menu-name">{account.name}</p>
-      {!account.termsRequired && <>
-        <Link role="menuitem" href="/dashboard" prefetch={false}><Icon name="home" />{workspaceLabel}</Link>
-        <Link role="menuitem" href="/dashboard/profile" prefetch={false}><Icon name="user" />Profile</Link>
-      </>}
+      {before.map(row)}
+      {!account.termsRequired && <DarkModeItem />}
+      {after.map(row)}
       <form action={signOut}><button role="menuitem" type="submit"><Icon name="logout" />Sign out</button></form>
     </m.div>}
   </div>
@@ -119,16 +128,27 @@ function NotificationButton() {
   </>
 }
 
+function StaffSearch({ field }) {
+  return <>
+    {field && <Form className="header-search" action="/dashboard/search" role="search" prefetch={false}>
+      <Icon name="search" />
+      <input type="search" name="search" aria-label="Search the workspace" placeholder="Search" maxLength={120} />
+    </Form>}
+    <Link className={'icon-button header-search-link' + (field ? '' : ' always')} href="/dashboard/search" prefetch={false} aria-label="Search the workspace">
+      <Icon name="search" /></Link>
+  </>
+}
+
 function TabBar({ account, path }) {
   const { tabs, more } = tabLinks(account)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
-  const moreActive = more?.some(item => isActive(item, path))
-  const items = more ? [...tabs, { label: 'More', icon: 'more', more: true }] : tabs
+  const current = activeLink([...tabs, ...more], path)
+  const items = more.length ? [...tabs, { label: 'More', icon: 'more', more: true }] : tabs
   return <>
     <nav className="tab-bar" aria-label="Tab bar">
       {items.map(item => {
-        const active = item.more ? moreActive : isActive(item, path)
+        const active = item.more ? more.includes(current) : item === current
         const inner = <>
           {active && <m.span layoutId="tab-bubble" className="tab-bubble" aria-hidden="true"
             transition={{ type: 'spring', stiffness: 480, damping: 36, mass: .7 }} />}
@@ -140,15 +160,9 @@ function TabBar({ account, path }) {
           : <Link key={item.href} href={item.href} className="tab-item" aria-current={active ? 'page' : undefined}>{inner}</Link>
       })}
     </nav>
-    {more && <Sheet open={moreOpen} onClose={closeMore} title="More" side="bottom">
+    {more.length > 0 && <Sheet open={moreOpen} onClose={closeMore} title="More" side="bottom">
       <nav className="sheet-links" aria-label="More pages" onClick={event => { if (event.target.closest('a')) closeMore() }}>
-        {more.map(item => <Link key={item.href} href={item.href} aria-current={isActive(item, path) ? 'page' : undefined}>
-          <Icon name={item.icon} /><span>{item.label}</span><Icon name="chevronRight" className="row-chevron" />
-        </Link>)}
-      </nav>
-      <p className="sheet-section">Public site</p>
-      <nav className="sheet-links" aria-label="Public site" onClick={event => { if (event.target.closest('a')) closeMore() }}>
-        {publicLinks(account).filter(item => !['/', '/dashboard'].includes(item.href)).map(item => <Link key={item.href} href={item.href}>
+        {more.map(item => <Link key={item.href} href={item.href} aria-current={item === current ? 'page' : undefined}>
           <Icon name={item.icon} /><span>{item.label}</span><Icon name="chevronRight" className="row-chevron" />
         </Link>)}
       </nav>
@@ -156,46 +170,29 @@ function TabBar({ account, path }) {
   </>
 }
 
-// The course page has already checked access. Share only the active path with
-// the persistent menus, clearing it when this page leaves the screen.
-const CourseNavigation = createContext(null)
-
-export function EnrolledCourse({ course }) {
-  const setPath = useContext(CourseNavigation)
-  useLayoutEffect(() => {
-    setPath('/courses/' + course)
-    return () => setPath(null)
-  }, [course, setPath])
-  return null
-}
-
 export function SiteHeader({ account, demo, children }) {
-  const [enrolledPath, setEnrolledPath] = useState(null)
   const path = usePathname()
   const accountPage = path === '/account' || path.startsWith('/account/')
-  const learner = account?.role === 'learner' && !account.termsRequired
-  const workspaceLabel = account?.role === 'learner' ? 'My learning' : 'Workspace'
-  const links = publicLinks(account)
-  const menuPath = learner && path === enrolledPath ? '/dashboard' : path
+  const learner = isLearner(account)
+  const staff = isStaff(account)
+  const links = headerLinks(account, path, demo)
   return <>
     <header className="site-header centre-header">
       <div className="shell header-bar">
-        <Brand />
-        <nav className="centre-nav" aria-label="Main navigation">
-          {links.map(item => <NavigationLink key={item.href} item={item} path={menuPath} />)}
-          {account && !learner && !account.termsRequired && <NavigationLink item={{ label: workspaceLabel, href: '/dashboard' }} path={path} />}
-          {demo && <NavigationLink item={{ label: 'Demo', href: '/demo/roles' }} path={path} prefetch={false} />}
-        </nav>
+        <Brand account={account} />
+        {links.length > 0 && <nav className="centre-nav" aria-label="Main navigation"><NavigationLinks links={links} path={path} /></nav>}
         <div className="header-controls">
-          <ThemeToggle />
+          {!learner && !staff && <ThemeToggle />}
           {!account ? !accountPage && <Link className="button header-sign-in transition-link" href="/account">Sign in<LinkPending /></Link> : <>
+            {staff && <StaffSearch field={links.length === 0} />}
             {learner && <NotificationButton key={'notifications:' + path} />}
-            <AccountMenu key={'account:' + path} account={account} workspaceLabel={workspaceLabel} />
+            {staff && <WaitingButton />}
+            <AccountMenu key={'account:' + path} account={account} />
           </>}
         </div>
       </div>
     </header>
-    <TabBar account={account} path={menuPath} />
-    <CourseNavigation value={setEnrolledPath}>{children}</CourseNavigation>
+    <TabBar account={account} path={path} />
+    {children}
   </>
 }

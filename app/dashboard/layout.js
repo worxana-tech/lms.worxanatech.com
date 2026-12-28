@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { requireLearnerSession } from '../../lib/course-access'
+import { StaffTabs } from '../section-tabs'
 import { WorkspaceSidebar } from '../site-header'
 
 export default async function WorkspaceLayout({ children }) {
@@ -12,8 +13,9 @@ export default async function WorkspaceLayout({ children }) {
   if (role === 'admin' && (['orders', 'commerce', 'access', 'drive-sharing', 'settings'].includes(section)
     || (section === 'courses' && route.searchParams.get('view') === 'access'))) notFound()
   if (role === 'learner' && section && !['orders', 'learning', 'practice', 'progress', 'certificates', 'profile'].includes(section)) notFound()
-  return <div className="shell centre-workspace">
-    <WorkspaceSidebar role={role} />
-    <div className="workspace-body">{children}</div>
+  const learner = role === 'learner'
+  return <div className={learner ? 'shell centre-workspace one-column' : 'shell centre-workspace'}>
+    {!learner && <WorkspaceSidebar role={role} />}
+    <div className="workspace-body">{!learner && <StaffTabs role={role} />}{children}</div>
   </div>
 }

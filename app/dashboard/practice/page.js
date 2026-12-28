@@ -40,7 +40,7 @@ async function StaffPractice({ client, status }) {
   const { data, error } = await client.rpc('staff_practice_sets')
   if (error) throw new Error('Practice sets could not load')
   return <main id="main" className="dashboard-overview practice-staff">
-    <PageHeading section="Teaching" title="Practice"
+    <PageHeading section="Courses" title="Practice"
       description="Practice sets let learners test themselves as often as you allow. They never count toward grades, progress or certificates.">
       <Link className="button" href="/dashboard/practice?view=create"><Icon name="plus" />Create practice set</Link>
     </PageHeading>

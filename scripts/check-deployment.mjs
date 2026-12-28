@@ -40,7 +40,7 @@ if (cookie) {
   assert.ok(origin.origin === production || (origin.origin === process.env.SMOKE_LOCAL_ORIGIN &&
     ['localhost','127.0.0.1'].includes(origin.hostname)), 'Refusing to send the cookie to another host')
   const routes = process.env.SMOKE_DETAILS_ONLY === '1' ? [] : ['', '/courses', '/learners', '/marking', '/certificate-requests', '/paths', '/orders',
-    '/commerce', '/settings', '/access', '/drive-sharing', '/profile']
+    '/commerce', '/settings', '/access', '/access?view=log', '/search?search=worxana', '/drive-sharing', '/profile']
   const extra = (process.env.SMOKE_DASHBOARD_PATHS || '').split(',').filter(Boolean)
   for (const path of extra) {
     assert.ok(/^\/dashboard\/[a-z0-9/?=&_-]+$/i.test(path), 'Expected a dashboard path')
@@ -55,7 +55,7 @@ if (cookie) {
     const headers = performance.now()
     const html = await response.text()
     const end = performance.now()
-    assert.ok(response.ok && html.includes('/dashboard/access') && html.includes('<h1') &&
+    assert.ok(response.ok && html.includes('/dashboard/settings') && html.includes('<h1') &&
       !/NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|Application error|could not be loaded/i.test(html),
     'Expected signed-in Super Admin content for ' + label(path) + ' (check session and permissions)')
     return { ttfb: headers - start, complete: end - start }

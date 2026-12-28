@@ -24,7 +24,7 @@ export default async function DriveSharing({ searchParams }) {
   const notice = typeof query.status === 'string' && Object.hasOwn(messages, query.status) ? messages[query.status] : ''
 
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Account access" title="Remove Drive access" description="Remove access in Google Drive, then confirm it here." />
+    <PageHeading section="Settings" title="Remove Drive access" description="Remove access in Google Drive, then confirm it here." />
     {notice && <p className="notice" role="status">{notice}</p>}
     {error ? <p className="notice" role="alert">The Drive sharing list could not be loaded.</p>
       : data.length ? <ul className="order-list" aria-label="Drive sharing to remove">

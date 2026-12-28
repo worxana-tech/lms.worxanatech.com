@@ -9,6 +9,8 @@ import { formatInr } from '../../../lib/money'
 import { pageNumber } from '../../../lib/paging'
 import { platformSettings } from '../../../lib/platform-settings'
 import { Icon } from '../../icons'
+import { analyticsTabs } from '../../navigation'
+import { SectionTabs } from '../../section-tabs'
 import { PageHeading } from '../heading'
 import { Paging } from '../paging'
 import { BarChart, LineChart, StepBars } from './charts'
@@ -41,19 +43,22 @@ export default async function AnalyticsPage({ searchParams }) {
   ])
   if (filters.batch && !(batches?.data ?? []).some(batch => batch.id === filters.batch)) filters.batch = null
   const page = pageNumber(query.page)
-  return <main id="main" className="shell workspace-page analytics-page">
-    <PageHeading section="Insights" title="Analytics"
+  return <>
+    {owner && <SectionTabs label="Analytics views" tabs={analyticsTabs.map(({ label, tab }) =>
+      ({ label, href: analyticsHref(filters, { tab }), current: filters.tab === tab }))} />}
+    <main id="main" className="shell workspace-page analytics-page">
+    <PageHeading section="Analytics" title="Analytics"
       description={`${periodLabel(filters)} · India time. Practice never counts toward grades, so it is shown on its own.`} />
-    {owner && <nav className="analytics-tabs" aria-label="Analytics views">
-      <Link href={analyticsHref(filters, { tab: 'overview' })} aria-current={filters.tab === 'overview' ? 'page' : undefined}>Learning</Link>
-      <Link href={analyticsHref(filters, { tab: 'revenue' })} aria-current={filters.tab === 'revenue' ? 'page' : undefined}>Revenue</Link>
-    </nav>}
     <Filters filters={filters} courses={courses.data ?? []} batches={batches?.data ?? []} />
     {filters.invalid && <p className="notice" role="status">Choose a start and end date up to 400 days apart. Showing the last 30 days.</p>}
+    {filters.tab === 'overview' && <Suspense fallback={<p className="hint analytics-now">Right now, whatever the filters: counting…</p>}>
+      <RightNow client={client} />
+    </Suspense>}
     <Suspense key={JSON.stringify([filters, page])} fallback={<p className="notice" role="status" data-route-loading>Counting…</p>}>
       {filters.tab === 'revenue' ? <Revenue client={client} filters={filters} /> : <Learning client={client} filters={filters} page={page} />}
     </Suspense>
-  </main>
+    </main>
+  </>
 }
 
 function Filters({ filters, courses, batches }) {
@@ -134,6 +139,21 @@ function Rows({ caption, columns, rows }) {
       </tr>)}</tbody>
     </table>
   </div>
+}
+
+// Today's totals. They have no period, so the filters above never change them.
+async function RightNow({ client }) {
+  const [published, drafts, summary] = await Promise.all([
+    client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'published'),
+    client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
+    client.rpc('staff_learning_summary'),
+  ])
+  const items = [['Published courses', published.count], ['Draft courses', drafts.count],
+    ['Learners with a course', summary.data?.active_learners], ['Certificates issued', summary.data?.certificates]]
+  return <section className="hint analytics-now" aria-label="Right now">
+    <strong>Right now, whatever the filters</strong>
+    <dl>{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value == null ? '–' : count(value)}</dd></div>)}</dl>
+  </section>
 }
 
 async function Learning({ client, filters, page }) {

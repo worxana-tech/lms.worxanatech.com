@@ -1,87 +1,120 @@
-// One navigation model drives the header, the desktop sidebar and the phone tab bar.
+// The only list of menu links. It drives the header, the staff side menu, the
+// phone tab bar, the name menu and the tab rows inside a link.
 
-export function publicLinks(account) {
-  const learner = account?.role === 'learner' && !account.termsRequired
-  return [
-    { label: 'Home', learner, href: learner ? '/dashboard' : '/', icon: 'home', exact: true },
-    { label: 'Practice', href: learner ? '/dashboard/practice' : '/practice', icon: 'target' },
-    { label: 'Courses', learner, href: '/catalogue', match: '/courses', icon: 'compass' },
-    { label: 'Learning paths', href: '/learning-paths', icon: 'route' },
-  ]
-}
-
-const learnerLinks = [
-  { label: 'Home', href: '/dashboard', icon: 'home', exact: true },
-  { label: 'My courses', href: '/dashboard/learning', icon: 'book' },
-  { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
-  { label: 'My progress', href: '/dashboard/progress', icon: 'chart' },
-  { label: 'Certificates', href: '/dashboard/certificates', icon: 'award' },
-  { label: 'My orders', href: '/dashboard/orders', icon: 'wallet' },
-  { label: 'Profile', href: '/dashboard/profile', icon: 'user' },
+const courseTabs = [
+  { label: 'All courses', href: '/catalogue' },
+  { label: 'Learning paths', href: '/learning-paths' },
 ]
 
-export function workspaceLinks(role) {
-  if (role === 'learner') return [{ links: learnerLinks }]
-  return [
-    { links: [
-      { label: 'Overview', href: '/dashboard', icon: 'grid', exact: true },
-      { label: 'Analytics', href: '/dashboard/analytics', icon: 'chart' },
-    ] },
-    { label: 'Teaching', links: [
-      { label: 'Courses', href: '/dashboard/courses', icon: 'book' },
-      { label: 'Learning paths', href: '/dashboard/paths', icon: 'route' },
-      { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
-      { label: 'Marking', href: '/dashboard/marking', icon: 'pen' },
-      { label: 'Certificate requests', href: '/dashboard/certificate-requests', icon: 'award' },
-    ] },
-    { label: 'People', links: [{ label: 'Learners', href: '/dashboard/learners', icon: 'users' }] },
-    ...(role === 'super_admin' ? [
-      { label: 'Finance', links: [
-        { label: 'Payments', href: '/dashboard/orders', icon: 'wallet' },
-        { label: 'Coupons', href: '/dashboard/commerce', icon: 'tag' },
-      ] },
-      { label: 'Platform', links: [
-        { label: 'Platform settings', href: '/dashboard/settings', icon: 'controls' },
-      ] },
-      { label: 'Account access', links: [
-        { label: 'Accounts and audit log', href: '/dashboard/access', icon: 'shield' },
-        { label: 'Remove Drive access', href: '/dashboard/drive-sharing', icon: 'share' },
-      ] },
-    ] : []),
-    { label: 'You', links: [{ label: 'Profile', href: '/dashboard/profile', icon: 'user' }] },
-  ]
+const visitorLinks = [
+  { label: 'Home', href: '/', icon: 'home' },
+  { label: 'Courses', href: '/catalogue', icon: 'compass', tabs: courseTabs, also: ['/courses'] },
+  { label: 'Practice', href: '/practice', icon: 'target' },
+]
+
+const learnerLinks = [
+  { label: 'Home', href: '/dashboard', icon: 'home' },
+  { label: 'My courses', href: '/dashboard/learning', icon: 'book', also: ['/catalogue', '/learning-paths', '/courses'] },
+  { label: 'Practice', href: '/dashboard/practice', icon: 'target', also: ['/practice'] },
+  { label: 'Progress', href: '/dashboard/progress', icon: 'chart' },
+]
+
+const teachingLinks = [
+  { label: 'Overview', href: '/dashboard', icon: 'grid' },
+  { label: 'Courses', href: '/dashboard/courses', icon: 'book', tabs: [
+    { label: 'Courses', href: '/dashboard/courses' },
+    { label: 'Learning paths', href: '/dashboard/paths' },
+    { label: 'Practice', href: '/dashboard/practice' },
+  ] },
+  { label: 'Learners', href: '/dashboard/learners', icon: 'users', tabs: [
+    { label: 'Learners', href: '/dashboard/learners' },
+    { label: 'Marking', href: '/dashboard/marking' },
+    { label: 'Certificate requests', href: '/dashboard/certificate-requests' },
+  ] },
+]
+const analytics = { label: 'Analytics', href: '/dashboard/analytics', icon: 'chart' }
+const ownerLinks = [
+  { label: 'Payments', href: '/dashboard/orders', icon: 'wallet', tabs: [
+    { label: 'Payments', href: '/dashboard/orders' },
+    { label: 'Coupons', href: '/dashboard/commerce' },
+  ] },
+  { label: 'Settings', href: '/dashboard/settings', icon: 'controls', tabs: [
+    { label: 'Platform', href: '/dashboard/settings' },
+    { label: 'Accounts', href: '/dashboard/access' },
+    { label: 'Audit log', href: '/dashboard/access?view=log' },
+    { label: 'Drive access', href: '/dashboard/drive-sharing' },
+  ] },
+]
+// The analytics page adds the chosen filters to these two.
+export const analyticsTabs = [{ label: 'Learning', tab: 'overview' }, { label: 'Revenue', tab: 'revenue' }]
+
+const signedIn = account => Boolean(account) && !account.termsRequired
+export const isLearner = account => signedIn(account) && account.role === 'learner'
+export const isStaff = account => signedIn(account) && ['admin', 'super_admin'].includes(account.role)
+const pathOf = href => href.split('?')[0]
+const inside = (path, base) => path === base || path.startsWith(base === '/' ? '//' : base + '/')
+
+export function staffLinks(role) {
+  if (role === 'super_admin') return [...teachingLinks, { ...analytics, tabs: analyticsTabs }, ...ownerLinks]
+  return role === 'admin' ? [...teachingLinks, analytics] : []
 }
 
-// The phone tab bar holds five destinations at most; anything else lives behind "More".
+export function headerLinks(account, path, demo = false) {
+  if (isLearner(account)) return learnerLinks
+  if (isStaff(account)) return inside(path, '/dashboard') ? []
+    : [...visitorLinks, { label: 'Workspace', href: '/dashboard', icon: 'grid' }]
+  return demo ? [...visitorLinks, { label: 'Demo', href: '/demo/roles', icon: 'layers', prefetch: false }] : visitorLinks
+}
+
+// The phone tab bar holds five places at most; anything else sits behind "More".
 export function tabLinks(account) {
-  if (!account || account.termsRequired) return { tabs: [
-    { label: 'Home', href: '/', icon: 'home', exact: true },
-    { label: 'Practice', href: '/practice', icon: 'target' },
-    { label: 'Courses', href: '/catalogue', match: '/courses', icon: 'compass' },
-    { label: 'Paths', href: '/learning-paths', icon: 'route' },
-    { label: account ? 'Account' : 'Sign in', href: '/account', icon: 'user' },
-  ] }
-  if (account.role === 'learner') return { tabs: [
-    { label: 'Home', learner: true, href: '/dashboard', icon: 'home', exact: true },
-    { label: 'My courses', href: '/dashboard/learning', icon: 'book', also: ['/catalogue'] },
-    { label: 'Practice', href: '/dashboard/practice', icon: 'target' },
-    { label: 'Progress', href: '/dashboard/progress', icon: 'chart' },
-    { label: 'Profile', href: '/dashboard/profile', icon: 'user', also: ['/dashboard/certificates', '/dashboard/orders'] },
-  ] }
-  const finance = account.role === 'super_admin'
-  const tabs = [
-    { label: 'Overview', href: '/dashboard', icon: 'grid', exact: true },
-    { label: 'Courses', href: '/dashboard/courses', icon: 'book' },
-    { label: 'Learners', href: '/dashboard/learners', icon: 'users' },
-    finance ? { label: 'Payments', href: '/dashboard/orders', icon: 'wallet' } : { label: 'Paths', href: '/dashboard/paths', icon: 'route' },
-  ]
-  const shown = new Set(tabs.map(tab => tab.href))
-  return { tabs, more: workspaceLinks(account.role).flatMap(group => group.links).filter(link => !shown.has(link.href)) }
+  if (isLearner(account)) return { tabs: learnerLinks, more: [] }
+  if (isStaff(account)) {
+    const links = staffLinks(account.role)
+    if (links.length < 5) return { tabs: links, more: [] }
+    const behind = ['Analytics', 'Settings']
+    return { tabs: links.filter(link => !behind.includes(link.label)), more: links.filter(link => behind.includes(link.label)) }
+  }
+  return { tabs: [...visitorLinks, { label: account ? 'Account' : 'Sign in', href: '/account', icon: 'user' }], more: [] }
 }
 
-export function isActive(item, path) {
-  if (/^\/courses\/[^/]+\/(lessons|quiz)(\/|$)/.test(path) && item.learner) return item.href === '/dashboard'
-  if (item.exact) return path === item.href
-  return [item.href, item.match, ...(item.also ?? [])].filter(Boolean)
-    .some(base => path === base || path.startsWith(base + '/'))
+// Links in the name menu. "Dark mode" and "Sign out" are actions, so the menu adds them.
+export function accountLinks(account) {
+  if (isLearner(account)) return { before: [
+    { label: 'Certificates', href: '/dashboard/certificates', icon: 'award' },
+    { label: 'My orders', href: '/dashboard/orders', icon: 'wallet' },
+    { label: 'Profile', href: '/dashboard/profile', icon: 'user' },
+  ], after: [] }
+  if (isStaff(account)) return {
+    before: [{ label: 'Profile', href: '/dashboard/profile', icon: 'user' }],
+    after: [{ label: 'View public site', href: '/', icon: 'globe' }],
+  }
+  return { before: [], after: [] }
 }
+
+// The one link that owns this page: the closest match wins, so Overview and Home
+// keep the workspace pages that no other link holds, such as Profile.
+export function activeLink(links, path) {
+  let best = null
+  let length = 0
+  for (const link of links) {
+    for (const base of [link.href, ...(link.also ?? []), ...(link.tabs ?? []).map(tab => tab.href).filter(Boolean)].map(pathOf)) {
+      if (inside(path, base) && base.length > length) { best = link; length = base.length }
+    }
+  }
+  return best
+}
+
+// Tab rows belong to list pages only. Create screens and editors have their own header.
+export function sectionTabs(links, path, query = new URLSearchParams()) {
+  const link = links.find(item => item.tabs?.some(tab => tab.href && pathOf(tab.href) === path))
+  if (!link) return null
+  const log = path === '/dashboard/access' && query.get('view') === 'log'
+  if (!log && ['create', 'settings'].includes(query.get('view'))) return null
+  if ((path === '/dashboard/paths' && query.get('path')) ||
+    (path === '/dashboard/commerce' && (query.get('coupon') || query.get('learner')))) return null
+  const current = log ? path + '?view=log' : path
+  return { label: link.label, tabs: link.tabs.map(tab => ({ ...tab, current: tab.href === current })) }
+}
+
+export const publicCourseTabs = path => sectionTabs(visitorLinks, path)

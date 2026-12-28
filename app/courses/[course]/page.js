@@ -1,4 +1,3 @@
-import { EnrolledCourse } from '../../site-header'
 import { CoursePicture } from '../../course-picture'
 import { platformSettings } from '../../../lib/platform-settings'
 import { LessonSubmit } from '../../navigation-feedback'
@@ -195,7 +194,6 @@ export default async function CoursePage({ params, searchParams }) {
     </Link></li>
   })}</ul>
   return <main id="main" className="shell course-page course-layout">
-    {enrolment && <EnrolledCourse course={course} />}
     <p className="crumbs"><Link href={enrolment ? '/dashboard/learning' : '/catalogue'}>
       {enrolment ? 'My courses' : 'Course catalogue'}</Link></p>
     <div className="course-main">

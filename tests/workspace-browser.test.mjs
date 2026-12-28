@@ -132,8 +132,12 @@ function fixtureApi() {
       case '/rest/v1/course_attendance':
       case '/rest/v1/rpc/read_lesson_recording': return send(null)
       case '/rest/v1/course_orders':
-        if (request.method === 'HEAD') return send([], 200, { 'Content-Range': '0-0/1' })
+        // One payment is waiting; nobody has asked to cancel.
+        if (request.method === 'HEAD') return send([], 200, { 'Content-Range': searchParams.has('cancellation_requested_at') ? '*/0' : '0-0/1' })
         return send(account === pending ? [paid] : [])
+      case '/rest/v1/rpc/staff_grading_queue':
+      case '/rest/v1/certificate_requests':
+      case '/rest/v1/rpc/drive_sharing_to_remove': return send([], 200, request.method === 'HEAD' ? { 'Content-Range': '*/0' } : {})
       case '/rest/v1/rpc/staff_learning_summary': return send({ active_learners: account === owner ? 12 : 0, certificates: 0, upcoming_sessions: 0 })
       case '/rest/v1/checkout_settings': return send({ payment_window_hours: 72 })
       case '/rest/v1/rpc/finance_checkout_summary': return send({ gross: 499900, refunds: 0, successful: 1, pending: 0, failed: 0, cancelled: 0, courses: [], days: [] })
@@ -326,7 +330,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.context().clearCookies()
     await desktop.goto(app + '/account')
     await login(desktop, owner)
-    const approvals = desktop.getByRole('link', { name: 'Payments awaiting access approval' })
+    const approvals = desktop.getByRole('listitem').filter({ hasText: 'Payments to approve' }).getByRole('link', { name: 'Review payments' })
     await approvals.waitFor()
     await screenshot(desktop, 'after-super-admin-desktop')
     await desktop.setViewportSize({ width: 375, height: 844 })
@@ -374,6 +378,9 @@ test('Home, account forms and workspace navigation work across roles and display
     await dateTime.getByRole('button', { name: 'Use date and time' }).click()
     assert.match(await desktop.getByLabel('Valid until (IST)', { exact: true }).and(desktop.locator('input')).inputValue(), /^\d{4}-\d{2}-\d{2}T17:30$/)
 
+    // Text typed before React takes over the streamed form is reset, so wait until the field is live.
+    await desktop.waitForFunction(() => [...document.querySelectorAll('input[name="code"]')]
+      .some(input => input.checkVisibility() && Object.keys(input).some(key => key.startsWith('__reactProps'))))
     await desktop.getByLabel('Code', { exact: true }).fill('WEEKEND20')
     await desktop.getByLabel('Discount value', { exact: true }).fill('20')
     await desktop.getByLabel('Valid until (IST)', { exact: true }).and(desktop.locator('input')).fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16))
@@ -385,7 +392,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByRole('heading', { name: 'Edit WEEKEND20', exact: true }).waitFor()
     assert.equal(await desktop.getByLabel('Discount value', { exact: true }).inputValue(), '20')
     await desktop.goto(app + '/dashboard/commerce?view=settings')
-    await desktop.getByLabel('Hours to pay').waitFor()
+    await desktop.getByLabel('Hours to pay').filter({ visible: true }).waitFor()
 
     const editor = app + '/dashboard/courses/' + course
     await desktop.setViewportSize({ width: 1280, height: 609 })
@@ -460,7 +467,7 @@ test('Home, account forms and workspace navigation work across roles and display
     const back = desktop.getByRole('button', { name: 'Show earlier course tabs', exact: true })
     await back.waitFor({ state: 'visible' })
     await screenshot(desktop, 'course-editor-tabs-phone')
-    const startLeft = await desktop.locator('.course-editor-tabs').evaluate(nav => nav.scrollLeft)
+    const startLeft = await desktop.locator('.course-editor-tabs').filter({ visible: true }).evaluate(nav => nav.scrollLeft)
     await back.click()
     await desktop.waitForFunction(start => document.querySelector('.course-editor-tabs').scrollLeft < start, startLeft)
     const lines = await sections.getByRole('link').evaluateAll(links => links.map(link => link.offsetTop))

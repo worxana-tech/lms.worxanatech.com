@@ -57,14 +57,14 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 }
 .navigation-popover, .centre-header.site-header .navigation-popover nav { display: grid; gap: .2rem; }
 .nav-disclosure:not([open]) > .navigation-popover { display: none; }
-.navigation-popover a, .navigation-popover form button {
+.navigation-popover a, .navigation-popover button {
   display: flex; align-items: center; min-height: 44px; width: 100%; padding: .55rem .7rem;
   gap: .55rem; border-radius: .5rem; color: var(--ink); background: transparent; text-decoration: none;
   font: inherit; font-size: .9rem; text-align: start; white-space: normal;
 }
 .navigation-popover a:hover, .navigation-popover button:hover { background: var(--glass-strong); color: var(--accent); }
 .navigation-popover form { display: block; padding-top: .25rem; border-top: 1px solid var(--line); }
-.navigation-popover form button { border: 0; cursor: pointer; }
+.navigation-popover button { border: 0; cursor: pointer; }
 .account-menu-name { margin: 0; padding: .6rem .7rem; font-size: .86rem; font-weight: 700; overflow-wrap: anywhere; }
 .mobile-navigation { display: none; }
 
@@ -123,7 +123,6 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 }
 .workspace-sidebar nav { display: grid; align-items: stretch; gap: .85rem; }
 .navigation-group { display: grid; gap: .15rem; }
-.navigation-group p { margin: .25rem 0 .15rem; padding-inline: .7rem; color: var(--muted); font-size: .75rem; font-weight: 650; }
 .navigation-group a { display: flex; align-items: center; gap: .55rem; color: var(--ink-2); border-radius: .55rem; min-height: 44px; padding: .45rem .7rem; text-decoration: none; font-size: .86rem; font-weight: 590; }
 .navigation-group a:hover { background: var(--glass-strong); color: var(--accent); }
 .dashboard-overview { display: grid; align-content: start; gap: 1rem; }
@@ -189,7 +188,7 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 .centre-header.site-header .header-bar { border-radius: 999px; }
 .centre-header .nav-disclosure .navigation-popover { border-radius: 1.55rem; padding: .55rem; }
 .centre-header .navigation-popover a,
-.centre-header .navigation-popover form button,
+.centre-header .navigation-popover button,
 .workspace-sidebar .navigation-group a { border-radius: 999px; }
 .centre-header nav a[aria-current], .workspace-sidebar a[aria-current] {
   background: linear-gradient(165deg, light-dark(rgb(255 255 255 / .95), rgb(28 28 38 / 0.95)), light-dark(rgb(238 234 255 / .72), rgb(28 21 55 / 0.72)));

@@ -13,6 +13,8 @@ import { LessonSubmit, LinkPending } from '../navigation-feedback'
 import { openLesson } from '../courses/[course]/actions'
 import { suggestions } from './suggestions'
 import { CertificateCelebration } from './certificate-celebration'
+import { staffWaiting } from '../../lib/staff-waiting'
+import { ShareWaiting, WaitingRows } from '../staff-waiting'
 import { joinState } from '../../lib/live-session'
 import { CertificateGallery, CourseTiles, EmptyLearning, ProgressRing, SessionCard, StatTiles, StreakCard, UpdatesCard,
   activityDays, currentStreak, greeting } from './learner-widgets'
@@ -39,39 +41,27 @@ function SessionList({ sessions, staff = false }) {
 }
 
 async function StaffOverview({ client, role }) {
-  const finance = role === 'super_admin'
-  const [published, drafts, waiting, drive, summary, sessions] = await Promise.all([
-    client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'published'),
-    client.from('courses').select('id', { count: 'exact', head: true }).eq('status', 'draft'),
-    finance && client.from('course_orders').select('id', { count: 'exact', head: true }).eq('status', 'paid'),
-    finance && client.rpc('drive_sharing_to_remove').limit(1),
-    client.rpc('staff_learning_summary'),
+  const [waiting, course, sessions] = await Promise.all([
+    staffWaiting(client, role),
+    client.from('courses').select('id').in('status', ['published', 'draft']).limit(1),
     client.rpc('dashboard_sessions'),
   ])
-  const needsReview = waiting?.count > 0 || drive?.data?.length > 0
-  const empty = published.count === 0 && drafts.count === 0
+  const empty = course.data?.length === 0
+  const nothing = waiting.rows.length === 0 && waiting.failed.length === 0
   return <main id="main" className="dashboard-overview staff-home">
-    <PageHeading section={finance ? "Platform administration" : "Course administration"} title="Overview" description="Track teaching, enrolments and upcoming sessions.">
+    <PageHeading section={role === 'super_admin' ? "Platform administration" : "Course administration"} title="Overview" description="See what is waiting for you and what is coming up.">
       {!empty && <Link className="button" href="/dashboard/courses?view=create">Create course</Link>}
     </PageHeading>
-    <StatTiles stats={[
-        { label: 'Published courses', value: published.count ?? '–', icon: 'book', tone: 'violet' },
-        { label: 'Draft courses', value: drafts.count ?? '–', icon: 'layers', tone: 'teal' },
-        { label: 'Active learners', value: summary.data?.active_learners ?? '–', icon: 'users', tone: 'amber' },
-        { label: 'Certificates issued', value: summary.data?.certificates ?? '–', icon: 'award', tone: 'rose' },
-      ]} />
-    <section className="panel dash-card attention-card" aria-labelledby="attention-title">
-      <h2 id="attention-title">Needs attention</h2>
-      {needsReview && <ul className="dashboard-list">
-        {waiting?.count > 0 && <li><div><Link href="/dashboard/orders?status=paid">Payments awaiting access approval</Link>
-          <p>{waiting.count} verified {waiting.count === 1 ? 'payment' : 'payments'} to review</p></div><Icon name="arrow" /></li>}
-        {drive?.data?.length > 0 && <li><div><Link href="/dashboard/drive-sharing">Review expired Drive access</Link>
-          <p>Recordings are ready to be unshared.</p></div><Icon name="arrow" /></li>}
-      </ul>}
-      {empty ? <div className="dashboard-empty">
+    <section className="panel dash-card" aria-labelledby="waiting-title">
+      <h2 id="waiting-title">Waiting for you</h2>
+      <ShareWaiting waiting={waiting} />
+      {!(empty && nothing) && <WaitingRows waiting={waiting} />}
+      {waiting.failed.length > 0 && <p className="hint" role="status">Could not load: {waiting.failed.join(', ')}.{' '}
+        <a className="text-action" href="/dashboard">Try again</a></p>}
+      {empty && <div className="dashboard-empty">
         <p>Add a course to start building lessons and assessments.</p>
         <Link className="button" href="/dashboard/courses?view=create">Create your first course <Icon name="arrow" /></Link>
-      </div> : !needsReview && <p className="hint">{waiting?.error || drive?.error ? 'Some work queues could not be loaded.' : 'No urgent items in your work queues.'}</p>}
+      </div>}
     </section>
     <section className="panel dash-card">
       <h2>Upcoming sessions</h2>
@@ -210,7 +200,7 @@ async function LearnerDashboard({ client, user }) {
 
 export default async function Dashboard() {
   const { client, user, role } = await requireLearnerSession()
-  return <Suspense fallback={<PageLoading label="Loading workspace…" shape="dashboard" workspace />}>
+  return <Suspense fallback={<PageLoading label="Loading workspace…" shape={role === 'learner' ? 'dashboard' : 'article'} workspace />}>
     {role === 'learner' ? <LearnerDashboard client={client} user={user} /> : <StaffOverview client={client} role={role} />}
   </Suspense>
 }

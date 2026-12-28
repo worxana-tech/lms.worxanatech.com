@@ -75,7 +75,7 @@ async function OrdersContent({ client, user, finance, query }) {
   // Learners only see the stage filter once they have enough orders for it to help.
   const showFilters = finance || Boolean(values.status) || (total?.count ?? 0) >= 6
   return <main id="main" className="shell workspace-page orders-page">
-    <PageHeading section={finance ? "Finance" : "Learning"} title={finance ? "Payments and approvals" : "My orders"}
+    <PageHeading section={finance ? "Payments" : "Learning"} title={finance ? "Payments and approvals" : "My orders"}
       description={finance ? "Check payments and approve course access." : "Track payments and download invoices."} />
     {showFilters && <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />

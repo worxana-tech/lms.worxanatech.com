@@ -34,7 +34,7 @@ export default async function CertificateRequests({ searchParams }) {
   const names = new Map((people.data ?? []).map(person => [person.id, person]))
   const progressOf = new Map(progress)
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Teaching" title="Certificate requests" description="Review learners who meet the certificate requirements." />
+    <PageHeading section="Learners" title="Certificate requests" description="Review learners who meet the certificate requirements." />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {pending.data.length === 0 ? <EmptyState icon="award" href="/dashboard/courses" action="Review courses">No requests are waiting.</EmptyState>
       : <ul className="marking-list">{pending.data.map(row => {

@@ -15,7 +15,7 @@ export default async function SettingsPage() {
   const inherited = Object.entries(deploymentFields).filter(([, key]) => process.env[key]?.trim()).map(([name]) => name)
   const previews = { logo_path: row.brand.logo, dark_logo_path: row.brand.darkLogo, qr_path: paymentDetails(row).image }
   return <main id="main" className="shell workspace-page platform-settings">
-    <PageHeading section="Platform" title="Platform settings" description="These details are public. Save each section separately." />
+    <PageHeading section="Settings" title="Platform settings" description="These details are public. Save each section separately." />
     <nav className="settings-links" aria-label="Settings sections">
       {Object.entries(titles).map(([key, label]) => <a key={key} href={'#' + key}>{label}</a>)}
     </nav>
