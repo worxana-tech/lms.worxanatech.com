@@ -7,6 +7,7 @@ import { formatInr, orderDisplayStatus, orderPayments, orderStatus, underpayment
 import { changeOrder, changeSpecialAccess, closeOrder, reopenOrder } from '../actions'
 import { dateInIndia, dateTimeInIndia, indiaLocalInput } from '../../../../lib/dates'
 import { OrderCouponForm } from './coupon-form'
+import { orderNumber } from '../../../../lib/order-number'
 import { PurchaseAccess } from '../../../purchase-access'
 import { Icon } from '../../../icons'
 import { accessSummary, batchDates, classDays, classTimes } from '../../../course-schedule'
@@ -70,7 +71,7 @@ export default async function OrderPage({ params, searchParams }) {
       {finance && <p>Learner <Link href={`/dashboard/learners/${data.learner_id}`}>{person?.full_name || person?.email || 'Open learner record'}</Link>
         {person?.full_name && <> · {person.email}</>}</p>}
       <dl className="order-summary">
-        <div><dt>Order reference</dt><dd><code>{order}</code></dd></div>
+        <div><dt>Order number</dt><dd>{orderNumber(order)}</dd></div>
         <div><dt>Placed</dt><dd><time dateTime={data.placed_at}>{dateTimeInIndia(data.placed_at)} IST</time></dd></div>
         {data.subtotal_paise != null && <>
           <div><dt>Price before discount</dt><dd>{formatInr(data.subtotal_paise)}</dd></div>
@@ -94,7 +95,7 @@ export default async function OrderPage({ params, searchParams }) {
       {data.closed_at && <p>Closed {dateTimeInIndia(data.closed_at)} IST · {data.close_reason}</p>}
       {status === 'saved' && <p className="notice" role="status">Order updated.</p>}
       {status === 'coupon-applied' && <p className="notice" role="status">Coupon applied.</p>}
-      {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the new total before paying. If you already sent money, share your bank and original order references with <Link href="/contact">{brand.short}</Link>.</p>}
+      {status === 're-priced' && <p className="notice" role="status">Your previous payment window expired. Review the new total before paying. If you already sent money, share your bank reference and original order number with <Link href="/contact">{brand.short}</Link>.</p>}
       {status === 'requested' && <p className="notice" role="status">{brand.short} will check for payment before closing this order.</p>}
       {status === 'bank-date' && <p className="notice" role="status">The bank date must be on or after the order date.</p>}
       {status === 'bank-reference' && <p className="notice" role="status">That bank reference is already recorded. Check the statement and ledger for the correct transaction.</p>}
@@ -112,12 +113,12 @@ export default async function OrderPage({ params, searchParams }) {
         {lessonTerms?.error ? 'The lesson access terms could not be loaded. Refresh before paying.' : 'Active course access is required before paying for this special lesson.'}
       </p>}
       {!finance && (pending || replaced) && !data.paid_at && <p className="notice">
-        Change or reopen an order only before paying. If you already sent money, share the bank transaction and order references with <Link href="/contact">{brand.short}</Link>.
+        Change or reopen an order only before paying. If you already sent money, share the bank transaction reference and order number with <Link href="/contact">{brand.short}</Link>.
       </p>}
       {canPay && pending && <OrderCouponForm order={order} />}
       {canPay && <PaymentInstructions settings={settings} amount={payable} />}
       {ownsOrder && balance > 0 && !canPay && <p className="notice">
-        Share your order and payment references with <Link href="/contact">{brand.short}</Link> to confirm how to pay the balance.
+        Share your order number and payment reference with <Link href="/contact">{brand.short}</Link> to confirm how to pay the balance.
       </p>}
       {!finance && pending && !paymentOpen && !data.cancellation_requested_at && data.learner_id === user.id &&
         <form action={reopen}><button className="button">Reopen payment window</button></form>}
@@ -183,7 +184,7 @@ function PaymentInstructions({ amount, settings }) {
         <h3 id="upi-payment-heading">Pay {formatInr(amount)} by UPI</h3>
         <p>Scan the QR in your UPI app, {payee && <>check that the payee is <strong>{payee}</strong>, </>}and enter the exact amount above.</p>
         <p className="hint">UPI ID <code>{vpa}</code></p>
-        <p>After paying, <Link href="/contact">send {brand.short}</Link> your UPI transaction reference (UTR) and the order reference above. {brand.short} verifies the payment before approving access.</p>
+        <p>After paying, <Link href="/contact">send {brand.short}</Link> your UPI transaction reference (UTR) and the order number above. {brand.short} verifies the payment before approving access.</p>
       </div>
       <figure className="order-payment-qr">
         <div className="order-payment-qr-frame" data-uploaded={!original || undefined}>
@@ -194,8 +195,8 @@ function PaymentInstructions({ amount, settings }) {
     </section>
   }
   return <p className="notice">{vpa
-    ? <>Pay exactly {formatInr(amount)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order reference and bank transaction reference with {brand.short} for verification.</>
-    : <>Contact your {brand.short} coordinator for payment instructions and share the order reference above.</>}</p>
+    ? <>Pay exactly {formatInr(amount)} to <strong>{vpa}</strong>{payee && <> ({payee})</>} using your UPI app. Share your order number and bank transaction reference with {brand.short} for verification.</>
+    : <>Contact your {brand.short} coordinator for payment instructions and share the order number above.</>}</p>
 }
 
 async function readBankLedger(client, order) {

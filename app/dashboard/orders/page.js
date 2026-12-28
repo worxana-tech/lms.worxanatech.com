@@ -91,7 +91,7 @@ async function OrdersContent({ client, user, finance, query }) {
             <DateField label="Activity date from (IST)" name="from" defaultValue={values.from} />
             <DateField label="Activity date to (IST)" name="to" defaultValue={values.to} />
             <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
-            <label>Order or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
+            <label>Order number or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
           </div>
         </details>
       </>}

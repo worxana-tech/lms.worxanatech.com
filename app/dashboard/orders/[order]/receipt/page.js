@@ -7,6 +7,7 @@ import { formatInr, orderPayments } from '../../../../../lib/money'
 import { dateInIndia } from '../../../../../lib/dates'
 import { PrintCertificate as PrintDocument } from '../../../certificates/[certificate]/print'
 import { Icon } from '../../../../icons'
+import { orderNumber } from '../../../../../lib/order-number'
 
 export default async function OrderReceipt({ params }) {
   const { brand } = await platformSettings()
@@ -27,7 +28,7 @@ export default async function OrderReceipt({ params }) {
       <BrandMark /><p className="eyebrow">{brand.organisation}</p>
       <h1>Payment acknowledgement</h1>
       <p>{data.item_title || data.courses?.title || 'Course order'}{data.lesson_id && <> · Special lesson in {data.courses?.title}</>}</p>
-      <p>Order <code>{data.id}</code></p>
+      <p>Order {orderNumber(data.id)}</p>
       <p>First payment verified on <time dateTime={data.paid_at}>{dateInIndia(data.paid_at)}</time></p>
       <p>Order total {formatInr(data.amount_paise)}</p>
       <p>Amount received <strong>{formatInr(received)}</strong></p>
