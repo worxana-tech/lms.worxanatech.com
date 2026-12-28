@@ -63,17 +63,17 @@ export async function Batches({ client, course, selected, status }) {
     {notice}
     <div className="editor-heading">
       <h2>Batches</h2>
-      <Link className="button" href={courseEditorUrl(course.id, { view: 'batches', batch: 'new' })}>Add batch</Link>
+      <Link className="button" href={courseEditorUrl(course.id, { view: 'classes', batch: 'new' })}>Add batch</Link>
     </div>
     {course.enrolment_kind !== 'batches' && <p className="notice">
-      Learners join this course at any time. To run it in batches, choose “In batches” on the <Link href={courseEditorUrl(course.id, { view: 'schedule' })}>Schedule tab</Link>. You can prepare batches first.
+      Learners join this course at any time. To run it in batches, choose “In batches” in <Link href={courseEditorUrl(course.id, { view: 'settings', topic: 'enrolment' })}>Enrolment</Link>. You can prepare batches first.
     </p>}
     {batches.length ? <ul className="dashboard-list editor-records batch-list">{batches.map(batch => {
       const row = seats.get(batch.id)
       const [label, tone] = batch.archived_at ? ['Archived', 'muted'] : STATE_LABELS[row?.state] ?? ['', 'muted']
       return <li key={batch.id}>
         <div>
-          <Link prefetch={false} href={courseEditorUrl(course.id, { view: 'batches', batch: batch.id })}>{batch.name}</Link>
+          <Link prefetch={false} href={courseEditorUrl(course.id, { view: 'classes', batch: batch.id })}>{batch.name}</Link>
           <p>{batchDates(batch)} · {classDays(batch.class_days)} · {classTimes(batch.class_starts, batch.class_ends)}</p>
           <p>Enrolment {dateTimeInIndia(batch.enrol_opens_at)} to {dateTimeInIndia(batch.enrol_closes_at)} IST</p>
           <p className="batch-meta">{seatsText(batch, learnersIn(batch.id).length)}
@@ -112,7 +112,7 @@ async function BatchEditor({ client, course, batch, batches, seats, learners, no
     {notice}
     <div className="editor-heading">
       <h2>{batch ? batch.name : 'Add batch'}</h2>
-      <Link href={courseEditorUrl(course.id, { view: 'batches' })}>All batches</Link>
+      <Link href={courseEditorUrl(course.id, { view: 'classes' })}>All batches</Link>
     </div>
     {batch?.archived_at && <p className="notice">This batch is archived: it is hidden from the course page and takes no enrolments.</p>}
     <BatchForm course={course.id} batch={batch} />

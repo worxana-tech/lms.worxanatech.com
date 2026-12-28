@@ -1,65 +1,88 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { isRecordId, requireCourseStaff } from '../../../../lib/course-access'
 import { dateTimeInIndia } from '../../../../lib/dates'
 import { SetupWizard } from '../setup-wizard'
-import { CourseForm, GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
+import { GrantForm, HandoutForm, LessonForm, SpecialLessonCommerceForm, StudioNotice } from '../forms'
 import { changeLesson, saveCourseStep } from '../actions'
 import { CourseEditorHeader } from './editor-header'
 import { courseEditorUrl } from '../editor-links'
 import { Batches } from './batches'
-import { CopySettings } from './copy-settings'
+import { SettingsList } from './settings-list'
+import { courseTitle, loadCourse } from './course-record'
+import { setupState } from './setup-state'
+import { courseTopics } from '../setup-fields'
+import { TopicForm } from '../topic-form'
 import { loadChecklist } from './setup-checklist'
 
 const lessonFields = 'id,title,module_title,position,published,archived_at,is_special,release_at,release_after_days,batch_id'
+
+const VIEWS = { lessons: 'Lessons', classes: 'Classes', settings: 'Settings', price: 'Price', setup: 'Setup' }
+// Addresses from before the five tabs, and where each one lives now.
+const MOVED = {
+  schedule: { view: 'settings', topic: 'lesson-rules' }, certificate: { view: 'settings', topic: 'certificate' },
+  notifications: { view: 'settings', topic: 'notifications' }, batches: { view: 'classes' },
+  attendance: { view: 'classes', part: 'attendance' }, access: { view: 'price' },
+}
+const one = value => typeof value === 'string' ? value : undefined
+const viewOf = query => Object.hasOwn(VIEWS, one(query.view) ?? '') ? query.view : 'lessons'
+
+export async function generateMetadata({ params, searchParams }) {
+  const view = viewOf(await searchParams)
+  return courseTitle((await params).course, VIEWS[view])
+}
 
 export default async function EditCourse({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
-  const view = ['setup', 'settings', 'schedule', 'batches', 'certificate', 'notifications', 'attendance', 'access'].includes(query.view) ? query.view : 'lessons'
-  if (view === 'access' && role !== 'super_admin') notFound()
+  if (['access', 'price'].includes(query.view) && role !== 'super_admin') notFound()
+  if (Object.hasOwn(MOVED, one(query.view) ?? ''))
+    redirect(courseEditorUrl(course, { ...MOVED[query.view], batch: one(query.batch), status: one(query.status) }))
+  const view = viewOf(query)
+  const part = query.part === 'attendance' ? 'attendance' : 'batches'
   const [{ data: record, error }, checklist, batchResult] = await Promise.all([
-    client.from('courses')
-      .select(['setup', 'settings', 'schedule', 'certificate', 'notifications', 'access'].includes(view) ? '*' : 'id,title,status,enrolment_kind,lesson_release')
-      .eq('id', course).maybeSingle(),
-    loadChecklist(client, course),
-    view !== 'settings'
-      ? client.from('course_batches').select('id,name').eq('course_id', course).is('archived_at', null).order('starts_on').order('name') : null,
+    loadCourse(course), loadChecklist(client, course),
+    (view === 'classes' && part === 'batches') || (view === 'settings' && !query.topic) ? null
+      : client.from('course_batches').select('id,name').eq('course_id', course).is('archived_at', null).order('starts_on').order('name'),
   ])
   if (error) throw new Error('Course editor could not load')
   if (!record) notFound()
-  // Active batches, for the schedule checklist and the batch pickers on lessons and grants.
   const batches = batchResult?.data ?? []
+  const state = setupState(record, checklist, role)
+  const meta = { ...state.meta, batchCount: batches.length }
+  const topic = view === 'settings' && courseTopics(state.values, meta).find(item => item.id === query.topic)
+  const settings = courseEditorUrl(course, { view: 'settings' })
+  if (view === 'settings' && query.topic && !topic) redirect(settings)
+  if (view === 'setup' && !state.unfinished && !state.ready) redirect(courseEditorUrl(course, { view: 'settings', status: one(query.status) }))
+  const batchPicker = record.enrolment_kind === 'batches' ? batches : null
 
-  const wizardStart = { schedule: 'about', certificate: 'certificate', notifications: 'notifications', access: 'price' }[view]
-  const wizard = Boolean(wizardStart || view === 'setup')
   return <main id="main" className="shell workspace-page">
-    <CourseEditorHeader wizard={wizard} checklist={checklist} course={course} title={record.title} role={role} active={view} status={record.status} />
-    {!['certificate', 'notifications', 'schedule', 'batches'].includes(view) && <StudioNotice status={query.status} />}
-    {view === 'settings' && <>
-      <CopySettings client={client} course={record} query={query} />
-      <section className="panel editor-panel"><h2>Course settings</h2>
-        <Link href={courseEditorUrl(course, { view: "setup" })}>Resume setup and review publishing</Link>
-        <CourseForm course={record} />
-      </section>
+    <CourseEditorHeader record={record} role={role} active={view} checklist={checklist} focused={Boolean(topic) || view === 'setup'} />
+    {!(view === 'classes' && part === 'batches') && <StudioNotice status={query.status} />}
+    {view === 'lessons' && <Lessons release={record.lesson_release} client={client} course={course} role={role} selected={query.lesson} batches={batchPicker} />}
+    {view === 'classes' && <>
+      <nav className="staff-section-nav editor-parts" aria-label="Classes">
+        <Link prefetch={false} href={courseEditorUrl(course, { view: 'classes' })} aria-current={part === 'batches' ? 'page' : undefined}>Batches</Link>
+        <Link prefetch={false} href={courseEditorUrl(course, { view: 'classes', part: 'attendance' })} aria-current={part === 'attendance' ? 'page' : undefined}>Attendance</Link>
+      </nav>
+      {part === 'batches' ? <Batches client={client} course={record} selected={query.batch} status={query.status} />
+        : <Attendance client={client} course={course} batches={batches} />}
     </>}
-    {wizard && <SetupWizard key={view} record={record} course={course} action={saveCourseStep}
-      meta={{ kind: 'course', finance: role === 'super_admin', batchCount: batches.length }}
-      start={wizardStart} guided={view === 'setup' && record.status === 'draft'} />}
-    {view === 'certificate' && <Link href="/dashboard/certificate-requests">Review certificate requests</Link>}
-    {view === 'batches' && <Batches client={client} course={record} selected={query.batch} status={query.status} />}
-    {view === 'access' && <AccessSettings course={record} batches={batches} />}
-    {view === 'attendance' && <Attendance client={client} course={course} batches={batches} />}
-    {view === 'lessons' && <Lessons release={record.lesson_release} client={client} course={course} role={role} selected={query.lesson} batches={record.enrolment_kind === 'batches' ? batches : null} />}
+    {view === 'settings' && (topic
+      ? <TopicForm key={topic.id} record={record} meta={meta} topic={topic.id} action={saveCourseStep} cancel={settings}
+          done={courseEditorUrl(course, { view: 'settings', status: 'saved-' + topic.id })}>
+          {topic.id === 'certificate' && <Link href="/dashboard/certificate-requests">Review certificate requests</Link>}
+        </TopicForm>
+      : <SettingsList client={client} record={record} query={query} state={state} />)}
+    {view === 'price' && <>
+      <TopicForm record={record} meta={meta} topic="price" action={saveCourseStep} done={courseEditorUrl(course, { view: 'price', status: 'saved-price' })} />
+      <section className="panel editor-panel"><h2>Grant course access</h2><GrantForm course={course} batches={batchPicker} /></section>
+    </>}
+    {view === 'setup' && <SetupWizard record={record} course={course} action={saveCourseStep} meta={meta}
+      guided={state.unfinished} reviewOnly={state.ready} />}
   </main>
-}
-
-function AccessSettings({ course, batches }) {
-  return <div className="editor-grid">
-    <section className="panel editor-panel"><h2>Grant course access</h2><GrantForm course={course.id} batches={course.enrolment_kind === 'batches' ? batches : null} /></section>
-  </div>
 }
 
 async function Lessons({ client, course, role, selected, batches, release }) {

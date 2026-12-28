@@ -2,7 +2,7 @@ import 'server-only'
 import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
 import { coursePicture } from './picture'
 import { saveSignature } from './certificate-actions'
-import { pendingSteps, questionProblems, setupSteps, setupValues, validateStep } from './setup-fields'
+import { courseTopics, pendingSteps, questionProblems, setupSteps, setupValues, validateStep } from './setup-fields'
 
 function databaseError(error, step) {
   const message = error?.message || ''
@@ -59,6 +59,7 @@ const PRACTICE_ENGINE = {
 
 // Write only this topic. Derive dependent columns from the validated active controls.
 function columns(step, v, quiz) {
+  if (step.parts) return Object.assign({}, ...step.parts.map(part => columns(part, v, quiz)))
   const row = Object.fromEntries(step.fields.filter(f => f.type !== 'file').map(f => [f.name, convert(f, v[f.name])]))
   if (step.id === 'basics' && quiz) {
     row.module_title ||= null
@@ -140,7 +141,7 @@ export async function persistStep(kind, course, quizId, topic, form) {
   const meta = { kind, finance: role === 'super_admin', lessons: lessons?.data, batchCount: batches?.data?.length, ...extra,
     questionProblems: quiz ? questionProblems(record.data, questions?.data ?? []) : [] }
   const current = setupValues(record.data, kind)
-  const fields = values => setupSteps(values, meta).find(s => s.id === topic)
+  const fields = values => [...setupSteps(values, meta), ...(kind === 'course' && id ? courseTopics(values, meta) : [])].find(s => s.id === topic)
   const original = fields(current)
   if (!original) return { errors: { review: 'This step is unavailable for your role.' } }
   if (topic === 'review') {
@@ -172,13 +173,14 @@ export async function persistStep(kind, course, quizId, topic, form) {
   const errors = validateStep(step, submitted, meta, true)
   if (Object.keys(errors).length) return { errors }
   const row = practice ? practiceColumns(step, submitted) : columns(step, submitted, quiz)
-  if (topic === 'details') {
+  const holds = part => topic === part || step.parts?.some(s => s.id === part)
+  if (holds('details')) {
     const picture = await coursePicture(client, user, form.get('picture'))
     if (picture.error) return { errors: { picture: picture.error === 'invalid-picture'
       ? 'Choose a PNG, JPEG or WebP image up to 2 MB.' : 'Upload failed. Choose the image again.' } }
     Object.assign(row, picture)
   }
-  if (topic === 'certificate' && row.certificate_enabled) {
+  if (holds('certificate') && row.certificate_enabled) {
     const signature = await saveSignature(client, course, form.get('signature'))
     if (signature.error) return { errors: { signature: signature.error } }
     Object.assign(row, signature)

@@ -1,0 +1,281 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createClient } from '@supabase/supabase-js'
+import { startNextFixture, stopNextFixtures } from './helpers/next-fixture.mjs'
+import { startWaitingProxy } from './helpers/waiting-proxy.mjs'
+
+// Local Supabase only. Every staff screen as the Super Admin and as an Admin, on a desktop and a phone.
+const url = 'http://127.0.0.1:54321'
+const desktop = { width: 1280, height: 609 }
+const phone = { width: 375, height: 812 }
+const sizes = [desktop, phone]
+const check = async query => {
+  const { error, data } = await query
+  if (error) throw Error('Local fixture query failed: ' + error.code + ' ' + error.message)
+  return data
+}
+const db = process.env.SUPABASE_URL === url && process.env.LOCAL_SERVICE
+  ? createClient(url, process.env.LOCAL_SERVICE, { auth: { persistSession: false, autoRefreshToken: false } }) : null
+
+async function signedInPage(browser, app, email) {
+  const context = await browser.newContext({ viewport: desktop, reducedMotion: 'reduce' })
+  const client = createClient(url, process.env.SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  const link = await check(db.auth.admin.generateLink({ email, type: 'magiclink' }))
+  const { session } = await check(client.auth.verifyOtp({ token_hash: link.properties.hashed_token, type: 'magiclink' }))
+  const chunks = ('base64-' + Buffer.from(JSON.stringify(session)).toString('base64url')).match(/.{1,3000}/g)
+  await context.addCookies(chunks.map((value, i) => ({
+    url: app, name: 'sb-127-auth-token' + (chunks.length > 1 ? '.' + i : ''), value, httpOnly: true,
+  })))
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  return page
+}
+
+async function start(t) {
+  assert.ok(db && process.env.SUPABASE_PUBLISHABLE_KEY, 'Use only a loopback Supabase stack with local fixture keys.')
+  const proxy = await startWaitingProxy(url)
+  const apps = []
+  const undo = []
+  let browser
+  t.after(async () => {
+    await browser?.close()
+    await stopNextFixtures(apps)
+    proxy.close()
+    for (const step of undo.reverse()) await step()
+  })
+  const app = await startNextFixture({ SUPABASE_URL: proxy.url, APP_URL: '', VERCEL_ENV: '', WORXANA_HOSTED: '0', NETLIFY: 'false', LOCAL_SERVICE: '' }, apps)
+  browser = await chromium.launch({ channel: process.env.WORXANA_AUDIT_BROWSER || undefined })
+  const [owner, admin] = await Promise.all(['super@worxana.test', 'admin@worxana.test'].map(email => signedInPage(browser, app, email)))
+  const open = async (page, path, size) => {
+    if (size) await page.setViewportSize(size)
+    const response = await page.goto(app + path, { waitUntil: 'load' })
+    await page.locator('main').filter({ visible: true }).first().waitFor()
+    return response
+  }
+  return { app, proxy, browser, owner, admin, open, undo }
+}
+
+// Nothing wider than the screen, and nothing that only shows by scrolling sideways.
+async function noSideways(page, where) {
+  await page.locator('main:visible').waitFor()
+  assert.deepEqual(await page.evaluate(() => [
+    ...(document.documentElement.scrollWidth > innerWidth ? ['page'] : []),
+    ...[...document.querySelectorAll('main *')].filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1 &&
+      ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)).map(el => el.tagName + '.' + el.className),
+  ]), [], where + ' scrolls sideways')
+}
+const shown = (page, selector) => page.locator(selector).filter({ visible: true })
+const says = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).waitFor()
+const address = page => { const at = new URL(page.url()); return at.pathname + at.search }
+
+// A course with every choice made, copied from the local seed.
+async function makeCourse(undo, changes) {
+  const [{ id: _id, ...seed }] = await check(db.from('courses').select('*').eq('title', 'ServiceNow Platform Fundamentals').limit(1))
+  const { id } = await check(db.from('courses').insert({ ...seed, certificate_signature_path: null, ...changes }).select('id').single())
+  undo.push(() => check(db.from('courses').delete().eq('id', id)))
+  return id
+}
+const readCourse = id => check(db.from('courses').select('*').eq('id', id).single())
+
+test('course editor: five tabs, settings topics, setup steps and old addresses', { timeout: 180000 }, async t => {
+  const { owner, admin, open, undo } = await start(t)
+  const title = 'Staff screens course'
+  const live = await makeCourse(undo, { title, status: 'published' })
+  const ready = await makeCourse(undo, { title: 'Staff screens ready', status: 'unpublished' })
+  const blank = await check(db.from('courses').insert({ title: 'Staff screens unfinished' }).select('id').single()).then(row => row.id)
+  undo.push(() => check(db.from('courses').delete().eq('id', blank)))
+  const editor = '/dashboard/courses/' + live
+  const tabs = page => shown(page, '.course-editor-tabs').getByRole('link')
+
+  await t.test('the owner gets five tabs, an admin four, on at most two rows', async () => {
+    for (const [page, names] of [[owner, ['Lessons', 'Quizzes', 'Classes', 'Settings', 'Price']], [admin, ['Lessons', 'Quizzes', 'Classes', 'Settings']]]) {
+      for (const size of sizes) {
+        for (const [i, view] of ['', '/quiz', '?view=classes', '?view=settings', '?view=price'].slice(0, names.length).entries()) {
+          await open(page, editor + view, size)
+          await tabs(page).first().waitFor()
+          assert.deepEqual(await tabs(page).allTextContents(), names)
+          assert.equal(await shown(page, '.course-editor-tabs').locator('[aria-current=page]').textContent(), names[i])
+          assert.ok(new Set(await tabs(page).evaluateAll(links => links.map(link => link.offsetTop))).size <= 2)
+          await noSideways(page, view || 'lessons')
+          assert.equal(await shown(page, '.course-checklist').count() + await shown(page, '.step-strip').count(), 0, 'no setup on a finished course')
+          await page.waitForFunction(wanted => document.title.startsWith(wanted), names[i] + ' · ' + title)
+        }
+      }
+    }
+    assert.equal((await open(admin, editor + '?view=price')).status(), 404)
+    assert.doesNotMatch(await admin.title(), /Staff screens/)
+    await open(admin, '/dashboard/courses/00000000-0000-4000-8000-000000000000')
+    await admin.waitForFunction(() => /not found/i.test(document.title))
+  })
+
+  await t.test('every old address opens the right place', async () => {
+    const batch = await check(db.from('course_batches').insert({ course_id: live, name: 'January morning', starts_on: '2027-01-04', ends_on: '2027-02-04',
+      enrol_opens_at: '2026-12-01T00:00:00Z', enrol_closes_at: '2027-01-10T00:00:00Z', class_days: [1, 3], class_starts: '09:00', class_ends: '10:00' }).select('id').single())
+    for (const [old, now, heading] of [
+      ['settings', '?view=settings', 'Settings'], ['schedule', '?view=settings&topic=lesson-rules', 'Lesson rules'],
+      ['certificate', '?view=settings&topic=certificate', 'Certificate'], ['notifications', '?view=settings&topic=notifications', 'Notifications'],
+      ['batches', '?view=classes', null], ['batches&batch=' + batch.id, '?view=classes&batch=' + batch.id, null],
+      ['attendance', '?view=classes&part=attendance', null], ['access', '?view=price', 'Price'],
+    ]) {
+      await open(owner, editor + '?view=' + old)
+      await owner.waitForURL(at => at.pathname + at.search === editor + now)
+      if (heading) await shown(owner, 'main').getByRole('heading', { name: heading, exact: true }).waitFor()
+    }
+    await open(owner, editor + '?view=batches&batch=' + batch.id)
+    assert.equal(await shown(owner, 'input[name=name]').inputValue(), 'January morning')
+    assert.equal((await open(admin, editor + '?view=access')).status(), 404)
+    await open(owner, '/dashboard/courses/' + blank + '?view=setup')
+    await owner.getByRole('heading', { name: /Step 1 of 10/ }).waitFor()
+  })
+
+  await t.test('each topic saves, names itself, and a wrong value saves nothing', async () => {
+    for (const [page, size] of [[owner, desktop], [admin, phone]]) {
+      for (const [topic, name, field, good, bad, column] of [
+        ['about-course', 'About', 'weekly_effort_hours', '6', '99', 'weekly_effort_hours'],
+        ['lesson-rules', 'Lesson rules', 'join_window_minutes', '20', '9999', 'join_window_minutes'],
+        ['enrolment', 'Enrolment', 'default_access_days', '200', '0', 'default_access_days'],
+        ['certificate', 'Certificate', 'certificate_lessons', '70', '101', 'certificate_lessons'],
+      ]) {
+        const before = await readCourse(live)
+        await open(page, editor + '?view=settings', size)
+        await shown(page, '.settings-topics').getByRole('link', { name: 'Edit ' + name, exact: true }).click()
+        const form = shown(page, 'form.topic-form')
+        await form.waitFor()
+        assert.equal(await form.getByRole('button', { name: 'Save', exact: true }).count(), 1)
+        await noSideways(page, topic)
+        if (topic === 'about-course') await form.locator('[name=title]').fill(title + ' edited')
+        await form.locator(`[name=${field}]`).fill(bad)
+        await form.getByRole('button', { name: 'Save', exact: true }).click()
+        await form.locator('.setup-errors').waitFor()
+        assert.equal(await page.evaluate(() => document.activeElement.name), field)
+        assert.deepEqual(await readCourse(live), before, topic + ' saved part of a wrong form')
+        const covered = await page.evaluate(() => {
+          const field = document.activeElement.getBoundingClientRect(), bar = [...document.querySelectorAll('.quiz-save-bar')].find(el => el.getClientRects().length)
+          return getComputedStyle(bar).position === 'sticky' && field.bottom > bar.getBoundingClientRect().top
+        })
+        assert.equal(covered, false)
+        if (topic === 'about-course') await form.locator('[name=title]').fill(title)
+        const value = String(Number(good) + sizes.indexOf(size))
+        await form.locator(`[name=${field}]`).fill(value)
+        await form.getByRole('button', { name: 'Save', exact: true }).click()
+        await page.waitForURL(at => at.searchParams.get('status') === 'saved-' + topic && !at.searchParams.has('topic'))
+        assert.match(await shown(page, '.notice').first().innerText(), new RegExp('^' + name))
+        assert.equal(String((await readCourse(live))[column]), value)
+      }
+      await open(page, editor + '?view=settings&topic=notifications', size)
+      const form = shown(page, 'form.topic-form')
+      await form.locator('[name=notify_class][value=yes] + span').click()
+      await form.locator('[name=reminder_minutes]').fill('2')
+      await form.getByRole('button', { name: 'Save', exact: true }).click()
+      await form.locator('.setup-errors').waitFor()
+      assert.equal((await readCourse(live)).reminder_minutes, size === desktop ? null : 30)
+      await form.locator('[name=reminder_minutes]').fill('30')
+      await form.getByRole('button', { name: 'Save', exact: true }).click()
+      await says(page, 'Notifications saved.')
+      assert.equal((await readCourse(live)).reminder_minutes, 30)
+    }
+  })
+
+  await t.test('leaving a topic with typed changes asks first; Cancel changes nothing', async () => {
+    const before = await readCourse(live)
+    await open(owner, editor + '?view=settings&topic=about-course', desktop)
+    await shown(owner, '[name=summary]').fill('Not saved')
+    const cancel = shown(owner, 'form.topic-form').getByRole('link', { name: 'Cancel', exact: true })
+    owner.once('dialog', dialog => dialog.dismiss())
+    await cancel.click()
+    assert.match(address(owner), /topic=about-course/)
+    owner.once('dialog', dialog => dialog.accept())
+    await cancel.click()
+    await shown(owner, '.settings-topics').waitFor()
+    assert.deepEqual(await readCourse(live), before)
+  })
+
+  await t.test('status and copying sit under More, and status never publishes', async () => {
+    await open(admin, editor + '?view=settings', phone)
+    const more = shown(admin, 'details.settings-copy')
+    assert.equal(await more.getByRole('button', { name: 'Unpublish' }).isVisible(), false)
+    await more.locator('> summary').press('Enter')
+    await more.getByRole('heading', { name: /Copy settings/ }).waitFor()
+    await more.getByRole('button', { name: 'Unpublish', exact: true }).evaluate(button => { button.value = 'published' })
+    await more.getByRole('button', { name: 'Archive', exact: true }).click()
+    await says(admin, 'Course status changed.')
+    assert.equal((await readCourse(live)).status, 'archived')
+    if (!await more.evaluate(el => el.open)) await more.locator('> summary').click()
+    const draft = more.getByRole('button', { name: 'Move back to draft', exact: true })
+    await draft.evaluate(button => { button.value = 'published' })
+    await draft.click()
+    await admin.waitForURL(/status=invalid-status/)
+    assert.equal((await readCourse(live)).status, 'archived')
+    await check(db.from('courses').update({ status: 'published' }).eq('id', live))
+  })
+
+  await t.test('Price belongs to the Super Admin, in the address and in what is sent', async () => {
+    await open(owner, editor + '?view=price', desktop)
+    const form = shown(owner, 'form.topic-form')
+    await form.locator('[name=pricing][value=paid] + span').click()
+    await form.locator('[name=price]').fill('4999')
+    await form.locator('[name=tax]').fill('18')
+    await form.locator('[name=returning][value=normal] + span').click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await form.locator('.setup-errors').waitFor()
+    assert.equal((await readCourse(live)).price_paise, null)
+    await form.locator('[name=reason]').fill('Local release test')
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await says(owner, 'Price saved.')
+    assert.equal((await readCourse(live)).price_paise, 499900)
+    await owner.getByRole('heading', { name: 'Grant course access', exact: true }).waitFor()
+
+    // The same save, sent by an Admin who changes the topic in the request.
+    await open(admin, editor + '?view=settings&topic=lesson-rules', desktop)
+    let answer
+    await admin.route('**' + editor + '**', async route => {
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      const body = request.postDataBuffer().toString('latin1')
+      assert.match(body, /lesson-rules/)
+      const response = await route.fetch({ postData: Buffer.from(body.replace(/lesson-rules/g, 'price'), 'latin1') })
+      answer = await response.text()
+      await route.fulfill({ response, body: answer })
+    })
+    await shown(admin, 'form.topic-form').getByRole('button', { name: 'Save', exact: true }).click()
+    await shown(admin, '.setup-errors').waitFor()
+    assert.match(answer, /unavailable for your role/)
+    assert.equal((await readCourse(live)).price_paise, 499900)
+    await admin.unroute('**' + editor + '**')
+  })
+
+  await t.test('setup steps show only while setting up', async () => {
+    for (const size of sizes) {
+      await open(owner, '/dashboard/courses/' + blank, size)
+      await shown(owner, '.course-checklist').waitFor()
+      await noSideways(owner, 'unfinished course')
+      await shown(owner, '.editor-title').getByRole('link', { name: 'Continue setup' }).click()
+      await owner.getByRole('heading', { name: /Step 1 of 10/ }).waitFor()
+      await noSideways(owner, 'setup steps')
+      const step = shown(owner, '.step-strip').getByRole('button')
+      if (size === phone) {
+        assert.equal(await step.count(), 0)
+        await owner.getByRole('button', { name: 'All steps', exact: true }).click()
+      }
+      assert.equal(await step.count(), 10)
+      await noSideways(owner, 'setup step list')
+
+      const done = '/dashboard/courses/' + ready
+      await open(owner, done, size)
+      assert.equal(await shown(owner, '.course-checklist').count(), 0)
+      await shown(owner, '.editor-title').getByRole('link', { name: 'Review and publish', exact: true }).click()
+      await shown(owner, 'form.wizard').getByRole('heading', { name: 'Review and publish', exact: true }).waitFor()
+      assert.equal(await shown(owner, '.step-strip').count(), 0)
+      assert.ok(await owner.getByRole('button', { name: 'Publish', exact: true }).isEnabled())
+      await owner.getByRole('button', { name: 'Edit Lessons', exact: true }).click()
+      await owner.waitForURL(/topic=lesson-rules/)
+    }
+    await open(owner, '/dashboard/courses/' + ready + '?view=setup')
+    await owner.getByRole('button', { name: 'Publish', exact: true }).click()
+    await says(owner, 'Course published.')
+    assert.equal((await readCourse(ready)).status, 'published')
+    await open(owner, '/dashboard/courses/' + ready + '?view=setup')
+    await owner.waitForURL(/view=settings/)
+  })
+})

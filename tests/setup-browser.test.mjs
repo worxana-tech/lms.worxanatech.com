@@ -92,7 +92,7 @@ for (const [kind, answers] of Object.entries(samples)) {
       await page.context().addCookies([{ name: 'sb-127-auth-token', value: cookie, url: app }])
       page.setDefaultTimeout(10000)
       const root = app + '/dashboard/courses'
-      const path = root + '/' + course + (isQuiz ? '/quiz/' + quiz : '?view=schedule')
+      const path = root + '/' + course + (isQuiz ? '/quiz/' + quiz : '?view=settings&topic=lesson-rules')
       const form = page.locator('form.wizard:visible').first()
       const button = name => form.getByRole('button', { name, exact: true })
       const wait = async index => {
@@ -103,23 +103,28 @@ for (const [kind, answers] of Object.entries(samples)) {
         assert.deepEqual(scrollers, [], kind + ' step ' + index + ' must scroll with the page')
       }
       await page.goto(path)
-      await wait(isQuiz ? 8 : 3)
-      if (!isQuiz) {
-        await button('Next').click()
+      if (isQuiz) {
+        await wait(8)
+        assert(await button('Publish').isDisabled())
+        assert.match(await form.locator('.publish-reason').innerText(), /Scoring, Attempts, Results/)
+      } else {
+        // One settings topic: nothing chosen, so Save writes nothing and the first missing choice gets the focus.
+        await button('Save').click()
         await form.locator('.setup-errors').waitFor()
-        assert.doesNotMatch(await form.innerText(), /saved/i)
-        await button('Review and publish').click()
+        assert.equal(await page.evaluate(() => document.activeElement.name), 'lesson_order')
+        assert.equal(writes.length, 0)
+        await page.goto(root + '/' + course + '?view=setup')
+        await wait(1)
+        assert(await button('Review and publish').isDisabled())
       }
-      await button('Publish').waitFor()
-      assert(await button('Publish').isDisabled())
-      assert.match(await form.locator('.publish-reason').innerText(), isQuiz ? /Scoring, Attempts, Results/ : /About the course/)
       await page.goto((isQuiz ? root + '/' + course + '/quiz' : root) + '?view=create')
       await wait(1)
       assert.equal(await form.locator(':checked').count(), 0)
       assert(await button('Review and publish').isDisabled())
       await button('Next').click()
-      await form.locator('.setup-errors:focus').waitFor()
+      await form.locator('.setup-errors').waitFor()
       assert((await form.locator('.setup-errors a').count()) >= 2)
+      assert(await form.locator('[name=title]').evaluate(el => el === document.activeElement))
       await form.locator('.setup-errors a').first().click()
       assert(await form.locator('[name=title]').evaluate(el => el === document.activeElement))
       assert.equal(writes.length, 0)
@@ -132,7 +137,8 @@ for (const [kind, answers] of Object.entries(samples)) {
         }
         if (!i) {
           await button('Next').click()
-          await form.locator('.setup-errors:focus').waitFor()
+          await form.locator('.setup-errors').waitFor()
+          await page.waitForFunction(() => document.activeElement?.name === 'title')
           assert.doesNotMatch(await form.innerText(), /saved/i)
           assert.equal(writes.length, 0)
         }

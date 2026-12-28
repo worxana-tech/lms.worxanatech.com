@@ -11,7 +11,7 @@ export default async function WorkspaceLayout({ children }) {
   const route = new URL(request.get('x-worxana-return-path') || '/dashboard', 'https://workspace.invalid')
   const section = route.pathname.split('/')[2]
   if (role === 'admin' && (['orders', 'commerce', 'access', 'drive-sharing', 'settings'].includes(section)
-    || (section === 'courses' && route.searchParams.get('view') === 'access'))) notFound()
+    || (section === 'courses' && ['access', 'price'].includes(route.searchParams.get('view'))))) notFound()
   if (role === 'learner' && section && !['orders', 'learning', 'practice', 'progress', 'certificates', 'profile'].includes(section)) notFound()
   const learner = role === 'learner'
   return <div className={learner ? 'shell centre-workspace one-column' : 'shell centre-workspace'}>

@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import './setup.css'
 import Link from 'next/link'
 import { Options } from '../rule-controls'
-import { pendingSteps, setupSteps, setupValues, validateStep } from './setup-fields'
+import { pendingSteps, setupSteps, setupValues, stepTopic, validateStep } from './setup-fields'
+import { courseEditorUrl } from './editor-links'
+import { useUnsavedWarning } from './unsaved-warning'
 
-function SetupField({ f, value, error, change }) {
+export function SetupField({ f, value, error, change }) {
   const id = 'setup-' + f.name
   const required = !f.optional && <span className="required-note" aria-hidden="true">Required</span>
   const label = <>{f.label} {required}</>
@@ -32,6 +34,33 @@ function SetupField({ f, value, error, change }) {
   </div>
 }
 
+export function SetupErrors({ errors, go, questions }) {
+  return Object.keys(errors).length > 0 && <div className="setup-errors" role="alert">
+    <strong>Check these items</strong><ul>{Object.entries(errors).map(([name, message]) =>
+      <li key={name}>{name === 'questions' ? <Link href={questions}>{message}</Link> :
+        <a href={'#setup-' + name} onClick={e => { e.preventDefault(); go(name) }}>{message}</a>}</li>)}</ul>
+  </div>
+}
+
+// Put the cursor in the field, clear of the sticky bar. Errors without a field go to the step's heading.
+export function focusField(form, name) {
+  const input = form?.querySelector('#setup-' + CSS.escape(name)) || form?.querySelector('#setup-heading')
+  input?.focus({ preventScroll: true })
+  input?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+
+export function fileProblems(data) {
+  const problems = {}
+  for (const name of ['picture','signature']) {
+    const file = data.get(name)
+    if (!file?.size) continue
+    const picture = name === 'picture'
+    if (file.size > (picture ? 2097152 : 1048576) || !['image/jpeg','image/png', ...(picture ? ['image/webp'] : [])].includes(file.type))
+      problems[name] = picture ? 'Choose a PNG, JPEG or WebP image up to 2 MB.' : 'Choose a PNG or JPEG up to 1 MB.'
+  }
+  return problems
+}
+
 function Summary({ steps, values, edit, meta, questions }) {
   return <>
     {steps.slice(0,-1).map(step => <section key={step.id} className="setup-summary">
@@ -53,15 +82,15 @@ function Summary({ steps, values, edit, meta, questions }) {
   </>
 }
 
-export function CourseLink({ id, draft, children }) {
-  const [resume, setResume] = useState(draft)
+export function CourseLink({ id, status, children }) {
+  const [resume, setResume] = useState(status === 'draft')
   useEffect(() => {
-    try { setResume(draft || Boolean(localStorage.getItem('setup-resume-' + id))) } catch {}
-  }, [id, draft])
+    try { setResume(status === 'draft' || (status === 'unpublished' && Boolean(localStorage.getItem('setup-resume-' + id)))) } catch {}
+  }, [id, status])
   return <Link className="stretched-link" href={'/dashboard/courses/' + id + (resume ? '?view=setup' : '')}>{children}</Link>
 }
 
-export function SetupWizard({ record = {}, meta: initialMeta, action, course, start, guided = false }) {
+export function SetupWizard({ record = {}, meta: initialMeta, action, course, start, guided = false, reviewOnly = false }) {
   const [meta, setMeta] = useState(initialMeta)
   const [id, setId] = useState(record.id || null)
   const [confirmed, setConfirmed] = useState(() => setupValues(record, meta.kind))
@@ -72,9 +101,8 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const [message, setMessage] = useState('')
   const [dirty, setDirty] = useState(false)
   const form = useRef(null)
-  const alert = useRef(null)
   const validationAttempt = useRef(false)
-  const strip = useRef(null)
+  const [listOpen, setListOpen] = useState(false)
   const practice = meta.kind === 'practice'
   const quiz = meta.kind === 'quiz' || practice
   const steps = setupSteps(values, meta)
@@ -96,6 +124,8 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   const live = quiz ? record.published : record.status === 'published'
   const [reached, setReached] = useState(guided ? savedSteps.indexOf(first) : steps.length - 1)
 
+  const release = useUnsavedWarning(dirty, 'Discard unsaved changes on this step?')
+
   useEffect(() => {
     if (!id || start) return
     try {
@@ -106,45 +136,16 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     } catch {}
   }, [])
   useEffect(() => {
-    const selected = strip.current?.querySelector('[aria-current]')
-    const reveal = () => {
-      if (selected) selected.parentElement.scrollLeft = Math.max(0, selected.offsetLeft - 36)
-    }
-    reveal()
-    window.addEventListener('resize', reveal)
     if (previousTopic.current !== topic && form.current.getBoundingClientRect().top < 80) {
       form.current.scrollIntoView({ block: 'start', behavior: 'instant' })
     }
     previousTopic.current = topic
-    return () => window.removeEventListener('resize', reveal)
+    setListOpen(false)
   }, [topic])
   useEffect(() => {
-    if (validationAttempt.current && Object.keys(errors).length) alert.current?.focus()
+    if (validationAttempt.current && Object.keys(errors).length) focusField(form.current, Object.keys(errors)[0])
     validationAttempt.current = false
   }, [errors])
-  useEffect(() => {
-    if (!dirty) return
-    const leave = e => { e.preventDefault(); e.returnValue = '' }
-    const click = e => {
-      if (e.target.closest('a[href]') && !e.target.closest('.setup-errors') && !confirm('Discard unsaved changes on this step?')) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
-    }
-    const traverse = e => {
-      if (e.navigationType === 'traverse' && e.destination.sameDocument && e.cancelable &&
-        !confirm('Discard unsaved changes on this step?')) e.preventDefault()
-    }
-    window.navigation?.addEventListener('navigate', traverse)
-    window.addEventListener('beforeunload', leave)
-    document.addEventListener('click', click, true)
-    return () => {
-      window.navigation?.removeEventListener('navigate', traverse)
-      window.removeEventListener('beforeunload', leave)
-      document.removeEventListener('click', click, true)
-    }
-  }, [dirty])
-
   function change(name, value) {
     setValues(previous => ({ ...previous, [name]: value }))
     setErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== name)))
@@ -153,6 +154,9 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
   }
 
   function move(next) {
+    // Everything is chosen, so an edit is one settings topic, not a walk through the steps.
+    if (reviewOnly) return window.location.assign(next === 'price' ? courseEditorUrl(id, { view: 'price' })
+      : courseEditorUrl(id, { view: 'settings', topic: stepTopic(next) }))
     if (busy || (dirty && !confirm('Discard unsaved changes on this step?'))) return
     setValues(confirmed)
     setDirty(false)
@@ -165,6 +169,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     if (key) {
       try { localStorage.setItem('setup-resume-' + key, '1') } catch {}
     }
+    release()
     window.location.assign(list)
   }
 
@@ -174,14 +179,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
     const data = new FormData(form.current)
     const unchanged = !dirty && id && !review && complete(current)
     if (unchanged) data.set('checkOnly', 'yes')
-    const problems = validateStep(current, values, meta, !unchanged)
-    for (const name of ['picture','signature']) {
-      const file = data.get(name)
-      if (!file?.size) continue
-      const picture = name === 'picture'
-      if (file.size > (picture ? 2097152 : 1048576) || !['image/jpeg','image/png', ...(picture ? ['image/webp'] : [])].includes(file.type))
-        problems[name] = picture ? 'Choose a PNG, JPEG or WebP image up to 2 MB.' : 'Choose a PNG or JPEG up to 1 MB.'
-    }
+    const problems = { ...validateStep(current, values, meta, !unchanged), ...fileProblems(data) }
     setMessage('')
     if (Object.keys(problems).length) {
       validationAttempt.current = true
@@ -242,27 +240,20 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
       setTopic(linked.id)
       setErrors({ [name]: errors[name] })
     }
-    const focusField = () => {
-      const input = form.current?.querySelector('#setup-' + CSS.escape(name)) || form.current?.querySelector('#setup-heading')
-      input?.focus({ preventScroll: true })
-      input?.scrollIntoView({ block: 'center', behavior: 'instant' })
-    }
-    if (switching) requestAnimationFrame(focusField)
-    else focusField()
+    if (switching) requestAnimationFrame(() => focusField(form.current, name))
+    else focusField(form.current, name)
   }
 
   return <form className={'wizard ' + topic + '-settings'} ref={form} noValidate onSubmit={event => { event.preventDefault(); save(false) }}>
-    <header className="step-heading"><h2 id="setup-heading" tabIndex={-1}>Step {index + 1} of {steps.length} · {current.title}</h2>
+    <header className="step-heading"><h2 id="setup-heading" tabIndex={-1}>{!reviewOnly && `Step ${index + 1} of ${steps.length} · `}{current.title}</h2>
       <span className="hint" role="status">{message}</span></header>
-    <nav className="step-strip" aria-label="Setup steps" ref={strip}>{steps.map((step, i) =>
+    {!reviewOnly && steps.length > 5 && <button type="button" className="step-list-toggle" aria-expanded={listOpen} aria-controls="setup-steps"
+      onClick={() => setListOpen(!listOpen)}>{listOpen ? 'Hide steps' : 'All steps'}</button>}
+    {!reviewOnly && <nav className="step-strip" id="setup-steps" aria-label="Setup steps" data-long={steps.length > 5 || undefined} data-open={listOpen || undefined}>{steps.map((step, i) =>
       <button type="button" key={step.id} disabled={busy || i > reached} aria-current={index === i ? 'step' : undefined}
-        onClick={() => move(step.id)}>{complete(step) && i <= reached ? '✓ ' : ''}{step.title}</button>)}</nav>
+        onClick={() => move(step.id)}>{complete(step) && i <= reached ? '✓ ' : ''}{step.title}</button>)}</nav>}
     <div className="wizard-body">
-      {Object.keys(errors).length > 0 && <div className="setup-errors" tabIndex={-1} ref={alert} role="alert">
-        <strong>Check these items</strong><ul>{Object.entries(errors).map(([name, message]) =>
-          <li key={name}>{name === 'questions' ? <Link href={questions}>{message}</Link> :
-            <a href={'#setup-' + name} onClick={e => { e.preventDefault(); target(name) }}>{message}</a>}</li>)}</ul>
-      </div>}
+      <SetupErrors errors={errors} go={target} questions={questions} />
       {!quiz && !meta.finance && ['notifications','review'].includes(topic) && <p className="hint">The Super Admin sets the price</p>}
       {review ? <Summary steps={steps} values={confirmed} edit={move} meta={meta} questions={questions} /> :
         <fieldset key={topic} className="wizard-fields" disabled={busy}>
@@ -270,7 +261,7 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
           {!current.fields.length && <p>{values.kind ? 'This quiz type has no scoring rules.' : 'Choose a quiz type in Basics first.'}</p>}
           {topic === 'time' && values.availability === 'window' && <p className="hint">Enter at least one opening or closing time.</p>}
           {topic === 'details' && values.thumbnail_url && <img className="picture-preview" alt="Current course picture" src={values.thumbnail_url} />}
-          {topic === 'access' && values.enrolment_kind === 'batches' && <Link href={coursePath + '?view=batches'}>Manage batches ({meta.batchCount})</Link>}
+          {topic === 'access' && values.enrolment_kind === 'batches' && <Link href={coursePath + '?view=classes'}>Manage batches ({meta.batchCount})</Link>}
           {topic === 'certificate' && values.certificate_signature_path && <p className="hint">A signature is on file.</p>}
         </fieldset>}
     </div>
@@ -279,8 +270,10 @@ export function SetupWizard({ record = {}, meta: initialMeta, action, course, st
         <span key={step.id}>{i > 0 && ', '}{step.id === 'questions' ? <Link href={questions}>Questions</Link>
         : step.id === 'price' && !meta.finance ? 'Price (Super Admin)' :
         <button type="button" onClick={() => move(step.id)}>{step.title}</button>}</span>)}</div>}
-      <button type="button" className="button secondary" disabled={busy || index === 0} onClick={() => move(steps[index - 1].id)}>Back</button>
-      <button type="button" className="text-action" disabled={busy} onClick={() => save(true)}>Save and finish later</button>
+      {reviewOnly ? <><span /><span /></> : <>
+        <button type="button" className="button secondary" disabled={busy || index === 0} onClick={() => move(steps[index - 1].id)}>Back</button>
+        <button type="button" className="text-action" disabled={busy} onClick={() => save(true)}>Save and finish later</button>
+      </>}
       <button className="button" type="submit" disabled={busy || (review && (live || blocked.length > 0))}>
         {busy ? 'Checking…' : review ? live ? 'Published' : 'Publish' : 'Next'}</button>
     </footer>

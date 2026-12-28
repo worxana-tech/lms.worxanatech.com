@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { loadChecklist } from '../setup-checklist'
 import { CourseEditorHeader } from '../editor-header'
+import { courseTitle, loadCourse } from '../course-record'
 import { isRecordId, requireCourseStaff } from '../../../../../lib/course-access'
 import { Icon } from '../../../../icons'
 import { SetupWizard } from '../../setup-wizard'
@@ -15,13 +16,17 @@ const NOTICES = {
   deleted: 'Quiz deleted.',
 }
 
+export async function generateMetadata({ params, searchParams }) {
+  return courseTitle((await params).course, (await searchParams).view === 'create' ? 'Create a quiz' : 'Quizzes')
+}
+
 export default async function CourseQuizzes({ params, searchParams }) {
   const { course } = await params
   if (!isRecordId(course)) notFound()
   const { client, role } = await requireCourseStaff()
   const { status, view } = await searchParams
   const [record, quizzes, questions, queue, checklist, lessons] = await Promise.all([
-    client.from('courses').select('title,status').eq('id', course).maybeSingle(),
+    loadCourse(course),
     client.from('course_quizzes').select('*').eq('course_id', course).order('is_final').order('position').order('title'),
     client.from('quiz_questions').select('quiz_id,kind,correct_choices,number_answer,active').eq('course_id', course),
     client.rpc('staff_grading_queue'), loadChecklist(client, course),
@@ -37,7 +42,7 @@ export default async function CourseQuizzes({ params, searchParams }) {
       action={saveQuizSettings.bind(null, course)} />
   </main>
   return <main id="main" className="shell">
-    <CourseEditorHeader checklist={checklist} course={course} title={record.data.title} role={role} active="assessment" status={record.data.status} />
+    <CourseEditorHeader record={record.data} role={role} active="quizzes" checklist={checklist} />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {waiting > 0 && <p className="notice quiz-marking-note" role="status">
       {waiting} written {waiting === 1 ? 'answer is' : 'answers are'} waiting to be marked.{' '}

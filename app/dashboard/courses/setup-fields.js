@@ -147,6 +147,24 @@ export function courseSteps(v, { finance }) {
   ]
 }
 
+// Settings topics for a course that already exists. Each one is one or more setup steps saved together,
+// so the fields, conditions and checks stay in one place.
+const merged = (id, title, ...parts) => ({ id, title, parts, fields: parts.flatMap(part => part.fields) })
+const TOPIC_STEPS = {
+  'about-course': ['About', 'basics', 'details', 'about'],
+  'lesson-rules': ['Lesson rules', 'lessons', 'live'],
+  enrolment: ['Enrolment', 'access'],
+  certificate: ['Certificate', 'certificate'],
+  notifications: ['Notifications', 'notifications'],
+}
+
+export function courseTopics(v, meta) {
+  const steps = courseSteps(v, meta)
+  return Object.entries(TOPIC_STEPS).map(([id, [title, ...parts]]) => merged(id, title, ...parts.map(part => steps.find(s => s.id === part))))
+}
+
+export const stepTopic = step => Object.keys(TOPIC_STEPS).find(id => TOPIC_STEPS[id].slice(1).includes(step))
+
 export function setupValues(record, kind) {
   const v = {}
   for (const [name, value] of Object.entries(record)) {
@@ -182,6 +200,7 @@ export function setupValues(record, kind) {
 }
 
 export function validateStep(step, v, meta, submitting = false) {
+  if (step.parts) return Object.assign({}, ...step.parts.map(part => validateStep(part, v, meta, submitting)))
   const errors = {}
   for (const f of step.fields) {
     const value = v[f.name]?.trim()

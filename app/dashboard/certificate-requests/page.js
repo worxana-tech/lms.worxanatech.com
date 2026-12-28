@@ -44,7 +44,7 @@ export default async function CertificateRequests({ searchParams }) {
           <header className="marking-head">
             <div>
               <strong>{person?.full_name || person?.email || 'Learner'}</strong>
-              <p className="hint">{person?.email} · <Link href={`/dashboard/courses/${row.course_id}?view=certificate`}>{row.courses?.title}</Link></p>
+              <p className="hint">{person?.email} · <Link href={`/dashboard/courses/${row.course_id}?view=settings&topic=certificate`}>{row.courses?.title}</Link></p>
             </div>
             <time dateTime={row.requested_at}>{dateTimeInIndia(row.requested_at)} IST</time>
           </header>

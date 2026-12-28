@@ -1,7 +1,6 @@
 'use server'
 
 import { persistStep } from './setup-server'
-import { coursePicture } from './picture'
 import { redirect } from 'next/navigation'
 import { randomUUID } from 'node:crypto'
 import { handoutPath, isRecordId, requireCourseStaff, requireSuperAdmin } from '../../../lib/course-access'
@@ -15,45 +14,14 @@ function staffPage(course, status, options) {
 
 const read = (form, field) => String(form.get(field) ?? '').trim()
 
-export async function saveCourse(course, form) {
-  if (course && !isRecordId(course)) staffPage(null, 'invalid')
-  const { client, user } = await requireCourseStaff(true)
-  const title = read(form, 'title')
-  const summary = read(form, 'summary')
+// Everything except publishing, which only happens through the review step.
+export async function changeCourseStatus(course, form) {
+  if (!isRecordId(course)) staffPage(null, 'invalid')
+  const { client } = await requireCourseStaff(true)
   const status = read(form, 'status')
-  const description = read(form, 'description')
-  const category = read(form, 'category')
-  const level = read(form, 'level')
-  const prerequisites = read(form, 'prerequisites')
-  const outcomes = read(form, 'outcomes')
-  const instructor = read(form, 'instructor')
-  if (!title || title.length > 150 || summary.length > 2000 ||
-      description.length > 12000 || category.length > 100 || !['', 'beginner', 'intermediate', 'advanced'].includes(level) ||
-      prerequisites.length > 4000 || outcomes.length > 4000 || instructor.length > 150 ||
-      !['draft', 'published', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid', { view: 'settings' })
-
-  if (status === 'published') {
-    const current = course && await client.from('courses').select('status').eq('id', course).single()
-    if (current?.data?.status !== 'published') staffPage(course, 'blocked', { view: 'settings' })
-  }
-  const picture = await coursePicture(client, user, form.get('picture'))
-  if (picture.error) staffPage(course, picture.error, { view: 'settings' })
-  // Total hours are set on the Schedule tab.
-  const values = { title, summary, status, description, category, level,
-    prerequisites, outcomes, instructor, ...picture }
-  const query = course
-    ? client.from('courses').update(values).eq('id', course)
-    : client.from('courses').insert(values)
-  const { data, error } = await query.select('id').single()
-  if (error?.code === '22023' && course) staffPage(course, 'blocked', { view: 'settings' })
-  if (error?.code === '22023') {
-    // A new course cannot start out published: save it as a draft and show what is left to choose.
-    const draft = await client.from('courses').insert({ ...values, status: 'draft' }).select('id').single()
-    if (draft.error || !draft.data) staffPage(null, 'error')
-    staffPage(draft.data.id, 'blocked', { view: 'settings' })
-  }
-  if (error || !data) staffPage(course, 'error', { view: 'settings' })
-  staffPage(data.id, 'saved', course ? { view: 'settings' } : undefined)
+  if (!['draft', 'unpublished', 'archived'].includes(status)) staffPage(course, 'invalid-status', { view: 'settings' })
+  const { data, error } = await client.from('courses').update({ status }).eq('id', course).select('id').single()
+  staffPage(course, error || !data ? 'error' : 'saved-status', { view: 'settings' })
 }
 
 function providerLink(value, hostname) {
@@ -190,14 +158,14 @@ export async function grantAccess(course, form) {
   const { client } = await requireSuperAdmin(true)
   const email = read(form, 'email')
   const reason = read(form, 'reason')
-  if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'access' })
+  if (!email || email.length > 254 || !reason || reason.length > 500) staffPage(course, 'invalid', { view: 'price' })
   const batch = read(form, 'batch')
-  if (batch && !isRecordId(batch)) staffPage(course, 'invalid', { view: 'access' })
+  if (batch && !isRecordId(batch)) staffPage(course, 'invalid', { view: 'price' })
   const { error } = await client.rpc('grant_course_access', { course, learner_email: email, reason, batch: batch || null })
-  if (error?.message === 'Choose a batch' || error?.message?.startsWith('Choose a batch that')) staffPage(course, 'batch-required', { view: 'access' })
-  if (error?.code === 'P0002') staffPage(course, 'learner-missing', { view: 'access' })
-  if (error) staffPage(course, 'grant-error', { view: 'access' })
-  staffPage(course, 'granted', { view: 'access' })
+  if (error?.message === 'Choose a batch' || error?.message?.startsWith('Choose a batch that')) staffPage(course, 'batch-required', { view: 'price' })
+  if (error?.code === 'P0002') staffPage(course, 'learner-missing', { view: 'price' })
+  if (error) staffPage(course, 'grant-error', { view: 'price' })
+  staffPage(course, 'granted', { view: 'price' })
 }
 
 export async function recordAttendance(course, lesson, form) {

@@ -39,7 +39,7 @@ export default async function CourseStudio({ searchParams }) {
         const stats = counts.get(course.id)
         return <li className="panel" key={course.id}>
           <div className="studio-art"><CoursePicture title={course.title} category={course.category} src={course.thumbnail_url} /></div>
-          <div><CourseLink id={course.id} draft={course.status === 'draft'}>{course.title}</CourseLink>
+          <div><CourseLink id={course.id} status={course.status}>{course.title}</CourseLink>
             <p className="hint">{stats?.lesson_count ?? '–'} {stats?.lesson_count === 1 ? 'lesson' : 'lessons'} · {stats?.learner_count ?? '–'} {stats?.learner_count === 1 ? 'learner' : 'learners'}</p>
             <p className="hint">{stats?.edited_at ? 'Edited ' + dateInIndia(stats.edited_at) : 'Edit date unavailable'}</p></div>
           <div><span className="course-state" data-state={course.status}>{course.status}</span>
