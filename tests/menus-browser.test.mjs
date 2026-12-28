@@ -96,6 +96,10 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
       await fits(path + ' on a phone')
     }
     assert.deepEqual(await names(nav('Tab bar')), ['Home', 'My courses', 'Practice', 'Progress'])
+    await open('/dashboard/progress')
+    const gap = await page.locator('.analytics-metrics').filter({ visible: true }).evaluate(row =>
+      Math.abs(row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right))
+    assert.ok(gap <= 2, 'the progress cards fill the row at 1280 px, gap ' + gap)
     await open('/dashboard')
     assert.deepEqual(await menuItems(), ['Certificates', 'My orders', 'Profile', 'Dark mode', 'Sign out'])
     assert.equal(await page.getByRole('button', { name: /^Waiting work/ }).count(), 0)

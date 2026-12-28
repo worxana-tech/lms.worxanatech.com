@@ -15,7 +15,7 @@
 .analytics-dates { display: none; gap: .75rem 1rem; flex-wrap: wrap; }
 .analytics-filters:has(select[name="range"] option[value="custom"]:checked) .analytics-dates { display: flex; }
 
-.analytics-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: .75rem; margin: 0; }
+.analytics-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: .75rem; margin: 0; }
 .analytics-metrics > div {
   display: grid; align-content: start; gap: .2rem; padding: .95rem 1.05rem; border-radius: var(--r-lg);
   background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--sheen);
