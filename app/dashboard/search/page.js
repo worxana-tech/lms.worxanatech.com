@@ -2,6 +2,7 @@ import Form from 'next/form'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { requireCourseStaff } from '../../../lib/course-access'
+import { courseStates } from '../../../lib/course-state'
 import { dateInIndia } from '../../../lib/dates'
 import { financeFilters } from '../../../lib/finance'
 import { formatInr, orderDisplayStatus } from '../../../lib/money'
@@ -18,13 +19,31 @@ async function group(title, href, request, row) {
   } catch { return { title, failed: true } }
 }
 
+// Courses may share a title, so each row says enough to tell them apart.
+async function findCourses(client, search) {
+  const [found, stats] = await Promise.all([
+    client.from('courses').select('id,title,status,category').ilike('title', '%' + search.replace(/[\\%_]/g, '\\$&') + '%')
+      .order('title').order('id').limit(SHOWN + 1),
+    client.rpc('workspace_course_stats'),
+  ])
+  if (found.error) return found
+  const facts = new Map(stats.data?.map(row => [row.course_id, row]))
+  const rows = found.data.map(course => {
+    const { learner_count: learners, lesson_count: lessons, edited_at: edited } = facts.get(course.id) ?? {}
+    return { ...course, note: [courseStates[course.status], course.category,
+      learners !== undefined && `${learners} ${learners === 1 ? 'learner' : 'learners'}`,
+      lessons !== undefined && `${lessons} ${lessons === 1 ? 'lesson' : 'lessons'}`,
+      edited && 'Edited ' + dateInIndia(edited)].filter(Boolean).join(' · ') }
+  })
+  return { data: rows }
+}
+
 async function Results({ client, role, search }) {
   const text = encodeURIComponent(search)
   const requests = [
     group('Courses', '/dashboard/courses?search=' + text,
-      client.from('courses').select('id,title,status').ilike('title', '%' + search.replace(/[\\%_]/g, '\\$&') + '%')
-        .order('title').order('id').limit(SHOWN + 1),
-      course => ({ id: course.id, href: '/dashboard/courses/' + course.id, name: course.title, note: course.status })),
+      findCourses(client, search),
+      course => ({ id: course.id, href: '/dashboard/courses/' + course.id, name: course.title, note: course.note })),
     group('Learners', '/dashboard/learners?search=' + text,
       client.rpc('workspace_people', { all_roles: false, search, page_offset: 0, course: null }),
       person => ({ id: person.id, href: '/dashboard/learners/' + person.id, name: person.full_name || person.email || 'Learner account',

@@ -13,6 +13,8 @@ const messages = {
   error: 'The change could not be saved. Please try again.',
 }
 
+export const metadata = { title: 'Remove Drive access' }
+
 export default async function DriveSharing({ searchParams }) {
   const { client } = await requireSuperAdmin()
   const query = await searchParams

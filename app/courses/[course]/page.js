@@ -229,7 +229,7 @@ async function CourseDetails({ course, client, record, session, outline, brand, 
   })}</ul>
   return <main id="main" className="shell course-page course-layout">
     <p className="crumbs"><Link href={enrolment ? '/dashboard/learning' : '/catalogue'}>
-      {enrolment ? 'My courses' : 'Course catalogue'}</Link></p>
+      {enrolment ? 'My courses' : 'Courses'}</Link></p>
     <div className="course-top">
       {showLessons ? <header className="course-title-row">
         <div className="course-title-art">

@@ -1009,3 +1009,75 @@ test('courses list: 20 at a time, state and search in the address', { timeout: 1
     assert.match(await shown(admin, '.studio-list .hint').first().textContent(), /^0 learners · 0 lessons · Edited /)
   })
 })
+
+test('small fixes: search rows, coupon reasons, dark rows, header name', { timeout: 120000 }, async t => {
+  const { app, browser, owner, admin, open, undo } = await start(t)
+
+  await t.test('search rows say the state in words and tell courses with one name apart', async () => {
+    const title = 'Same name ' + Date.now()
+    await makeCourse(undo, { title, status: 'draft', category: 'Platform' })
+    await makeCourse(undo, { title, status: 'published', category: 'Automation' })
+    await open(admin, '/dashboard/search?search=' + encodeURIComponent(title), phone)
+    const rows = shown(admin, '.dashboard-list li')
+    await rows.nth(1).waitFor()
+    const notes = await rows.locator('p').allTextContents()
+    assert.equal(new Set(notes).size, 2)
+    for (const [state, category] of [['Draft', 'Platform'], ['Published', 'Automation']])
+      assert.ok(notes.some(note => note.startsWith(`${state} · ${category} · 0 learners · 0 lessons · Edited `)), notes.join(' | '))
+  })
+
+  await t.test('dark rows have no box with text against its edge', async () => {
+    await owner.emulateMedia({ colorScheme: 'dark' })
+    for (const path of ['/dashboard/commerce', '/dashboard/paths']) {
+      await open(owner, path, desktop)
+      const row = shown(owner, '.dashboard-list li').first()
+      await row.waitFor()
+      assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', path)
+    }
+    await owner.emulateMedia({ colorScheme: 'light' })
+  })
+
+  await t.test('a refused coupon keeps what was typed, with the reason next to the field', async () => {
+    const code = 'TEST' + Date.now()
+    undo.push(() => check(db.from('checkout_coupons').delete().eq('code', code)))
+    for (const size of sizes) {
+      await open(owner, '/dashboard/commerce?view=create', size)
+      const field = name => shown(owner, `[name="${name}"]`)
+      await field('code').fill(code)
+      await field('value').fill('150')
+      await field('until').fill('2030-01-01T10:00')
+      await field('reason').fill('Checked by a test')
+      const save = shown(owner, 'form').getByRole('button', { name: /save|create/i })
+      await save.click()
+      const reason = shown(owner, '.field-reason')
+      await reason.waitFor()
+      assert.equal(await reason.textContent(), 'A percentage cannot be more than 100.')
+      assert.equal(await field('value').evaluate(el => el === document.activeElement && el.getAttribute('aria-invalid')), 'true')
+      assert.deepEqual([await field('code').inputValue(), await field('reason').inputValue(), await field('until').inputValue()], [code, 'Checked by a test', '2030-01-01T10:00'])
+      await field('value').fill('15')
+      await field('until').fill('2020-01-01T10:00')
+      await save.click()
+      await says(owner, 'The end must be after the start.')
+      assert.equal(await field('until').evaluate(el => el === document.activeElement), true)
+      assert.equal((await check(db.from('checkout_coupons').select('id').eq('code', code))).length, 0)
+      await noSideways(owner, 'coupon form')
+    }
+  })
+
+  await t.test('a new name shows in the header straight away', async () => {
+    const email = 'staff-screens-name-' + Date.now() + '@seed.test'
+    const { user } = await check(db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: 'Oldname Person' } }))
+    undo.push(async () => {
+      await check(db.from('learner_notifications').delete().eq('learner_id', user.id))
+      await check(db.from('profiles').delete().eq('id', user.id))
+      await check(db.auth.admin.deleteUser(user.id))
+    })
+    const learner = await signedInPage(browser, app, email)
+    await open(learner, '/dashboard/profile', desktop)
+    await learner.locator('header').getByText('Oldname').first().waitFor()
+    await shown(learner, '[name=fullName]').fill('Newname Person')
+    await learner.getByRole('button', { name: 'Save changes' }).filter({ visible: true }).first().click()
+    await learner.locator('header').getByText('Newname').first().waitFor()
+    assert.equal(await learner.locator('header').getByText('Oldname').filter({ visible: true }).count(), 0)
+  })
+})
