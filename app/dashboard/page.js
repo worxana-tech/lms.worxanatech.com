@@ -1,10 +1,9 @@
 import { PageHeading } from './heading'
 import { platformSettings } from '../../lib/platform-settings'
-import { recentNotifications, notificationItems } from '../../lib/notifications'
 import { Suspense } from 'react'
 import { PageLoading } from '../page-loading'
 import Link from 'next/link'
-import { requireLearnerSession } from '../../lib/course-access'
+import { getAccountSession, requireLearnerSession } from '../../lib/course-access'
 import { dateTimeInIndia } from '../../lib/dates'
 import { orderDisplayStatus } from '../../lib/money'
 import { nextCourseLesson } from '../../lib/next-lesson'
@@ -16,8 +15,7 @@ import { CertificateCelebration } from './certificate-celebration'
 import { staffWaiting } from '../../lib/staff-waiting'
 import { ShareWaiting, WaitingRows } from '../staff-waiting'
 import { joinState } from '../../lib/live-session'
-import { CertificateGallery, CourseTiles, EmptyLearning, ProgressRing, SessionCard, StatTiles, StreakCard, UpdatesCard,
-  activityDays, currentStreak, greeting } from './learner-widgets'
+import { CourseTiles, EmptyLearning, ProgressRing, SessionCard, greeting } from './learner-widgets'
 
 function LessonAction({ course, lesson, children }) {
   return <form action={openLesson.bind(null, course, lesson, false)}>
@@ -107,61 +105,45 @@ async function nextLearningAction(client, user, courses, sessions, orders) {
       href: '/dashboard/orders/' + order.id, button: 'View order status' }
   }
   if (courses.length) return {
-    label: 'Your courses', title: 'You’re up to date', description: 'Open a course to review its lessons and resources.',
+    label: 'My courses', title: 'You’re up to date', description: 'Open a course to review its lessons and resources.',
     href: '#your-courses', button: 'View my courses',
   }
-  return {
-    title: 'Try a ServiceNow case', description: 'Choose how to handle an email outage and get feedback on your decision.',
-    href: '/practice/incident-triage', button: 'Try a free case',
-  }
+  return null
 }
 
+const shown = 3
+
 async function LearnerDashboard({ client, user }) {
-  const since = new Date(Date.now() - 148 * 86400000).toISOString()
-  const [enrolments, certificates, sessions, orders, activity, updates, art] = await Promise.all([
+  const [enrolments, certificates, sessions, orders, art] = await Promise.all([
     client.rpc('learner_course_overview').order('title').order('course_id'),
     client.from('course_certificates').select('id,course_title,issued_at,expires_at').eq('learner_id', user.id).order('issued_at', { ascending: false }),
     client.rpc('dashboard_sessions'),
     client.from('course_orders').select('id,item_title,status,paid_at,payment_due_at,amount_paise,received_paise,refunded_paise,cancellation_requested_at,courses(title)')
       .eq('learner_id', user.id).in('status', ['pending', 'paid']).order('status').order('placed_at', { ascending: false }).limit(10),
-    client.from('lesson_progress').select('viewed_at,completed_at').eq('learner_id', user.id).gte('viewed_at', since).limit(2000),
-    recentNotifications(client, user.id, 4),
     client.from('course_enrolments').select('course_id,courses(thumbnail_url,category)').eq('learner_id', user.id),
   ])
   const courses = enrolments.data ?? []
   const upcoming = sessions.data ?? []
   const nextSession = upcoming.find(session => session.in_progress) ?? upcoming[0]
-  const [action, meet, catalogue, items] = await Promise.all([
+  const [action, meet, catalogue] = await Promise.all([
     nextLearningAction(client, user, courses, upcoming, orders.data ?? []),
     nextSession ? client.from('lessons').select('meet_url,session_starts_at,session_ends_at,courses(join_window_minutes)').eq('id', nextSession.id).maybeSingle() : null,
     !courses.length && !enrolments.error ? suggestions(client) : null,
-    notificationItems(client, updates.data ?? []),
   ])
   const join = meet?.data?.meet_url ? joinState({ startsAt: meet.data.session_starts_at, endsAt: meet.data.session_ends_at,
     windowMinutes: meet.data.courses?.join_window_minutes ?? null }) : null
-  const counts = activityDays(activity.data)
-  const streak = currentStreak(counts)
   const thumbnails = new Map((art.data ?? []).map(row => [row.course_id, row.courses]))
-  const lessonsDone = courses.reduce((sum, course) => sum + Number(course.completed_lessons ?? 0), 0)
   const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : ''
   const hello = greeting(fullName)
-  const focus = courses.find(course => course.course_id === action.course) ?? null
+  const focus = courses.find(course => course.course_id === action?.course) ?? null
   return <main id="main" className="dashboard-overview learner-home">
-    <header className="dash-hero">
-      <div className="dash-hello">
-        <p className="dash-date">{hello.date}</p>
-        <h1>{hello.title}</h1>
-      </div>
-      <StatTiles stats={[
-        { label: 'Courses', value: courses.length, icon: 'book', tone: 'violet' },
-        { label: 'Lessons done', value: lessonsDone, icon: 'circleCheck', tone: 'teal' },
-        { label: 'Certificates', value: certificates.data?.length ?? 0, icon: 'award', tone: 'amber' },
-        { label: 'Day streak', value: streak, icon: 'flame', tone: 'rose' },
-      ]} />
+    <header className="dash-hello">
+      <h1>{hello.title}</h1>
+      <p className="dash-date">{hello.date}</p>
     </header>
     <CertificateCelebration certificates={certificates.data ?? []} />
-    <div className="dash-grid dash-top">
-      <section className="panel dash-card next-learning" aria-labelledby="next-learning-title">
+    {(action || nextSession || sessions.error || enrolments.error) && <div className={action ? 'dash-grid dash-top' : 'dash-grid'}>
+      {action && <section className="panel dash-card next-learning" aria-labelledby="next-learning-title">
         <div className="next-copy">
           {action.label && <p className="dashboard-kicker">{action.label}</p>}
           <h2 id="next-learning-title">{action.title}</h2>
@@ -171,31 +153,24 @@ async function LearnerDashboard({ client, user }) {
         </div>
         {focus && <ProgressRing value={focus.completed_lessons} max={focus.total_lessons || 1} size={112} stroke={11}
           label={`${focus.title}: ${focus.completed_lessons} of ${focus.total_lessons} lessons complete`} />}
-      </section>
+      </section>}
       <SessionCard session={nextSession} meetUrl={join?.state === 'open' ? meet.data.meet_url : null} joinOpensAt={join?.state === 'early' ? join.opensAt : null} error={sessions.error} />
-    </div>
-    {enrolments.error ? <p className="notice" role="status">Your courses could not be loaded.</p>
+    </div>}
+    {enrolments.error ? <p className="notice" role="status">Your courses could not be loaded. <a className="text-action" href="/dashboard">Try again</a></p>
       : courses.length ? <section id="your-courses" className="dash-section" aria-labelledby="courses-title">
         <div className="section-heading">
-          <h2 id="courses-title">Your courses</h2>
-          <Link href="/dashboard/learning">See all</Link>
+          <h2 id="courses-title">My courses</h2>
+          <Link href="/dashboard/learning">{courses.length > shown ? `See all ${courses.length} courses` : 'See all'}</Link>
         </div>
-        <CourseTiles courses={courses.slice(0, 6)} thumbnails={thumbnails} />
+        <CourseTiles courses={courses.slice(0, shown)} thumbnails={thumbnails} />
       </section>
-      : <EmptyLearning suggestions={catalogue?.courses?.slice(0, 3)} />}
-    <div className="dash-grid dash-pair">
-      <StreakCard counts={counts} streak={streak} />
-      <UpdatesCard items={items} error={updates.error} />
-    </div>
-    <section className="dash-section" aria-labelledby="certificates-title">
-      <div className="section-heading">
-        <h2 id="certificates-title">Certificates</h2>
-        {certificates.data?.length > 0 && <Link href="/dashboard/certificates">See all</Link>}
-      </div>
-      {certificates.error ? <p className="hint">Certificates could not be loaded.</p>
-        : <CertificateGallery certificates={certificates.data?.slice(0, 4)} />}
-    </section>
+      : <EmptyLearning suggestions={catalogue?.courses?.slice(0, 3)} secondary={Boolean(action)} />}
   </main>
+}
+
+export async function generateMetadata() {
+  const { role } = await getAccountSession()
+  return { title: role === 'learner' ? 'Home' : 'Overview' }
 }
 
 export default async function Dashboard() {

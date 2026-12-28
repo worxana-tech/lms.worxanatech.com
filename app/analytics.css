@@ -29,7 +29,7 @@
 .metric-change[data-trend="flat"], .metric-change[data-trend="new"] { color: var(--muted); background: var(--surface-2); }
 
 .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.1rem; }
-.analytics-grid > * { min-width: 0; }
+.analytics-grid > * { min-width: 0; margin: 0; }
 .analytics-panel { display: grid; gap: .6rem; align-content: start; padding: 1.1rem 1.2rem; min-width: 0; }
 .analytics-panel > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
 .analytics-panel h2 { margin: 0; font-size: 1.08rem; }
@@ -92,6 +92,8 @@
 /* My progress (learner). */
 .progress-page { display: grid; gap: 1.1rem; }
 .progress-page > * { min-width: 0; }
+.progress-page > .analytics-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 90rem) { .progress-page > .analytics-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .topic-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
 .topic-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .75rem .9rem;
   border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
@@ -105,7 +107,7 @@
   .analytics-filters select, .analytics-filters input { width: 100%; min-width: 0; }
   .analytics-dates { grid-template-columns: 1fr 1fr; }
   .analytics-filters:has(select[name="range"] option[value="custom"]:checked) .analytics-dates { display: grid; }
-  .analytics-metrics { grid-template-columns: 1fr 1fr; }
+  .analytics-metrics, .progress-page > .analytics-metrics { grid-template-columns: 1fr 1fr; }
   .analytics-metrics dd { font-size: 1.35rem; }
   .analytics-panel { padding: 1rem; }
   /* Charts keep a readable size and scroll sideways inside their box instead of shrinking. */

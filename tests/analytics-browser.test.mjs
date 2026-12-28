@@ -91,8 +91,7 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
     })
     await page.keyboard.press('Tab')
     assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('chart-point')), 'Tab reaches a chart value')
-    await page.waitForTimeout(250)
-    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement.querySelector('.chart-tip')).opacity), '1')
+    await page.waitForFunction(() => getComputedStyle(document.activeElement.querySelector('.chart-tip')).opacity === '1', null, { timeout: 5000 })
     await page.evaluate(() => document.getElementById('tab-start')?.remove())
   }
 

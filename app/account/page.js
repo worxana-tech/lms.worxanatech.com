@@ -18,6 +18,14 @@ const forms = {
   terms: { title: 'Finish creating your account', button: 'Accept and continue', busy: 'Saving…' },
 }
 
+export async function generateMetadata({ searchParams }) {
+  const { mode } = await searchParams
+  return {
+    title: forms[typeof mode === 'string' && Object.hasOwn(forms, mode) ? mode : 'login'].title,
+    description: 'Sign in or create an account to open your courses, live classes and certificates.',
+  }
+}
+
 export default async function AccountPage({ searchParams }) {
   const { brand, support_email: email, support_phone: phone } = await platformSettings()
   const query = await searchParams

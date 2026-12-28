@@ -8,12 +8,12 @@ import './assessment.css'
 import './platform.css'
 import './workspace.css'
 import { BrandContext } from './brand-context'
-import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { Inter, Instrument_Serif } from 'next/font/google'
 import { demoModeEnabled } from '../lib/demo-courses'
 import { getAccountSession } from '../lib/course-access'
 import { SiteHeader } from './site-header'
+import { SiteFooter } from './site-footer'
 import { GlassSpotlight } from './glass-spotlight'
 import { MotionProvider } from './motion'
 
@@ -23,7 +23,7 @@ const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['nor
 export async function generateMetadata() {
   const { brand } = await platformSettings()
   return {
-    title: brand.organisation + ' | ServiceNow training',
+    title: { default: brand.organisation + ' | ServiceNow training', template: '%s | ' + brand.organisation },
     description: 'Explore ServiceNow training courses from ' + brand.organisation + '.',
     applicationName: brand.short,
     appleWebApp: { capable: true, title: brand.short, statusBarStyle: 'default' },
@@ -42,7 +42,8 @@ export const viewport = {
 }
 
 export default async function Layout({ children }) {
-  const [{ user, role, termsRequired }, jar, { brand, footer_line }] = await Promise.all([getAccountSession(), cookies(), platformSettings()])
+  const [{ user, role, termsRequired }, jar, settings] = await Promise.all([getAccountSession(), cookies(), platformSettings()])
+  const { brand } = settings
   const savedTheme = jar.get('theme')?.value
   const theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : undefined
   const fullName = user?.user_metadata?.full_name
@@ -51,14 +52,7 @@ export default async function Layout({ children }) {
     <BrandContext value={brand}><MotionProvider>
       <a href="#main" className="skip-link">Skip to content</a>
       <SiteHeader account={user ? { name, role, termsRequired } : null} demo={demoModeEnabled()}>{children}</SiteHeader>
-      <footer className="site-footer"><div className="shell">
-        <div className="footer-brand"><strong>{brand.organisation}</strong><span>{footer_line && footer_line + ' · '}© {new Date().getFullYear()}</span></div>
-        <nav aria-label="Policies and contact">
-          <Link href="/terms" prefetch={false}>Terms</Link>
-          <Link href="/privacy" prefetch={false}>Privacy</Link>
-          <Link href="/contact" prefetch={false}>Contact</Link>
-        </nav>
-      </div></footer>
+      <SiteFooter settings={settings} short={Boolean(user) && role !== 'learner'} />
     </MotionProvider></BrandContext>
     <GlassSpotlight />
   </body></html>

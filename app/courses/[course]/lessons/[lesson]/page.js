@@ -1,14 +1,15 @@
-import { Suspense } from 'react'
+import { Suspense, cache } from 'react'
 import { PageLoading } from '../../../../page-loading'
 import Link from 'next/link'
 import Markdown from 'react-markdown'
 import { notFound } from 'next/navigation'
-import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
+import { getAccountSession, isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { openLesson } from '../../actions'
 import { dateTimeInIndia } from '../../../../../lib/dates'
 import { Icon } from '../../../../icons'
 import { ProgressRing } from '../../../../dashboard/learner-widgets'
 import { LessonBar } from './lesson-bar'
+import { LessonListButton } from './lesson-list'
 import { joinState, recordingUntil } from '../../../../../lib/live-session'
 import { RefreshAt } from '../../../../refresh-at'
 import { dateInIndia, whenInIndia } from '../../../../../lib/dates'
@@ -28,6 +29,25 @@ function lessonBody(body, title) {
   return lines.join('\n')
 }
 
+// The lesson and whether this person may open it, read once for the title and the page.
+const lessonEntry = cache(async (course, lesson) => {
+  const { client } = await getAccountSession()
+  return Promise.all([
+    client.from('lessons').select('title,module_title,body,meet_url,has_handout,session_starts_at,session_ends_at')
+      .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
+    client.rpc('has_course_access', { course }),
+  ])
+})
+
+export async function generateMetadata({ params }) {
+  const { course, lesson } = await params
+  const { user } = await getAccountSession()
+  if (!user || !isRecordId(course) || !isRecordId(lesson)) return { title: 'Lesson' }
+  const [entry, enrolment] = await lessonEntry(course, lesson)
+  if (!entry.error && !entry.data) return { title: 'Page not found' }
+  return { title: (enrolment.data && entry.data?.title) || 'Lesson' }
+}
+
 export default async function LessonPage({ params, searchParams }) {
   const { course, lesson } = await params
   if (!isRecordId(course) || !isRecordId(lesson)) notFound()
@@ -40,11 +60,7 @@ export default async function LessonPage({ params, searchParams }) {
     client.from('lesson_progress').select('lesson_id,completed_at').eq('course_id', course).eq('learner_id', user.id),
     client.from('courses').select('title,join_window_minutes,recording_access,recording_days').eq('id', course).maybeSingle(),
   ])
-  const [entry, enrolment] = await Promise.all([
-    client.from('lessons').select('title,module_title,body,meet_url,has_handout,session_starts_at,session_ends_at')
-      .eq('course_id', course).eq('id', lesson).eq('published', true).maybeSingle(),
-    client.rpc('has_course_access', { course }),
-  ])
+  const [entry, enrolment] = await lessonEntry(course, lesson)
   if (entry.error || enrolment.error) throw new Error('Lesson could not load')
   if (!entry.data) notFound()
   // After access ends, a course may keep its lessons readable. Everything else on the page goes.
@@ -109,9 +125,15 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
     if (!modules.length || modules.at(-1).title !== key) modules.push({ title: key, items: [] })
     modules.at(-1).items.push(item)
   }
+  const lessonList = modules.map((group, groupIndex) => <div key={groupIndex} className="outline-group">
+    {group.title && <p className="outline-module">{group.title}</p>}
+    <ol>{group.items.map(item => <OutlineRow key={item.id} course={course} item={item} current={lesson}
+      done={item.id === lesson ? Boolean(completed) : isDone(item)} />)}</ol>
+  </div>)
   return <main id="main" className="shell lesson-layout">
     <nav className="lesson-trail" aria-label="Breadcrumb"><Link href="/dashboard/learning">My courses</Link> › <Link href={`/courses/${course}`}>{courseTitle}</Link> › Lesson</nav>
     <article className="lesson-main">
+      {index >= 0 && <LessonListButton key={lesson} label={`Lesson ${index + 1} of ${items.length}`}>{lessonList}</LessonListButton>}
       {preview && <div className="lesson-player"><iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`}
         referrerPolicy="no-referrer" allowFullScreen /></div>}
       <header className="lesson-head">
@@ -155,11 +177,7 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
           <ProgressRing value={doneCount} max={regular.length || 1} size={48} stroke={5} label={`${doneCount} of ${regular.length} lessons complete`} />
           <div><p className="buy-label">Course</p><p className="lesson-outline-title">{courseTitle}</p></div>
         </div>
-        <div className="lesson-outline-list">{modules.map((group, groupIndex) => <div key={groupIndex} className="outline-group">
-          {group.title && <p className="outline-module">{group.title}</p>}
-          <ol>{group.items.map(item => <OutlineRow key={item.id} course={course} item={item} current={lesson}
-            done={item.id === lesson ? Boolean(completed) : isDone(item)} />)}</ol>
-        </div>)}</div>
+        <div className="lesson-outline-list">{lessonList}</div>
       </div>
     </aside>}
   </main>

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, decodePDFRawStream } from 'pdf-lib'
 import { amountInWords, buildInvoicePdf, financialYear, inr, invoiceIssuer, invoiceNumber, invoicePaymentSummary, pdfSafe } from '../lib/invoice.js'
+import { orderNumber } from '../lib/order-number.js'
 
 test('amounts are written in Indian words', () => {
   assert.equal(amountInWords(1199920), 'Indian Rupees Eleven Thousand Nine Hundred Ninety-Nine and Twenty Paise Only')
@@ -81,4 +82,23 @@ test('invoice settings override deployment defaults and handle missing GSTIN', (
   const fallback = invoiceIssuer(env, { invoice_name: null, invoice_address: '', invoice_email: ' ', invoice_gstin: '' })
   assert.deepEqual([fallback.name, fallback.address, fallback.email, fallback.gstin], ['Fallback', 'Address', 'env@example.invalid', '37ABCDE1234F1Z5'])
   assert.equal(invoiceIssuer({}, { invoice_gstin: '' }).gstin, null)
+})
+
+test('people read a short order number, on the page and in the PDF', async () => {
+  const id = 'd3fad658-d1a3-4ee5-8c8e-4509d3d8b81a'
+  assert.equal(orderNumber(id), 'D3FAD658')
+  const { bytes, number } = await buildInvoicePdf({
+    order: { id, paid_at: '2026-12-11T06:40:00Z', title: 'Course', subtitle: 'Online course enrolment', subtotal_paise: 100000, coupon_code: null,
+      discount_paise: 0, tax_paise: 0, amount_paise: 100000, received_paise: 100000, refunded_paise: 0, paid_on: '11 December 2026', generated_on: '11 December 2026' },
+    learner: { name: 'Priya Sharma', email: 'priya@example.com' },
+    payments: [{ date: '11 December 2026', kind: 'payment', amount_paise: 100000 }], issuer: invoiceIssuer({}),
+  })
+  const pdf = await PDFDocument.load(bytes)
+  const drawn = pdf.context.enumerateIndirectObjects().filter(([, item]) => item.contents && item.dict)
+    .map(([, item]) => { try { return Buffer.from(decodePDFRawStream(item).decode()).toString('latin1') } catch { return '' } })
+    .join('\n').replace(/<([0-9A-Fa-f]+)> Tj/g, (_, hex) => '(' + Buffer.from(hex, 'hex').toString('latin1') + ')')
+  assert.match(drawn, /\(Order D3FAD658\)/)
+  assert.doesNotMatch(drawn, new RegExp(id, 'i'))
+  // The invoice number is a separate, permanent number and still comes from the whole id.
+  assert.equal(number, invoiceNumber({ id, paid_at: '2026-12-11T06:40:00Z' }))
 })

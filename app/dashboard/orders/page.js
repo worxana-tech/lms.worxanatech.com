@@ -5,13 +5,18 @@ import { PageLoading } from '../../page-loading'
 import Form from 'next/form'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { requireLearnerSession } from '../../../lib/course-access'
+import { getAccountSession, requireLearnerSession } from '../../../lib/course-access'
 import { formatInr, orderDisplayStatus, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../lib/money'
 import { financeFilters } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
 import { Paging } from '../paging'
 import { Icon } from '../../icons'
+
+export async function generateMetadata() {
+  const { role } = await getAccountSession()
+  return { title: role === 'learner' ? 'My orders' : 'Orders' }
+}
 
 function StatusFilter({ value }) {
   return <label>Order stage<select name="status" defaultValue={value}>
@@ -91,7 +96,7 @@ async function OrdersContent({ client, user, finance, query }) {
             <DateField label="Activity date from (IST)" name="from" defaultValue={values.from} />
             <DateField label="Activity date to (IST)" name="to" defaultValue={values.to} />
             <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
-            <label>Order or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
+            <label>Order number or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
           </div>
         </details>
       </>}
@@ -114,7 +119,7 @@ async function OrdersContent({ client, user, finance, query }) {
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
           {order.paid_at && <p><a className="order-invoice" href={`/dashboard/orders/${order.id}/invoice`} download><Icon name="download" />Invoice PDF</a></p>}
         </li>
-      })}</ul> : !invalid && (total?.count > 0 ? <p className="notice">No orders match these filters</p>
+      })}</ul> : !invalid && (total?.count > 0 ? <p className="notice">No orders match these filters <Link href="/dashboard/orders">Clear filters</Link></p>
         : <div className="cert-empty orders-empty">
           <span className="cert-empty-badge" aria-hidden="true"><Icon name="wallet" /></span>
           <div><p>No orders yet</p>

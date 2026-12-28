@@ -88,14 +88,15 @@ export async function changeOrder(order, action, form) {
   redirect(`${path}?status=${status}`)
 }
 
-export async function closeOrder(order, outcome, form) {
+// Returns what went wrong, so the typed reason stays in the form.
+export async function closeOrder(order, outcome, _previous, form) {
   if (!isRecordId(order) || !['cancelled', 'failed'].includes(outcome)) notFound()
   const { client, role } = await requireLearnerSession(true)
-  const path = `/dashboard/orders/${order}`
   const reason = String(form.get('reason') ?? '').trim()
-  if (!reason || reason.length > 500) redirect(`${path}?status=invalid`)
+  if (!reason || reason.length > 500) return 'invalid'
   const { error } = await client.rpc('close_pending_order', { order_reference: order, outcome, reason })
-  redirect(`${path}?status=${error ? 'error' : role === 'super_admin' ? 'saved' : 'requested'}`)
+  if (error) return 'error'
+  redirect(`/dashboard/orders/${order}?status=${role === 'super_admin' ? 'saved' : 'requested'}`)
 }
 
 export async function changeSpecialAccess(order, revoke, form) {

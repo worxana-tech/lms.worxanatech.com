@@ -1,10 +1,12 @@
 import { platformSettings } from '../../../../../lib/platform-settings'
+import { Suspense, cache } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
+import { getAccountSession, isRecordId, requireLearnerSession } from '../../../../../lib/course-access'
 import { dateTimeInIndia } from '../../../../../lib/dates'
 import { loadQuizAttempt } from '../../../../../lib/quiz-attempt'
 import { Icon } from '../../../../icons'
+import { PageLoading } from '../../../../page-loading'
 import { startQuiz, submitQuiz } from '../actions'
 import { QuizBanner } from '../../../../quiz-question'
 import { QuizPlayer } from '../quiz-player'
@@ -17,22 +19,37 @@ const NOTICES = {
   'start-error': 'The quiz could not start. Refresh the page to check whether it is open for you.',
 }
 
+const courseQuizzes = cache(async course => (await getAccountSession()).client.rpc('learner_course_quizzes', { course }))
+
+export async function generateMetadata({ params }) {
+  const { course, quiz } = await params
+  const { user } = await getAccountSession()
+  const list = user && isRecordId(course) ? await courseQuizzes(course) : null
+  if (!list || list.error) return { title: 'Quiz' }
+  return { title: list.data?.find(item => item.id === quiz && item.state !== 'unavailable')?.title ?? 'Page not found' }
+}
+
 export default async function LearnerQuiz({ params, searchParams }) {
-  const { brand } = await platformSettings()
   const { course, quiz: quizId } = await params
   if (!isRecordId(course) || !isRecordId(quizId)) notFound()
   const { client } = await requireLearnerSession()
-  const { status } = await searchParams
-  const [list, history] = await Promise.all([
-    client.rpc('learner_course_quizzes', { course }),
-    client.rpc('learner_quiz_results', { quiz: quizId }),
-  ])
-  if (list.error || history.error) throw new Error('Quiz could not load')
+  const list = await courseQuizzes(course)
+  if (list.error) throw new Error('Quiz could not load')
   const quiz = list.data.find(item => item.id === quizId)
   if (!quiz || quiz.state === 'unavailable') notFound()
-  const [attempt, banner] = quiz.state === 'in_progress' ? await Promise.all([
-    loadQuizAttempt(client, quiz.sitting_id), client.rpc('quiz_attempt_banner', { sitting: quiz.sitting_id }),
-  ]) : []
+  return <Suspense fallback={<PageLoading label="Opening quiz…" />}>
+    <QuizContent course={course} quizId={quizId} quiz={quiz} client={client} searchParams={searchParams} />
+  </Suspense>
+}
+
+async function QuizContent({ course, quizId, quiz, client, searchParams }) {
+  const inProgress = quiz.state === 'in_progress'
+  const [{ brand }, { status }, history, attempt, banner] = await Promise.all([
+    platformSettings(), searchParams, client.rpc('learner_quiz_results', { quiz: quizId }),
+    inProgress ? loadQuizAttempt(client, quiz.sitting_id) : undefined,
+    inProgress ? client.rpc('quiz_attempt_banner', { sitting: quiz.sitting_id }) : undefined,
+  ])
+  if (history.error) throw new Error('Quiz could not load')
   if (attempt?.error) throw new Error('Quiz attempt could not load')
   const label = stateLabel(quiz)
   const message = stateMessage(quiz)

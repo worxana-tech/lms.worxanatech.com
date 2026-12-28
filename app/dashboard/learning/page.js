@@ -1,5 +1,4 @@
 import { PageHeading } from '../heading'
-import { platformSettings } from '../../../lib/platform-settings'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireLearnerSession } from '../../../lib/course-access'
@@ -7,10 +6,7 @@ import { Icon } from '../../icons'
 import { CourseTiles, EmptyLearning } from '../learner-widgets'
 import { suggestions } from '../suggestions'
 
-export async function generateMetadata() {
-  const { brand } = await platformSettings()
-  return { title: 'My courses | ' + brand.short }
-}
+export const metadata = { title: 'My courses' }
 
 export default async function MyCourses() {
   const { client, user, role } = await requireLearnerSession()

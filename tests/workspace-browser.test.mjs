@@ -302,7 +302,7 @@ test('Home, account forms and workspace navigation work across roles and display
     await desktop.getByRole('checkbox', { name: /I agree to/ }).check()
     await desktop.getByRole('button', { name: 'Create account', exact: true }).click()
     await desktop.waitForURL(app + '/dashboard')
-    await desktop.getByRole('heading', { name: 'Try a ServiceNow case' }).waitFor()
+    await desktop.getByRole('heading', { name: 'Find your first course' }).waitFor()
     await desktop.getByRole('button', { name: 'Notifications', exact: true }).click()
     await desktop.getByText('You’re all caught up.', { exact: true }).waitFor()
     await desktop.context().clearCookies()

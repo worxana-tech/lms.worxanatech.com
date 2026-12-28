@@ -201,8 +201,6 @@ details[open] > summary .question-admin-prompt { white-space: normal; }
 .marking-item .button { justify-self: start; }
 
 /* ---------- Learner: course page and rules ---------- */
-.buy-quizzes { display: grid; gap: .45rem; margin-top: .4rem; }
-.buy-quizzes .buy-label { margin: 0; }
 .quiz-links { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
 .quiz-links li { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
 .quiz-links a {
@@ -331,15 +329,7 @@ ol.question-admin-list > li::before, ol.survey-summary > li::before { content: n
 /* Signatures are usually dark ink: give them a light card so they read in dark mode too. */
 .certificate-signatory img { background: #fff; border-radius: 10px; padding: .3rem .7rem; box-shadow: inset 0 0 0 1px rgb(15 23 42 / .08); }
 
-/* Quizzes: in the progress panel on wide screens; in the page on phones and tablets,
-   where the panel docks as a compact progress bar above the tab bar. */
-.course-quizzes { display: none; }
 .course-quizzes h2 { margin: 0 0 .6rem; font-size: 1.1rem; }
-@media (max-width: 64rem) {
-  .buy-quizzes { display: none; }
-  .course-quizzes { display: block; }
-}
-@media (max-width: 39rem) { .buy-panel .buy-next { display: none; } }
 
 /* ---------- Schedule rules ---------- */
 .schedule-settings:not(:has(input[name="recording_access"][value="days"]:checked)) [data-show~="recdays"],
@@ -409,6 +399,7 @@ label.batch-pick { cursor: pointer; }
 .batch-option-text > .hint { font-size: .82rem; }
 .batch-option-side { display: grid; justify-items: end; gap: .45rem; }
 .batch-option-side form { margin: 0; }
+.batch-option-side .quiz-chip { max-inline-size: 100%; white-space: normal; }
 .your-batch .batch-option-text { gap: .3rem; }
 @media (max-width: 39rem) {
   .batch-option { grid-template-columns: 1fr; }

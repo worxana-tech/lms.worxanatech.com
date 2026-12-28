@@ -1,3 +1,6 @@
+import { Suspense, cache } from 'react'
+import { PageLoading } from '../../page-loading'
+import { shortDescription } from '../../../lib/page-text'
 import { CoursePicture } from '../../course-picture'
 import { platformSettings } from '../../../lib/platform-settings'
 import { LessonSubmit } from '../../navigation-feedback'
@@ -16,6 +19,7 @@ import { dateInIndia, dateTimeInIndia } from '../../../lib/dates'
 import { checkoutMessages } from '../../../lib/checkout-messages'
 import { PurchaseAccess } from '../../purchase-access'
 import { courseLength } from '../../course-length'
+import { levelName } from '../../../lib/course-level'
 import { accessEnded, accessSummary, batchDates, classDays, classTimes, dateOnly, weeklyEffort } from '../../course-schedule'
 import { Icon } from '../../icons'
 import { ProgressRing } from '../../dashboard/learner-widgets'
@@ -67,20 +71,37 @@ function BatchOption({ row, course, pick, only }) {
   </li>
 }
 
+// Published courses only, read once for the title and the page.
+const publishedCourse = cache(async course => {
+  const client = isRecordId(course) ? await sessionClient() : null
+  if (!client) return { data: null }
+  return client.from('courses')
+    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
+    .eq('id', course).eq('status', 'published').maybeSingle()
+})
+
+export async function generateMetadata({ params }) {
+  const { data } = await publishedCourse((await params).course)
+  return data ? { title: data.title, description: shortDescription(data.summary) } : { title: 'Page not found' }
+}
+
 export default async function CoursePage({ params, searchParams }) {
   const [{ course }, client] = await Promise.all([params, sessionClient()])
   if (!isRecordId(course)) notFound()
   if (!client) notFound()
 
   const [{ data: record, error }, session, outline, { brand }] = await Promise.all([
-    client.from('courses')
-    .select('id,title,summary,price_paise,returning_price_kind,returning_price_value,tax_basis_points,default_access_days,free_enrolment,description,category,level,duration_minutes,prerequisites,outcomes,thumbnail_url,instructor,certificate_enabled,language,weekly_effort_hours,access_mode,access_until,after_expiry,lesson_order,enrolment_kind,access_after_end_days')
-    .eq('id', course).eq('status', 'published').maybeSingle(),
-    getAccountSession(), client.rpc('public_course_outline', { course }), platformSettings(),
+    publishedCourse(course), getAccountSession(), client.rpc('public_course_outline', { course }), platformSettings(),
   ])
   if (error) throw new Error('Course could not load')
   if (!record) notFound()
+  // The missing-page answer is settled above, so the loading shape cannot hide it.
+  return <Suspense fallback={<PageLoading label="Loading course…" />}>
+    <CourseDetails course={course} client={client} record={record} session={session} outline={outline} brand={brand} searchParams={searchParams} />
+  </Suspense>
+}
 
+async function CourseDetails({ course, client, record, session, outline, brand, searchParams }) {
   const batchCourse = record.enrolment_kind === 'batches'
   const { user } = session
   const [batchResult, access] = await Promise.all([
@@ -186,6 +207,19 @@ export default async function CoursePage({ params, searchParams }) {
         </form> : <p className="hint">Contact your {brand.short} training coordinator to get enrolled.</p>}
     </div> : null
   const showLessons = enrolment || readOnly
+  const facts = <ul className="course-facts">
+    {record.level && <li><Icon name="layers" />{levelName(record.level)}</li>}
+    {record.duration_minutes && <li><Icon name="clock" />{courseLength(record.duration_minutes)}</li>}
+    {record.weekly_effort_hours && <li><Icon name="calendar" />{weeklyEffort(record.weekly_effort_hours)}</li>}
+    {record.language && <li><Icon name="globe" />{record.language}</li>}
+    {record.instructor && <li><Icon name="user" />{record.instructor}</li>}
+    {batchCourse && !enrolment && nextBatch && <li><Icon name="users" />Next batch starts {dateOnly(nextBatch.starts_on)}</li>}
+  </ul>
+  const hasFacts = record.level || record.duration_minutes || record.weekly_effort_hours || record.language || record.instructor
+  const requirements = (record.prerequisites || record.outcomes) && <div className="course-about-grid">
+    {record.prerequisites && <div><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></div>}
+    {record.outcomes && <div><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></div>}
+  </div>
   const quizList = <ul className="quiz-links">{quizzes.map(item => {
     const label = stateLabel(item)
     return <li key={item.id}><Link href={`/courses/${course}/quiz/${item.id}`}>
@@ -196,8 +230,16 @@ export default async function CoursePage({ params, searchParams }) {
   return <main id="main" className="shell course-page course-layout">
     <p className="crumbs"><Link href={enrolment ? '/dashboard/learning' : '/catalogue'}>
       {enrolment ? 'My courses' : 'Course catalogue'}</Link></p>
-    <div className="course-main">
-      <section className="course-hero-card" aria-labelledby="course-title">
+    <div className="course-top">
+      {showLessons ? <header className="course-title-row">
+        <div className="course-title-art">
+          <CoursePicture title={record.title} category={record.category} src={record.thumbnail_url} loading="eager" />
+        </div>
+        <div>
+          <h1 id="course-title">{record.title}</h1>
+          {record.category && <p className="hint">{record.category}</p>}
+        </div>
+      </header> : <section className="course-hero-card" aria-labelledby="course-title">
         <div className="course-hero-art" data-has-image={record.thumbnail_url ? '' : undefined}>
           <CoursePicture title={record.title} category={record.category} src={record.thumbnail_url} loading="eager" />
         </div>
@@ -205,35 +247,58 @@ export default async function CoursePage({ params, searchParams }) {
           {record.category && <p className="eyebrow">{record.category}</p>}
           <h1 id="course-title">{record.title}</h1>
           {record.summary && <p className="course-copy">{record.summary}</p>}
-          <ul className="course-facts">
-            {record.level && <li className="course-level"><Icon name="layers" />{record.level}</li>}
-            {record.duration_minutes && <li><Icon name="clock" />{courseLength(record.duration_minutes)}</li>}
-            {record.weekly_effort_hours && <li><Icon name="calendar" />{weeklyEffort(record.weekly_effort_hours)}</li>}
-            {record.language && <li><Icon name="globe" />{record.language}</li>}
-            {record.instructor && <li><Icon name="user" />{record.instructor}</li>}
-            {batchCourse && !enrolment && nextBatch && <li><Icon name="users" />Next batch starts {dateOnly(nextBatch.starts_on)}</li>}
-          </ul>
+          {facts}
         </div>
-      </section>
+      </section>}
       {orderNotice && !batchNotice && <p className="notice" role="status">{orderNotice}</p>}
-      {batchCourse && !enrolment && !readOnly && <section className="panel course-batches" aria-labelledby="batch-title">
+      {batchCourse && !enrolment && (!readOnly || canPick) && <section className="panel course-batches" aria-labelledby="batch-title">
         <h2 id="batch-title">{canPick && selectable.length ? 'Choose a batch' : 'Batches'}</h2>
         {batchNotice && <p className="notice" role="status">{batchNotice}</p>}
         {batchOptions.length ? <ul className="batch-options">{batchOptions.map(row =>
           <BatchOption key={row.id} row={row} course={course} pick={canPick} only={selectable.length === 1} />)}</ul>
           : <p className="hint">No batch is taking enrolments right now. Check back soon.</p>}
       </section>}
+    </div>
+    <aside className="buy-panel" aria-label={enrolment ? 'Your progress' : 'Enrolment'}>
+      <div className="buy-card">
+        {enrolment ? <>
+          <div className="buy-progress">
+            <ProgressRing value={doneCount} max={regularLessons.length || 1} size={76} stroke={8}
+              label={`${doneCount} of ${regularLessons.length} lessons complete`} />
+            <div><p className="buy-label">Your progress</p><p className="buy-big">{doneCount}<small> / {regularLessons.length} lessons</small></p></div>
+          </div>
+          {next ? <form action={openLesson.bind(null, course, next.id, false)}>
+            <p className="buy-next">Up next · <strong>{next.title}</strong></p>
+            <LessonSubmit arrow>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
+          </form> : regularLessons.length > 0 && <p className="hint">You’re up to date with this course.</p>}
+          {quizzes.length > 0 && <a className="text-action" href="#course-quizzes-title">
+            {quizzes.length === 1 ? '1 quiz' : `${quizzes.length} quizzes`}</a>}
+        </> : <>
+          <p className="buy-label">{record.price_paise > 0 ? (expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price')
+            : record.free_enrolment ? 'Enrolment' : 'Access'}</p>
+          <p className="buy-big">{record.price_paise > 0 ? formatInr(price).replace(/\.00$/, '') : record.free_enrolment ? 'Free' : 'By invitation'}</p>
+          {record.price_paise > 0 && tax > 0 && <p className="buy-tax">+ {formatInr(tax)} tax · <strong>Total {formatInr(total)}</strong></p>}
+          {record.price_paise > 0 && (['date', 'batch_end'].includes(record.access_mode)
+            ? !closed && <p className="hint">{accessSummary(record)}.</p>
+            : <PurchaseAccess days={record.default_access_days} />)}
+          {enrolCta}
+          <ul className="buy-includes">
+            <li><Icon name="video" />Live classes on Google Meet</li>
+            <li><Icon name="layers" />Lessons and recordings</li>
+            {record.certificate_enabled && <li><Icon name="award" />Verifiable certificate</li>}
+          </ul>
+        </>}
+      </div>
+    </aside>
+    <div className="course-main">
       {enrolment && myBatch && <section className="panel course-batches your-batch" aria-labelledby="batch-title">
         <h2 id="batch-title">Your batch</h2>
         {batchNotice && <p className="notice" role="status">{batchNotice}</p>}
         <BatchDetails row={myBatch} />
       </section>}
-      {(record.description || record.prerequisites || record.outcomes) && <section className="panel course-about" aria-label="About this course">
+      {!showLessons && (record.description || requirements) && <section className="panel course-about" aria-label="About this course">
         {record.description && <><h2>About this course</h2><p className="course-copy">{record.description}</p></>}
-        {(record.prerequisites || record.outcomes) && <div className="course-about-grid">
-          {record.prerequisites && <div><h2>Prerequisites</h2><p className="course-copy">{record.prerequisites}</p></div>}
-          {record.outcomes && <div><h2>Learning outcomes</h2><p className="course-copy">{record.outcomes}</p></div>}
-        </div>}
+        {requirements}
       </section>}
       {!showLessons && outline.data?.length > 0 && <section className="panel course-outline" aria-labelledby="outline-title">
         <h2 id="outline-title">Course outline</h2>
@@ -282,39 +347,13 @@ export default async function CoursePage({ params, searchParams }) {
         {quizList}
       </section>}
       {enrolment && <CertificateCard course={course} status={certificateStatus} notice={certificate} />}
+      {showLessons && (record.summary || hasFacts || record.description || requirements) && <details className="panel course-about">
+        <summary>About this course</summary>
+        {record.summary && <p className="course-copy">{record.summary}</p>}
+        {hasFacts && facts}
+        {record.description && <p className="course-copy">{record.description}</p>}
+        {requirements}
+      </details>}
     </div>
-    <aside className="buy-panel" aria-label={enrolment ? 'Your progress' : 'Enrolment'}>
-      <div className="buy-card">
-        {enrolment ? <>
-          <div className="buy-progress">
-            <ProgressRing value={doneCount} max={regularLessons.length || 1} size={76} stroke={8}
-              label={`${doneCount} of ${regularLessons.length} lessons complete`} />
-            <div><p className="buy-label">Your progress</p><p className="buy-big">{doneCount}<small> / {regularLessons.length} lessons</small></p></div>
-          </div>
-          {next ? <form action={openLesson.bind(null, course, next.id, false)}>
-            <p className="buy-next">Up next · <strong>{next.title}</strong></p>
-            <LessonSubmit arrow>{progress?.length ? 'Continue lesson' : 'Start first lesson'}</LessonSubmit>
-          </form> : regularLessons.length > 0 && <p className="hint">You’re up to date with this course.</p>}
-          {quizzes.length > 0 && <div className="buy-quizzes">
-            <p className="buy-label">Quizzes</p>
-            {quizList}
-          </div>}
-        </> : <>
-          <p className="buy-label">{record.price_paise > 0 ? (expired && record.returning_price_kind ? 'Returning-learner price' : 'Course price')
-            : record.free_enrolment ? 'Enrolment' : 'Access'}</p>
-          <p className="buy-big">{record.price_paise > 0 ? formatInr(price).replace(/\.00$/, '') : record.free_enrolment ? 'Free' : 'By invitation'}</p>
-          {record.price_paise > 0 && tax > 0 && <p className="buy-tax">+ {formatInr(tax)} tax · <strong>Total {formatInr(total)}</strong></p>}
-          {record.price_paise > 0 && (['date', 'batch_end'].includes(record.access_mode)
-            ? !closed && <p className="hint">{accessSummary(record)}.</p>
-            : <PurchaseAccess days={record.default_access_days} />)}
-          {enrolCta}
-          <ul className="buy-includes">
-            <li><Icon name="video" />Live classes on Google Meet</li>
-            <li><Icon name="layers" />Lessons and recordings</li>
-            {record.certificate_enabled && <li><Icon name="award" />Verifiable certificate</li>}
-          </ul>
-        </>}
-      </div>
-    </aside>
   </main>
 }

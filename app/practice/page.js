@@ -1,8 +1,10 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseConnection } from '../../lib/transport'
 import { accountPath } from '../../lib/account-navigation'
 import { getAccountSession } from '../../lib/course-access'
+import { PageLoading } from '../page-loading'
 import { CaseLibrary } from './case-library'
 import '../practice.css'
 
@@ -21,7 +23,14 @@ async function freeSets() {
   }
 }
 
-export default async function Practice() {
+export const metadata = { title: 'Practice', description: 'Free ServiceNow practice cases and question sets. Pick one and get feedback on your answers.' }
+
+// The shape sits in the page: a loading file here would also cover the cases and turn an unknown case’s 404 into a 200.
+export default function Practice() {
+  return <Suspense fallback={<PageLoading label="Loading practice…" shape="catalogue" />}><PracticeContent /></Suspense>
+}
+
+async function PracticeContent() {
   const [sets, session] = await Promise.all([freeSets(), getAccountSession()])
   const signedIn = Boolean(session.user)
   return <main id="main" className="shell workspace-page practice-page practice-public">

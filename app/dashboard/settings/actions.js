@@ -4,6 +4,7 @@ import { updateTag } from 'next/cache'
 import sharp from 'sharp'
 import { requireSuperAdmin } from '../../../lib/course-access'
 import { sections, images, requiredFields } from '../../../lib/platform-fields'
+import { socialError } from '../../../lib/social-links'
 import { paymentDetails } from '../../../lib/platform-payment'
 import { platformSettings, platformTag } from '../../../lib/platform-settings'
 
@@ -35,6 +36,8 @@ export async function saveSettings(section, previous, form) {
       return { error: 'Check ' + label + ' and try again.' }
     }
     changes[field] = value.trim() || null
+    const problem = socialError(field, changes[field])
+    if (problem) return { error: problem }
   }
   if (changes.invoice_gstin) changes.invoice_gstin = changes.invoice_gstin.toUpperCase()
   if (changes.hero_highlight && !changes.hero_headline?.endsWith(changes.hero_highlight)) {
