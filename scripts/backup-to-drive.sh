@@ -22,7 +22,10 @@ node scripts/backup-archive.mjs export "$stage/data"
 pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=auth --file="$stage/data/database.dump"
 node scripts/backup-archive.mjs verify-archive "$stage/data"
 
-backup_day=$(TZ=Asia/Kolkata date +%F)
+# The nightly file has the date. A backup started by hand also has the time, so it never meets the nightly name.
+name_format=%F
+if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]]; then name_format=%F-%H%M; fi
+backup_day=$(TZ=Asia/Kolkata date "+$name_format")
 archive="$stage/worxana-$backup_day.tar.gz.age"
 tar -czf - -C "$stage/data" . | age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$archive"
 node scripts/backup-archive.mjs upload "$archive"
