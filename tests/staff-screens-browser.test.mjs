@@ -756,3 +756,116 @@ test('platform settings open one topic at a time', { timeout: 100000 }, async t 
   })
   assert.ok(app)
 })
+
+test('accounts open in place and the audit log is short', { timeout: 110000 }, async t => {
+  const { owner: page, admin, open, undo } = await start(t)
+  const stamp = String(Date.now())
+  const emails = Array.from({ length: 27 }, (_, index) => `acct-${stamp}-${String(index).padStart(2, '0')}@seed.test`)
+  const made = await Promise.all(emails.map(async email => (await check(db.auth.admin.createUser({ email, email_confirm: true,
+    user_metadata: { full_name: 'Listed ' + email.slice(19, 21) } }))).user))
+  undo.push(async () => {
+    await check(db.from('learner_notifications').delete().in('learner_id', made.map(user => user.id)))
+    await check(db.from('profiles').delete().in('id', made.map(user => user.id)))
+    for (const { id } of made) await check(db.auth.admin.deleteUser(id))
+  })
+  const list = '/dashboard/access?search=' + stamp
+  const last = made[26]
+  const role = async id => (await check(db.from('profiles').select('role,deactivated_at').eq('id', id).single()))
+  const item = email => shown(page, '.account-list > li').filter({ hasText: email })
+
+  await t.test('an account from page 2 opens with its name and email, one at a time', async () => {
+    for (const size of sizes) {
+      await open(page, list, size)
+      await item(emails[24]).waitFor()
+      assert.equal(await shown(page, '.account-list > li').count(), 25)
+      assert.equal(await shown(page, 'main input[type=email]').count(), 0, 'nobody types the email')
+      await page.getByRole('link', { name: 'Next page' }).click()
+      await page.waitForURL(at => at.searchParams.get('accounts') === '2')
+      for (const email of [emails[25], emails[26]]) {
+        await item(email).locator('> a').click()
+        await item(email).locator('.account-open').waitFor()
+        assert.equal(await shown(page, '.account-open').count(), 1)
+      }
+      await noSideways(page, 'accounts')
+      const panel = shown(page, '.account-open')
+      for (const summary of ['Change access level', 'Deactivate or reactivate', 'Manual password recovery']) {
+        await panel.locator('summary').filter({ hasText: summary }).click()
+        assert.equal(await panel.locator('details[open]').count(), 1)
+      }
+    }
+  })
+
+  await t.test('changes its access level and status, and comes back to the same place', async () => {
+    await open(page, list + '&accounts=2&account=' + last.id, phone)
+    const panel = shown(page, '.account-open')
+    await panel.locator('summary').filter({ hasText: 'Change access level' }).click()
+    await panel.getByLabel('Access level').selectOption('admin')
+    await panel.getByRole('button', { name: 'Save access level' }).click()
+    await panel.getByText('Account role saved.', { exact: true }).waitFor()
+    assert.equal((await role(last.id)).role, 'admin')
+    const at = new URL(page.url()).searchParams
+    assert.deepEqual([at.get('search'), at.get('accounts'), at.get('account')], [stamp, '2', last.id])
+    await panel.locator('summary').filter({ hasText: 'Deactivate or reactivate' }).click()
+    await panel.getByLabel('Account status').selectOption('inactive')
+    await panel.getByLabel('Reason').fill('Test ' + stamp)
+    await panel.getByRole('button', { name: 'Save account status' }).click()
+    await panel.getByText('Account status saved.', { exact: true }).waitFor()
+    assert.ok((await role(last.id)).deactivated_at)
+  })
+
+  // The hidden fields are the page's word only. The server and the database decide.
+  await t.test('a changed id or email gets round no limit', async () => {
+    const owner = (await check(db.auth.admin.listUsers({ perPage: 1000 }))).users.find(user => user.email === 'super@worxana.test')
+    const send = async (email, fields, button) => {
+      await open(page, list + '&account=' + made[0].id, desktop)
+      const panel = shown(page, '.account-open')
+      await panel.locator('summary').filter({ hasText: button === 'Save access level' ? 'Change access level' : 'Deactivate or reactivate' }).click()
+      const form = panel.locator('form').filter({ has: page.getByRole('button', { name: button }) })
+      await form.locator('[name=email]').evaluate((input, value) => { input.value = value }, email)
+      for (const [name, value] of Object.entries(fields)) {
+        const field = form.locator(`[name=${name}]`)
+        await (await field.evaluate(el => el.tagName) === 'SELECT' ? field.selectOption(value) : field.fill(value))
+      }
+      await form.getByRole('button', { name: button }).click()
+      await form.locator('.form-error').waitFor()
+      return { form, text: await form.locator('.form-error').innerText() }
+    }
+    assert.match((await send(owner.email, { role: 'learner' }, 'Save access level')).text, /second Super Admin/)
+    const status = await send(owner.email, { state: 'inactive', reason: 'Kept reason' }, 'Save account status')
+    assert.match(status.text, /second Super Admin/)
+    assert.equal(await status.form.locator('[name=reason]').inputValue(), 'Kept reason', 'a refusal keeps the text')
+    assert.deepEqual(await role(owner.id), { role: 'super_admin', deactivated_at: null })
+    assert.match((await send('nobody-' + stamp + '@seed.test', { role: 'admin' }, 'Save access level')).text, /No verified account/)
+    const blank = await send(emails[0], { state: 'inactive', reason: '   ' }, 'Save account status')
+    assert.match(blank.text, /reason/)
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'reason')
+    assert.deepEqual(await role(made[0].id), { role: 'learner', deactivated_at: null })
+  })
+
+  await t.test('an unknown account opens nothing, an empty search offers all accounts', async () => {
+    await open(page, '/dashboard/access?account=' + crypto.randomUUID(), desktop)
+    assert.equal(await shown(page, '.account-open').count(), 0)
+    await open(page, '/dashboard/access?search=nobody-' + stamp, phone)
+    await page.getByRole('link', { name: 'Show all accounts' }).click()
+    await page.waitForURL(at => !at.search)
+  })
+
+  await t.test('the log shows 20 short rows with who, when and what, details on opening', async () => {
+    for (const size of sizes) {
+      await open(page, '/dashboard/access?view=log', size)
+      const rows = shown(page, '.audit-list > li')
+      assert.equal(await rows.count(), 20)
+      assert.equal(await page.locator('.audit-list details[open]').count(), 0)
+      const status = rows.filter({ hasText: 'Account status' }).first()
+      assert.match(await status.locator('summary').innerText(), /IST[\s\S]+Updated · Account status/)
+      await status.locator('summary').click()
+      await status.getByText('Test ' + stamp).waitFor()
+      await noSideways(page, 'audit log')
+    }
+    const first = await shown(page, '.audit-list > li').first().innerText()
+    await page.getByRole('link', { name: 'Next page' }).click()
+    await page.waitForURL(at => at.searchParams.get('page') === '2')
+    assert.ok(first)
+    for (const path of ['/dashboard/access', '/dashboard/access?view=log']) assert.equal((await open(admin, path, desktop)).status(), 404)
+  })
+})

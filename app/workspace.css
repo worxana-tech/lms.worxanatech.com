@@ -57,24 +57,28 @@
     linear-gradient(123deg,hsl(var(--hue) 53% 31%),hsl(calc(var(--hue) + 35) 64% 52%));
 }
 .studio-art .course-monogram { font-size: 1.45rem; }
-.account-panels { align-items: start; }
 .account-list li::before, .panel .audit-list li::before { content: none; }
 .panel .account-list { gap: 0; }
 .panel .account-list > li {
   display: block; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
 }
 .panel .account-list > li + li { border-top: 1px solid var(--line); }
-.account-list button {
+.account-list li > a {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .12rem .75rem; width: 100%; align-items: center;
-  background: none; border: 0; border-radius: 0; padding: .8rem .15rem; color: var(--ink); cursor: pointer;
-  font: inherit; font-size: .88rem; text-align: start; overflow-wrap: anywhere;
+  padding: .8rem .15rem; color: var(--ink); text-decoration: none; font-size: .88rem; text-align: start; overflow-wrap: anywhere;
 }
-.account-list button:hover, .account-list button:focus-visible { color: var(--accent); }
-.account-list button > span { grid-column: 1; color: var(--muted); font-size: .84rem; }
+.account-list li > a:hover, .account-list li > a:focus-visible { color: var(--accent); }
+.account-list li > a > span { grid-column: 1; color: var(--muted); font-size: .84rem; }
 .account-list small { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: .12rem; text-align: end; text-transform: capitalize; font-size: .82rem; }
 .account-list small span { color: var(--muted); text-transform: none; }
-.panel ul.audit-list > li { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--glass-edge); }
+.account-open { padding: 0 .15rem 1rem; }
+.panel ul.audit-list > li { display: grid; padding: 0; border-bottom: 1px solid var(--glass-edge); }
 .audit-list p { margin: 0; }
+.panel .audit-list li { margin: 0; }
+.panel .audit-list details { padding: 0; }
+.panel .audit-list summary { min-height: 44px; padding-block: .3rem; color: var(--ink); font-weight: 400; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .8rem; }
+.audit-list summary time { color: var(--muted); font-size: .84rem; }
+.audit-list details[open] { padding-bottom: .7rem; }
 .workspace-body .settings-page { max-width: none; }
 .settings-page .profile-hero { grid-template-columns: auto minmax(0,1fr); column-gap: 1.25rem; padding: 1rem; justify-items: start; text-align: left; margin-top: 0; }
 .profile-hero .avatar-wrap { grid-row: span 3; }
@@ -94,7 +98,6 @@
   .filter-buttons .button { padding-inline: .75rem; font-size: .84rem; }
   .workspace-body .editor-title { gap: .3rem; }
   .editor-title .button { padding: .5rem; font-size: .78rem; }
-  .account-panels { display: flex; flex-direction: column-reverse; align-items: stretch; }
 }
 
 .workspace-body .studio-list, .workspace-body .people-list, .panel .account-list, .panel .audit-list { grid-template-columns: minmax(0,1fr); }
