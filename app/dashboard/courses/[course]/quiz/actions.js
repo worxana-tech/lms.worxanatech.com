@@ -42,10 +42,11 @@ export async function deleteQuiz(course, quiz, form) {
   redirect(editorPath(course, null, { status: 'deleted' }))
 }
 
-export async function releaseResults(course, quiz) {
+export async function releaseResults(course, quiz, form) {
   if (!isRecordId(course) || !isRecordId(quiz)) notFound()
   const { client } = await requireCourseStaff(true)
   const { error } = await client.rpc('release_quiz_results', { quiz })
+  if (form?.get('from') === 'marking') redirect('/dashboard/marking?status=' + (error ? 'not-released' : 'released'))
   redirect(editorPath(course, quiz, { view: 'results', status: error ? 'error' : 'released' }))
 }
 

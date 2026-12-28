@@ -6,7 +6,7 @@ import { isIsoDate } from '../../../lib/dates'
 import { courseEditorUrl } from './editor-links'
 
 const text = (form, field) => String(form.get(field) ?? '').trim()
-const back = (course, batch, status) => redirect(courseEditorUrl(course, { view: 'batches', batch, status }))
+const back = (course, batch, status) => redirect(courseEditorUrl(course, { view: 'classes', batch, status }))
 const validLocal = value => isIsoDate(value.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 const validClock = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 

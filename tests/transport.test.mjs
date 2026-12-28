@@ -8,7 +8,7 @@ import { trustedOrigin } from '../lib/transport.js'
 import { config } from '../netlify/edge-functions/account-rate-limit.ts'
 import { ownerOnly, projectRef, referencedHandouts, validateArchiveFiles } from '../scripts/backup-archive.mjs'
 import { quizDeadline, quizSecondsLeft, submitExpiredQuiz } from '../lib/quiz-clock.js'
-import { dateInIndia } from '../lib/dates.js'
+import { dateInIndia, shortDate } from '../lib/dates.js'
 
 test('hosted configurations require HTTPS and reject credentials and embedded paths', () => {
   for (const value of ['http://project.supabase.co', 'http://localhost:3000', 'https://user:pass@example.org',
@@ -123,4 +123,14 @@ test('backup captures each platform image reference and accepts legacy dumps', a
   const header = 'COPY public.platform_settings (singleton, logo_path, dark_logo_path, qr_path) FROM stdin;'
   assert.deepEqual(await referencedPlatformImages([header, 't\tlogo/1.png\t\\N\tqr/2.webp', '\\.']), ['logo/1.png', 'qr/2.webp'])
   await assert.rejects(referencedPlatformImages([header, 't\tlogo/1.png']), /Incomplete/)
+})
+
+test('short dates show the year only when it is not this one, by the India calendar', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z')
+  assert.equal(shortDate('2026-12-11T06:00:00Z', now), '11 Dec')
+  assert.equal(shortDate('2025-12-11T06:00:00Z', now), '11 Dec 2025')
+  // 18:30 UTC is midnight in India: the next day, and here the next year.
+  assert.equal(shortDate('2025-12-31T18:29:00Z', now), '31 Dec 2025')
+  assert.equal(shortDate('2025-12-31T18:30:00Z', now), '1 Jan')
+  assert.equal(shortDate('2026-12-31T18:30:00Z', now), '1 Jan 2027')
 })

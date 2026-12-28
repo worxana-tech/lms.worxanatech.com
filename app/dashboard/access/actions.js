@@ -1,21 +1,33 @@
 'use server'
 
 import { notFound, redirect } from 'next/navigation'
-import { requireCourseStaff } from '../../../lib/course-access'
+import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
+import { pageNumber } from '../../../lib/paging'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseConnection, trustedOrigin } from '../../../lib/transport'
+
+// Back to the same search, page and open account.
+function accountsPage(form, status) {
+  const query = new URLSearchParams({ status })
+  const search = String(form.get('search') ?? '').trim().slice(0, 254)
+  const page = pageNumber(form.get('accounts'))
+  if (search) query.set('search', search)
+  if (page > 1) query.set('accounts', page)
+  if (isRecordId(form.get('account'))) query.set('account', form.get('account'))
+  return '/dashboard/access?' + query
+}
 
 export async function updateAccountRole(form) {
   const { client, role } = await requireCourseStaff(true)
   if (role !== 'super_admin') notFound()
   const email = String(form.get('email') ?? '').trim()
   const newRole = String(form.get('role') ?? '')
-  if (!email || email.length > 254 || !['learner', 'admin', 'super_admin'].includes(newRole)) {
-    redirect('/dashboard/access?status=invalid')
-  }
+  if (!email || email.length > 254) return { error: 'Open the account again.' }
+  if (!['learner', 'admin', 'super_admin'].includes(newRole)) return { error: 'Select an access level.', field: 'role' }
   const { error } = await client.rpc('set_account_role', { account_email: email, new_role: newRole })
-  if (error?.code === 'P0002') redirect('/dashboard/access?status=missing')
-  redirect(`/dashboard/access?status=${error ? 'error' : 'saved'}`)
+  if (error?.code === 'P0002') return { error: 'No verified account matched that email address.' }
+  if (error) return { error: 'The role could not be changed. A second Super Admin must change your own role.' }
+  redirect(accountsPage(form, 'saved'))
 }
 
 export async function updateAccountStatus(form) {
@@ -24,12 +36,13 @@ export async function updateAccountStatus(form) {
   const email = String(form.get('email') ?? '').trim()
   const state = form.get('state')
   const reason = String(form.get('reason') ?? '').trim()
-  if (!email || email.length > 254 || !['active', 'inactive'].includes(state) || !reason || reason.length > 500) {
-    redirect('/dashboard/access?status=invalid')
-  }
+  if (!email || email.length > 254) return { error: 'Open the account again.' }
+  if (!['active', 'inactive'].includes(state)) return { error: 'Select an account status.', field: 'state' }
+  if (!reason || reason.length > 500) return { error: 'Give a reason of up to 500 characters.', field: 'reason' }
   const { error } = await client.rpc('set_account_active_by_email', { account_email: email, active: state === 'active', reason })
-  if (error?.code === 'P0002') redirect('/dashboard/access?status=account-missing')
-  redirect(`/dashboard/access?status=${error ? 'status-error' : 'status-saved'}`)
+  if (error?.code === 'P0002') return { error: 'No account matched that email address.' }
+  if (error) return { error: 'The account status could not be changed. A second Super Admin must change your own status.' }
+  redirect(accountsPage(form, 'status-saved'))
 }
 
 export async function createRecoveryLink(previous, form) {

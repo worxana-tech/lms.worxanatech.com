@@ -1,22 +1,26 @@
 import { platformSettings } from '../../../../lib/platform-settings'
 import { notFound } from 'next/navigation'
 import { requireCourseStaff } from '../../../../lib/course-access'
-import { csvCell, financeFilters } from '../../../../lib/finance'
+import { csvCell, financeFilters, financeLedger, resolveSearch } from '../../../../lib/finance'
 import { indiaTimestamp } from '../../../../lib/dates'
 
 export async function GET(request) {
   const { brand } = await platformSettings()
   const { client, role } = await requireCourseStaff()
   if (role !== 'super_admin') notFound()
-  const { args, invalid } = financeFilters(Object.fromEntries(new URL(request.url).searchParams))
-  if (invalid) return new Response('Check the export filters.', { status: 400 })
+  const filters = financeFilters(Object.fromEntries(new URL(request.url).searchParams))
+  // The ledger does not know cancellation requests, so it refuses them instead of exporting every pending order.
+  if (filters.invalid || filters.cancelling) return new Response('Check the export filters.', { status: 400 })
+  const matching = await resolveSearch(client, filters)
+  if (matching.tooMany) return new Response('Too many orders match. Type more of the reference.', { status: 400 })
+  if (matching.failed) return new Response('The bank ledger could not be exported.', { status: 503 })
   const columns = ['id', 'order_id', 'course_id', 'course_title', 'learner_id', 'learner_name', 'learner_email',
     'kind', 'bank_reference', 'amount_inr', 'occurred_on', 'recorded_at', 'recorded_by_name', 'recorded_by', 'reason',
     'purchase_type', 'item_title', 'lesson_id', 'refund_of_reference']
   const entries = []
   const size = 500
   for (let offset = 0; ; offset += size) {
-    const { data, error } = await client.rpc('finance_checkout_ledger', args).order('occurred_on').order('recorded_at').order('id')
+    const { data, error } = await financeLedger(client, matching).order('occurred_on').order('recorded_at').order('id')
       .range(offset, offset + size - 1)
     if (error) return new Response('The bank ledger could not be exported.', { status: 503 })
     const ids = [...new Set(data.map(event => event.recorded_by).filter(Boolean))]

@@ -140,7 +140,11 @@ export async function updateProfile(_previous, form) {
   if (summary.length > 1000) return answer('summary')
 
   const { error } = await client.auth.updateUser({ data: { full_name: fullName, profile_phone: phone, professional_summary: summary } })
-  if (!error) revalidatePath('/dashboard/profile')
+  if (!error) {
+    // The name on the page comes from the session token, so renew it now.
+    await client.auth.refreshSession()
+    revalidatePath('/', 'layout')
+  }
   return answer(error ? 'error' : 'saved')
 }
 

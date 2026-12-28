@@ -87,6 +87,8 @@ svg.brand-mark { display: block; inline-size: 2.4rem; block-size: 2.4rem; flex: 
   .identity-button { padding: .25rem; }
   .header-controls { margin-inline-start: auto; }
   body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.25rem); }
+  /* Staff forms: moving to a field with the keyboard stops above the bottom menu, not behind it. */
+  html:has(.centre-workspace:not(.one-column)) { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.25rem); }
   .tab-bar {
     position: fixed; z-index: 50; inset-inline: .75rem; bottom: calc(env(safe-area-inset-bottom) + .6rem);
     display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .15rem;
@@ -780,8 +782,13 @@ ul.lesson-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; p
   .buy-progress .ring { --ring-size: 56px !important; }
 }
 @media (max-width: 39rem) {
-  .course-hero-art { aspect-ratio: 16 / 8; }
-  .course-hero-art .course-card-glyph { font-size: 5rem; }
+  /* Short enough that the enrol button is above the bottom menu when the page opens. */
+  .course-hero-art { aspect-ratio: auto; block-size: 4.5rem; }
+  .course-hero-copy { padding-block: 1rem 1.1rem; }
+  .course-hero-copy .course-copy { margin-top: .5rem; line-height: 1.5; }
+  .course-hero-copy .course-facts { margin-top: .75rem; gap: .35rem; font-size: .8rem; }
+  .course-hero-copy .course-facts li { min-height: 1.75rem; padding: 0 .6rem; }
+  .course-hero-art .course-card-glyph { font-size: 4rem; }
   .lesson-grid > li, .lesson-grid > li[data-state="locked"] { column-gap: .7rem; padding: .7rem .6rem; }
   .lesson-state { inline-size: 2.1rem; block-size: 2.1rem; }
 }

@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import Link from 'next/link'
 import { SetupWizard } from '../../../setup-wizard'
 import { questionProblems } from '../../../setup-fields'
@@ -15,7 +16,7 @@ const NOTICES = {
   created: 'Quiz created. Choose its rules and add questions; it stays hidden from learners until you publish it.',
   saved: 'Changes saved.',
   invalid: 'Some values are outside the allowed range. Check the highlighted section and save again.',
-  blocked: 'The quiz cannot be published yet. Finish the items in the setup checklist.',
+  blocked: 'The quiz cannot be published yet. Finish the items listed under Review and publish.',
   error: 'The change could not be saved. Try again.',
   published: 'Quiz published. Learners with access can now see it.',
   unpublished: 'Quiz unpublished. Learners cannot start new attempts until you publish it again.',
@@ -28,29 +29,46 @@ const NOTICES = {
   'delete-blocked': 'Only quizzes that were never published can be deleted. Unpublish this quiz to hide it instead.',
 }
 
+const loadQuiz = cache(async (course, quiz) => {
+  if (!isRecordId(course) || !isRecordId(quiz)) return null
+  const { client } = await requireCourseStaff()
+  const [record, result] = await Promise.all([
+    client.from('courses').select('title,status,category').eq('id', course).maybeSingle(),
+    client.from('course_quizzes').select('*').eq('course_id', course).eq('id', quiz).maybeSingle(),
+  ])
+  if (record.error || result.error) throw new Error('Quiz editor could not load')
+  return record.data && result.data ? { record: record.data, quiz: result.data } : null
+})
+
+export async function generateMetadata({ params }) {
+  const { course, quiz } = await params
+  const found = await loadQuiz(course, quiz)
+  return { title: found ? found.quiz.title + ' · ' + found.record.title : 'Page not found' }
+}
+
 export default async function QuizEditor({ params, searchParams }) {
   const { course, quiz: quizId } = await params
-  if (!isRecordId(course) || !isRecordId(quizId)) notFound()
+  const found = await loadQuiz(course, quizId)
+  if (!found) notFound()
   const { client,user } = await requireCourseStaff()
   const { status, view: rawView, resume, question: focusQuestion } = await searchParams
   const view = ['settings', 'questions', 'results'].includes(rawView) ? rawView : 'settings'
-  const [record, quizResult, questionResult, lessonResult] = await Promise.all([
-    client.from('courses').select('title,status,category').eq('id', course).maybeSingle(),
-    client.from('course_quizzes').select('*').eq('course_id', course).eq('id', quizId).maybeSingle(),
-    client.from('quiz_questions').select('*').eq('quiz_id', quizId).order('position').order('id'),
-    client.from('lessons').select('id,title,module_title,position').eq('course_id', course).order('position'),
+  // Each tab loads only what it shows: whole questions on Questions, just enough to check them elsewhere.
+  const [questionResult, lessonResult] = await Promise.all([
+    client.from('quiz_questions').select(view === 'questions' ? '*' : 'kind,active,correct_choices,number_answer').eq('quiz_id', quizId).order('position').order('id'),
+    view === 'settings' ? client.from('lessons').select('id,title,module_title,position').eq('course_id', course).order('position') : { data: [] },
   ])
-  if (record.error || quizResult.error || questionResult.error || lessonResult.error) throw new Error('Quiz editor could not load')
-  if (!record.data || !quizResult.data) notFound()
-  const quiz = quizResult.data
+  if (questionResult.error || lessonResult.error) throw new Error('Quiz editor could not load')
+  const { record, quiz } = found
   const questions = questionResult.data
   const base = `/dashboard/courses/${course}/quiz/${quizId}`
   return <main id="main" className="shell quiz-editor">
-    <Link className="editor-parent" href={`/dashboard/courses/${course}/quiz`}>← {record.data.title}</Link>
+    <Link className="editor-parent" href={`/dashboard/courses/${course}/quiz`}>← {record.title}</Link>
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     <header className="editor-title">
       <h1 id="quiz-title">{quiz.title}</h1>
       <span className="quiz-chip" data-tone={quiz.published ? 'good' : 'muted'}>{quiz.published ? 'Published' : 'Draft'}</span>
+      {quiz.is_final && <span className="quiz-chip" data-tone="accent">Final assessment</span>}
       <div className="quiz-overview-actions">
         {quiz.published && <form action={setQuizPublished.bind(null, course, quizId, false)}><button className="button secondary">Unpublish</button></form>}
       </div>
@@ -63,37 +81,34 @@ export default async function QuizEditor({ params, searchParams }) {
       <SetupWizard record={quiz} course={course} guided={resume === '1'}
         meta={{ kind: 'quiz', lessons: lessonResult.data, questionCount: questions.length, questionProblems: questionProblems(quiz, questions) }}
         action={saveQuizSettings.bind(null, course)} />
-      <QuizSideForms course={course} quiz={quiz} />
+      <QuizMore course={course} quiz={quiz} open={['confirm-delete', 'delete-blocked'].includes(status)} />
     </>}
-    {view === 'questions' && <QuestionsView actor={user.id} category={record.data.category} client={client} course={course} quiz={quiz} questions={questions} focus={focusQuestion} />}
+    {view === 'questions' && <QuestionsView actor={user.id} category={record.category} client={client} course={course} quiz={quiz} questions={questions} focus={focusQuestion} />}
     {view === 'results' && <ResultsView client={client} course={course} quiz={quiz} />}
   </main>
 }
 
-function FinalToggle({ quiz }) {
-  return <p className="hint">{quiz.is_final ? 'This is the final assessment the certificate uses.' : 'This quiz is not the final assessment.'}{' '}
-    <button className="text-button" form={`final-${quiz.id}`}>{quiz.is_final ? 'Stop using it as the final assessment' : 'Make it the final assessment'}</button>
-  </p>
-}
-
-function DeleteQuiz({ quiz }) {
-  return <details className="quiz-delete">
-    <summary>Delete this quiz</summary>
-    <p className="hint">Only quizzes that were never published can be deleted. Type <strong>{quiz.title}</strong> to confirm.</p>
-    <label>Quiz title<input name="confirm" form={`delete-${quiz.id}`} autoComplete="off" /></label>
-    <button className="button danger" form={`delete-${quiz.id}`}><Icon name="trash" />Delete quiz</button>
+// Rare actions, out of the way of the rules.
+function QuizMore({ course, quiz, open }) {
+  return <details className="panel quiz-more" open={open}>
+    <summary>More</summary>
+    <section aria-labelledby="final-title">
+      <h3 id="final-title">Final assessment</h3>
+      <p className="hint">{quiz.is_final ? 'This is the final assessment the certificate uses.' : 'This quiz is not the final assessment.'}</p>
+      <form action={setFinalQuiz.bind(null, course, quiz.id)}>
+        {!quiz.is_final && <input type="hidden" name="final" value="on" />}
+        <button className="button secondary">{quiz.is_final ? 'Stop using it as the final assessment' : 'Make it the final assessment'}</button>
+      </form>
+    </section>
+    {!quiz.first_published_at && <section aria-labelledby="delete-title">
+      <h3 id="delete-title">Delete this quiz</h3>
+      <p className="hint">Only quizzes that were never published can be deleted. Type <strong>{quiz.title}</strong> to confirm.</p>
+      <form action={deleteQuiz.bind(null, course, quiz.id)}>
+        <label>Quiz title<input name="confirm" autoComplete="off" /></label>
+        <button className="button danger"><Icon name="trash" />Delete quiz</button>
+      </form>
+    </section>}
   </details>
-}
-
-function QuizSideForms({ course, quiz }) {
-  return <>
-    <FinalToggle quiz={quiz} />
-    {!quiz.first_published_at && <DeleteQuiz quiz={quiz} />}
-    <form id={`final-${quiz.id}`} action={setFinalQuiz.bind(null, course, quiz.id)} hidden>
-      {!quiz.is_final && <input type="hidden" name="final" value="on" />}
-    </form>
-    <form id={`delete-${quiz.id}`} action={deleteQuiz.bind(null, course, quiz.id)} hidden />
-  </>
 }
 
 async function QuestionsView({ actor,category,client, course, quiz, questions, focus }) {
@@ -132,16 +147,16 @@ async function ResultsView({ client, course, quiz }) {
           ? RESULT_TIMING_LABELS[quiz.result_timing].toLowerCase() : 'not chosen'}</p>
       </div>
       {attempts.length === 0 ? <p className="hint">No attempts yet.</p>
-        : <div className="table-scroll"><table className="quiz-attempts-table">
+        : <table className="quiz-attempts-table">
           <thead><tr><th scope="col">Learner</th><th scope="col">Submitted (IST)</th><th scope="col">Score</th><th scope="col">Result</th><th scope="col">Left the tab</th></tr></thead>
           <tbody>{attempts.map(attempt => <tr key={attempt.id}>
             <th scope="row">{attempt.learner_name}<small>{attempt.email}</small></th>
-            <td>{dateTimeInIndia(attempt.submitted_at)}</td>
-            <td>{quiz.kind === 'survey' ? '—' : `${Number(attempt.score ?? 0)} / ${Number(attempt.max_score ?? 0)} (${Number(attempt.percent ?? 0)}%)`}</td>
-            <td><AttemptResult attempt={attempt} kind={quiz.kind} /></td>
-            <td>{attempt.focus_losses ? `${attempt.focus_losses}×` : '—'}</td>
+            <td data-label="Submitted (IST)">{dateTimeInIndia(attempt.submitted_at)}</td>
+            <td data-label="Score">{quiz.kind === 'survey' ? '—' : `${Number(attempt.score ?? 0)} / ${Number(attempt.max_score ?? 0)} (${Number(attempt.percent ?? 0)}%)`}</td>
+            <td data-label="Result"><AttemptResult attempt={attempt} kind={quiz.kind} /></td>
+            <td data-label="Left the tab">{attempt.focus_losses ? `${attempt.focus_losses}×` : '—'}</td>
           </tr>)}</tbody>
-        </table></div>}
+        </table>}
     </section>
     <section className="panel editor-panel" aria-labelledby="grant-title">
       <h2 id="grant-title">Unlock extra attempts</h2>

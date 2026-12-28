@@ -26,12 +26,15 @@ test('custom ranges are checked, and a batch needs its course', () => {
   assert.equal(analyticsFilters({ batch: course }, lateEvening).batch, null)
   assert.equal(analyticsFilters({ course: 'x; drop table' }, lateEvening).course, null)
   assert.equal(analyticsFilters({ tab: 'money' }, lateEvening).tab, 'overview')
+  for (const tab of ['overview', 'courses', 'quizzes', 'revenue']) assert.equal(analyticsFilters({ tab }, lateEvening).tab, tab)
 })
 
 test('links keep the filters and leave out defaults', () => {
   const filters = analyticsFilters({ range: '90', course, tab: 'revenue', grain: 'week' }, lateEvening)
   assert.equal(analyticsHref(filters), `/dashboard/analytics?range=90&course=${course}&tab=revenue&grain=week`)
   assert.equal(analyticsHref(analyticsFilters({}, lateEvening)), '/dashboard/analytics')
+  assert.equal(analyticsHref(filters, { tab: 'overview', grain: 'day' }), `/dashboard/analytics?range=90&course=${course}`)
+  assert.equal(analyticsHref(filters, { tab: 'courses', grain: 'day' }), `/dashboard/analytics?range=90&course=${course}&tab=courses`)
   assert.equal(analyticsHref(filters, { table: 'learners' }, '/dashboard/analytics/export'),
     `/dashboard/analytics/export?range=90&course=${course}&tab=revenue&grain=week&table=learners`)
 })

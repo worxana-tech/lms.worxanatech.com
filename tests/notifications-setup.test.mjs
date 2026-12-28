@@ -101,11 +101,12 @@ test('all new course rules are null in the schema and creation action, with no p
     assert.equal(c[name], null, name)
   }
   assert.equal(fields.length, 35)
-  const source = await readFile(new URL('../app/dashboard/courses/actions.js', import.meta.url), 'utf8')
-  const creation = source.slice(source.indexOf('export async function saveCourse('), source.indexOf('export async function saveCourseStep('))
-  assert.match(creation, /const values = \{ title, summary, status, description, category, level,\s+prerequisites, outcomes, instructor, \.\.\.picture \}/)
-  assert.match(creation, /client\.from\('courses'\)\.insert\(values\)/)
-  assert.doesNotMatch(creation, new RegExp('\\b(' + fields.join('|') + ')\\b'))
+  // A new course starts from the Basics step alone, so creating it chooses none of these rules.
+  const { setupSteps } = await import('../app/dashboard/courses/setup-fields.js')
+  const creation = setupSteps({}, { kind: 'course' })[0]
+  assert.equal(creation.id, 'basics')
+  assert.deepEqual(creation.fields.map(field => field.name), ['title', 'category', 'level', 'summary'])
+  assert.deepEqual(creation.fields.filter(field => fields.includes(field.name)), [])
   const items = await checklist(course)
   assert.equal(items.length, 16)
   assert.ok(items.every(row => row.applies && !row.done))

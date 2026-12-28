@@ -45,8 +45,9 @@ const ownerLinks = [
     { label: 'Drive access', href: '/dashboard/drive-sharing' },
   ] },
 ]
-// The analytics page adds the chosen filters to these two.
-export const analyticsTabs = [{ label: 'Learning', tab: 'overview' }, { label: 'Revenue', tab: 'revenue' }]
+// The analytics page adds the chosen filters to these. Revenue is for the Super Admin.
+export const analyticsTabs = [{ label: 'Overview', tab: 'overview' }, { label: 'Courses', tab: 'courses' },
+  { label: 'Quizzes', tab: 'quizzes' }, { label: 'Revenue', tab: 'revenue' }]
 
 const signedIn = account => Boolean(account) && !account.termsRequired
 export const isLearner = account => signedIn(account) && account.role === 'learner'

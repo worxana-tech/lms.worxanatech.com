@@ -12,8 +12,8 @@ export async function CopySettings({ client, course, query }) {
     ? (await client.from('courses').select('*').eq('id', source.id).neq('status', 'archived').maybeSingle()).data : null
   const result = from && preview(from, course, selected)
   const title = 'Copy settings from another course'
-  return <details id="copy-settings" className="panel settings-copy" open={query.copy === 'open' || Boolean(query.source)}>
-    <summary>{title}</summary>
+  return <section id="copy-settings" aria-labelledby="copy-settings-title">
+    <h3 id="copy-settings-title">{title}</h3>
     {error ? <p role="alert">Courses could not be loaded. Try again.</p>
       : !choices?.length ? <p>There are no other active courses to copy from.</p>
       : <>
@@ -44,5 +44,5 @@ export async function CopySettings({ client, course, query }) {
           </form>
         </section> : <p className="notice" role="status">These settings already match.</p>)}
       </>}
-  </details>
+  </section>
 }

@@ -26,14 +26,13 @@ const samples = {
     { pricing: 'free', reason: 'Free access for the cohort' },
   ],
   quiz: [
-    { title: 'Check your progress', kind: 'graded' },
-    { timed: 'yes', time_limit_minutes: '15', availability: 'always' },
-    { pass_mode: 'percent', pass_percent: '70', negative_marking: 'no', partial_marks: 'yes' },
-    { attempt_limit: '2', cooldown_minutes: '0', score_policy: 'highest', retake_after_pass: 'no' },
-    { result_timing: 'submit', show_score: 'yes', show_pass_fail: 'yes', show_question_results: 'no',
+    { title: 'Check your progress', kind: 'graded', prerequisite: 'none', show_rules: 'yes' },
+    { timed: 'yes', time_limit_minutes: '15', availability: 'always',
+      attempt_limit: '2', cooldown_minutes: '0', score_policy: 'highest', retake_after_pass: 'no',
+      navigation: 'free', shuffle_questions: 'no', shuffle_choices: 'yes', question_selection: 'all', tab_warning: 'yes' },
+    { pass_mode: 'percent', pass_percent: '70', negative_marking: 'no', partial_marks: 'yes',
+      result_timing: 'submit', show_score: 'yes', show_pass_fail: 'yes', show_question_results: 'no',
       show_correct_answers: 'no', show_explanations: 'no' },
-    { navigation: 'free', shuffle_questions: 'no', shuffle_choices: 'yes', question_selection: 'all', tab_warning: 'yes' },
-    { prerequisite: 'none', show_rules: 'yes' },
   ],
 }
 
@@ -92,7 +91,7 @@ for (const [kind, answers] of Object.entries(samples)) {
       await page.context().addCookies([{ name: 'sb-127-auth-token', value: cookie, url: app }])
       page.setDefaultTimeout(10000)
       const root = app + '/dashboard/courses'
-      const path = root + '/' + course + (isQuiz ? '/quiz/' + quiz : '?view=schedule')
+      const path = root + '/' + course + (isQuiz ? '/quiz/' + quiz : '?view=settings&topic=lesson-rules')
       const form = page.locator('form.wizard:visible').first()
       const button = name => form.getByRole('button', { name, exact: true })
       const wait = async index => {
@@ -103,23 +102,28 @@ for (const [kind, answers] of Object.entries(samples)) {
         assert.deepEqual(scrollers, [], kind + ' step ' + index + ' must scroll with the page')
       }
       await page.goto(path)
-      await wait(isQuiz ? 8 : 3)
-      if (!isQuiz) {
-        await button('Next').click()
+      if (isQuiz) {
+        await wait(4)
+        assert(await button('Publish').isDisabled())
+        assert.match(await form.locator('.publish-reason').innerText(), /Basics, Time and attempts, Scoring and results/)
+      } else {
+        // One settings topic: nothing chosen, so Save writes nothing and the first missing choice gets the focus.
+        await button('Save').click()
         await form.locator('.setup-errors').waitFor()
-        assert.doesNotMatch(await form.innerText(), /saved/i)
-        await button('Review and publish').click()
+        assert.equal(await page.evaluate(() => document.activeElement.name), 'lesson_order')
+        assert.equal(writes.length, 0)
+        await page.goto(root + '/' + course + '?view=setup')
+        await wait(1)
+        assert(await button('Review and publish').isDisabled())
       }
-      await button('Publish').waitFor()
-      assert(await button('Publish').isDisabled())
-      assert.match(await form.locator('.publish-reason').innerText(), isQuiz ? /Scoring, Attempts, Results/ : /About the course/)
       await page.goto((isQuiz ? root + '/' + course + '/quiz' : root) + '?view=create')
       await wait(1)
       assert.equal(await form.locator(':checked').count(), 0)
       assert(await button('Review and publish').isDisabled())
       await button('Next').click()
-      await form.locator('.setup-errors:focus').waitFor()
+      await form.locator('.setup-errors').waitFor()
       assert((await form.locator('.setup-errors a').count()) >= 2)
+      assert(await form.locator('[name=title]').evaluate(el => el === document.activeElement))
       await form.locator('.setup-errors a').first().click()
       assert(await form.locator('[name=title]').evaluate(el => el === document.activeElement))
       assert.equal(writes.length, 0)
@@ -132,7 +136,8 @@ for (const [kind, answers] of Object.entries(samples)) {
         }
         if (!i) {
           await button('Next').click()
-          await form.locator('.setup-errors:focus').waitFor()
+          await form.locator('.setup-errors').waitFor()
+          await page.waitForFunction(() => document.activeElement?.name === 'title')
           assert.doesNotMatch(await form.innerText(), /saved/i)
           assert.equal(writes.length, 0)
         }
@@ -169,7 +174,7 @@ for (const [kind, answers] of Object.entries(samples)) {
         assert.match(await form.locator('.publish-reason').innerText(), /Questions/)
         questions = [{ active: true, kind: 'single', correct_choices: [1] }]
         await page.goto(path)
-        await wait(8)
+        await wait(4)
       }
       assert(await button('Publish').isEnabled())
       await button('Publish').click()

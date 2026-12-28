@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getAccountSession, requireLearnerSession } from '../../../lib/course-access'
 import { formatInr, orderDisplayStatus, orderStatus, underpaymentBalance, overpaymentBalance } from '../../../lib/money'
-import { financeFilters } from '../../../lib/finance'
+import { CANCELLATION, financeFilters, financeOrders, financeSummary, resolveSearch } from '../../../lib/finance'
 import { dateTimeInIndia } from '../../../lib/dates'
 import { pageNumber, paginationLink } from '../../../lib/paging'
 import { Paging } from '../paging'
@@ -15,7 +15,62 @@ import { Icon } from '../../icons'
 
 export async function generateMetadata() {
   const { role } = await getAccountSession()
-  return { title: role === 'learner' ? 'My orders' : 'Orders' }
+  return { title: role === 'learner' ? 'My orders' : role === 'super_admin' ? 'Payments' : 'Page not found' }
+}
+
+const stages = [['', 'All'], ['paid', 'To approve'], ['pending', 'Waiting for payment'], ['approved', 'Approved'], ['failed', 'Failed'], [CANCELLATION, 'Cancellation requests']]
+const otherStages = [['refunded', 'Refunded'], ['cancelled', 'Cancelled']]
+const searchedIn = {
+  person: 'Showing orders where the learner’s name or email contains',
+  reference: 'Showing orders where the order number or bank reference contains',
+  nothing: 'No name, email, order number or bank reference here contains',
+}
+
+function StageLinks({ list, values }) {
+  return list.map(([value, label]) => <Link key={label} prefetch={false} href={paginationLink('/dashboard/orders', { ...values, status: value }, 1)}
+    aria-current={values.status === value ? 'page' : undefined}>{label}</Link>)
+}
+
+function FinanceFilters({ values, courses, searched, tooMany }) {
+  const text = values.search || values.candidate || values.reference
+  const kind = searched || (values.candidate ? 'person' : 'reference')
+  const stage = otherStages.find(([value]) => value === values.status)?.[1]
+  const active = [
+    values.course && 'Course: ' + (courses?.find(course => course.id === values.course)?.title ?? 'selected course'),
+    values.from && 'From ' + values.from, values.to && 'To ' + values.to, values.amount && 'Amount ₹' + values.amount, stage,
+  ].filter(Boolean)
+  return <>
+    <nav className="quiz-tabs" aria-label="Order stage"><StageLinks list={stages} values={values} /></nav>
+    <Form prefetch={false} action="/dashboard/orders" className="panel payment-search">
+      {values.status && <input type="hidden" name="status" value={values.status} />}
+      {values.candidate && values.reference && <input type="hidden" name="reference" value={values.reference} />}
+      <div className="payment-search-line">
+        <input type="search" name="search" maxLength={254} defaultValue={text} aria-label="Search by name, email, order number or bank reference"
+          placeholder="Name, email, order number or bank reference" />
+        <button className="button">Search</button>
+      </div>
+      <details className="finance-advanced" open={active.length > 0}>
+        <summary>More filters</summary>
+        <div className="finance-advanced-grid">
+          <label>Course<select name="course" defaultValue={values.course}>
+            <option value="">All courses</option>
+            {courses?.map(course => <option value={course.id} key={course.id}>{course.title}</option>)}
+          </select></label>
+          <DateField label="Activity date from (IST)" name="from" defaultValue={values.from} />
+          <DateField label="Activity date to (IST)" name="to" defaultValue={values.to} />
+          <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
+        </div>
+        <nav className="quiz-tabs" aria-label="Other order stages"><StageLinks list={otherStages} values={values} /></nav>
+        <button className="button secondary">Apply filters</button>
+      </details>
+    </Form>
+    {(text || active.length > 0) && <p className="payment-active" role="status">
+      {text && <span>{searchedIn[kind]} “{text}”.</span>}
+      {tooMany && <span>Only the first 100 are listed. Type more of it to see the right one, with totals.</span>}
+      {active.length > 0 && <span>{active.join(' · ')}</span>}
+      <Link href="/dashboard/orders">Clear</Link>
+    </p>}
+  </>
 }
 
 function StatusFilter({ value }) {
@@ -65,41 +120,30 @@ export default async function OrdersPage({ searchParams }) {
 async function OrdersContent({ client, user, finance, query }) {
   const page = pageNumber(query.page)
   const offset = (page - 1) * 25
-  const { values, args, invalid } = financeFilters(query)
-  const filters = finance ? values : { status: values.status }
-  let orders = finance ? client.rpc('finance_checkout_orders', args)
+  const read = financeFilters(query)
+  const matching = finance ? await resolveSearch(client, read) : read
+  const { searched, cancelling, tooMany } = matching
+  // A learner has the stage filter only; the staff filters mean nothing here.
+  const values = finance ? read.values : { status: Object.hasOwn(orderStatus, read.values.status) ? read.values.status : '' }
+  const { invalid } = read
+  let orders = finance ? financeOrders(client, matching)
     : client.from('course_orders').select('id,lesson_id,item_title,status,amount_paise,received_paise,refunded_paise,placed_at,paid_at,payment_due_at,cancellation_requested_at,courses(title)').eq('learner_id', user.id)
   if (!finance && values.status) orders = orders.eq('status', values.status)
   const [records, report, courses, total] = await Promise.all([
     finance && invalid ? { data: [] } : orders.order('placed_at', { ascending: false }).order('id').range(offset, offset + 25),
-    finance && !invalid ? client.rpc('finance_checkout_summary', args) : null,
+    finance && !invalid && !cancelling && !tooMany ? financeSummary(client, matching) : null,
     finance ? client.from('courses').select('id,title').order('title').order('id') : null,
-    finance ? client.from('course_orders').select('id', { count: 'exact', head: true })
-      : client.from('course_orders').select('id', { count: 'exact', head: true }).eq('learner_id', user.id),
+    finance ? null : client.from('course_orders').select('id', { count: 'exact', head: true }).eq('learner_id', user.id),
   ])
   // Learners only see the stage filter once they have enough orders for it to help.
-  const showFilters = finance || Boolean(values.status) || (total?.count ?? 0) >= 6
+  const filtered = finance ? Object.values(values).some(Boolean) || page > 1 : total?.count > 0
+  const showFilters = !finance && (Boolean(values.status) || (total?.count ?? 0) >= 6)
   return <main id="main" className="shell workspace-page orders-page">
     <PageHeading section={finance ? "Payments" : "Learning"} title={finance ? "Payments and approvals" : "My orders"}
       description={finance ? "Check payments and approve course access." : "Track payments and download invoices."} />
+    {finance && <FinanceFilters values={values} courses={courses.data} searched={searched} tooMany={tooMany} />}
     {showFilters && <Form prefetch={false} action="/dashboard/orders" className="panel staff-filter">
       <StatusFilter value={values.status} />
-      {finance && <>
-        <label>Learner name or email<input name="candidate" maxLength={254} defaultValue={values.candidate} /></label>
-        <details className="finance-advanced" open={Boolean(values.course || values.from || values.to || values.amount || values.reference)}>
-          <summary>More filters</summary>
-          <div className="finance-advanced-grid">
-            <label>Course<select name="course" defaultValue={values.course}>
-              <option value="">All courses</option>
-              {courses.data?.map(course => <option value={course.id} key={course.id}>{course.title}</option>)}
-            </select></label>
-            <DateField label="Activity date from (IST)" name="from" defaultValue={values.from} />
-            <DateField label="Activity date to (IST)" name="to" defaultValue={values.to} />
-            <label>Order amount in INR<input name="amount" type="number" min="0" step="0.01" defaultValue={values.amount} /></label>
-            <label>Order number or bank reference<input name="reference" maxLength={80} defaultValue={values.reference} /></label>
-          </div>
-        </details>
-      </>}
       <div className="filter-buttons"><button className="button">Apply filters</button>
         <Link className="button secondary" href="/dashboard/orders">Clear filters</Link></div>
     </Form>}
@@ -119,14 +163,14 @@ async function OrdersContent({ client, user, finance, query }) {
           {order.refunded_paise > 0 && <p>Refunded {formatInr(order.refunded_paise)}</p>}
           {order.paid_at && <p><a className="order-invoice" href={`/dashboard/orders/${order.id}/invoice`} download><Icon name="download" />Invoice PDF</a></p>}
         </li>
-      })}</ul> : !invalid && (total?.count > 0 ? <p className="notice">No orders match these filters <Link href="/dashboard/orders">Clear filters</Link></p>
+      })}</ul> : !(finance && invalid) && (filtered ? <p className="notice">No orders match these filters <Link href="/dashboard/orders">Clear filters</Link></p>
         : <div className="cert-empty orders-empty">
           <span className="cert-empty-badge" aria-hidden="true"><Icon name="wallet" /></span>
           <div><p>No orders yet</p>
             <Link className="button secondary" href={finance ? "/dashboard/courses" : "/catalogue"}>Browse courses</Link></div>
         </div>)}
-    <Paging path="/dashboard/orders" filters={filters} page={page} hasMore={(records.data?.length ?? 0) > 25} />
-    {finance && !invalid && <details className="panel finance-details">
+    <Paging path="/dashboard/orders" filters={values} page={page} hasMore={(records.data?.length ?? 0) > 25} />
+    {finance && !invalid && !cancelling && !tooMany && <details className="panel finance-details">
       <summary>Collection totals and export</summary>
       <FinanceSummary report={report} />
       <p><a href={paginationLink('/dashboard/orders/export', values, 1)}>Download filtered bank ledger CSV</a></p>

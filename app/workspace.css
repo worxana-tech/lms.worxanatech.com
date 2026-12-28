@@ -24,9 +24,11 @@
 .editor-title h1 { font-size: clamp(1.25rem,2vw,1.55rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 .editor-title .quiz-overview-actions { margin-inline-start: auto; }
 .editor-course-status { font-size: .78rem; color: var(--accent); background: var(--accent-soft); border-radius: 2rem; padding: .25rem .65rem; text-transform: capitalize; }
+.editor-title .editor-setup-link { margin: 0 0 0 auto; flex: none; }
+.workspace-body .editor-parts { margin: .5rem 0; }
 .editor-parent { display: block; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-body .staff-section-nav.course-editor-tabs, .workspace-body .quiz-tabs {
-  display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; margin: .4rem 0; padding: .1rem; gap: .22rem;
+  display: flex; flex-wrap: wrap; max-width: 100%; margin: .4rem 0; padding: .1rem; gap: .3rem;
 }
 .workspace-body :is(.course-editor-tabs,.quiz-tabs) a { flex: none; min-height: 32px; padding: .32rem .64rem; font-size: .81rem; white-space: nowrap; }
 .workspace-body .course-checklist.panel { margin: .38rem 0; padding-inline: .85rem; }
@@ -40,11 +42,21 @@
 .course-search { display: flex; align-items: center; gap: .7rem; margin: .75rem 0; }
 .course-search label { flex: 1; margin: 0; }
 .course-search input { margin: 0; min-height: 40px; padding: .5rem 1rem; border-radius: 2rem; }
+.course-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.course-filters .course-search { flex: 1 1 16rem; max-width: 26rem; margin: .4rem 0; }
+.course-filters .quiz-tabs { align-items: center; }
+.workspace-body .course-more { display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; border: 0; }
+.workspace-body .course-more summary { min-height: 32px; padding: .1rem .64rem; font-size: .81rem; }
+.course-more[open]::details-content { display: contents; }
+.workspace-body .course-total { margin: .2rem 0 .5rem; }
 .studio-list, .account-list { list-style: none; padding: 0; display: grid; gap: .6rem; }
-.studio-list li.panel { display: grid; position: relative; grid-template-columns: 6.5rem minmax(0,1fr) auto; gap: 1rem; align-items: center; padding: .85rem; margin: 0; }
-.studio-list li > div:last-child { text-align: end; font-size: .9rem; }
+.workspace-body .studio-list { gap: .3rem; }
+.studio-list li.panel { display: grid; position: relative; grid-template-columns: 3.4rem minmax(0,1fr) auto; gap: .85rem; align-items: center; padding: .2rem .85rem .2rem .45rem; margin: 0; }
+.studio-list li.panel > .course-state { align-self: center; }
+.studio-list .hint { font-size: .84rem; line-height: 1.3; }
+.studio-list a { line-height: 1.3; }
 .studio-list a { font-weight: 670; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
-.studio-art { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: .85rem; }
+.studio-art { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: .6rem; }
 .studio-art img, .picture-preview { width: 100%; height: 100%; object-fit: cover; }
 .picture-preview { max-width: 16rem; height: auto; }
 .course-hero-art { width: 100%; max-height: 220px; }
@@ -54,25 +66,29 @@
   background: repeating-radial-gradient(circle at 0 125%,transparent 0 13px,#ffffff22 14px 15px),
     linear-gradient(123deg,hsl(var(--hue) 53% 31%),hsl(calc(var(--hue) + 35) 64% 52%));
 }
-.studio-art .course-monogram { font-size: 1.45rem; }
-.account-panels { align-items: start; }
+.studio-art .course-monogram { font-size: .95rem; }
 .account-list li::before, .panel .audit-list li::before { content: none; }
 .panel .account-list { gap: 0; }
 .panel .account-list > li {
   display: block; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
 }
 .panel .account-list > li + li { border-top: 1px solid var(--line); }
-.account-list button {
+.account-list li > a {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .12rem .75rem; width: 100%; align-items: center;
-  background: none; border: 0; border-radius: 0; padding: .8rem .15rem; color: var(--ink); cursor: pointer;
-  font: inherit; font-size: .88rem; text-align: start; overflow-wrap: anywhere;
+  padding: .8rem .15rem; color: var(--ink); text-decoration: none; font-size: .88rem; text-align: start; overflow-wrap: anywhere;
 }
-.account-list button:hover, .account-list button:focus-visible { color: var(--accent); }
-.account-list button > span { grid-column: 1; color: var(--muted); font-size: .84rem; }
+.account-list li > a:hover, .account-list li > a:focus-visible { color: var(--accent); }
+.account-list li > a > span { grid-column: 1; color: var(--muted); font-size: .84rem; }
 .account-list small { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: .12rem; text-align: end; text-transform: capitalize; font-size: .82rem; }
 .account-list small span { color: var(--muted); text-transform: none; }
-.panel ul.audit-list > li { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--glass-edge); }
+.account-open { padding: 0 .15rem 1rem; }
+.panel ul.audit-list > li { display: grid; padding: 0; border-bottom: 1px solid var(--glass-edge); }
 .audit-list p { margin: 0; }
+.panel .audit-list li { margin: 0; }
+.panel .audit-list details { padding: 0; }
+.panel .audit-list summary { min-height: 44px; padding-block: .3rem; color: var(--ink); font-weight: 400; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .8rem; }
+.audit-list summary time { color: var(--muted); font-size: .84rem; }
+.audit-list details[open] { padding-bottom: .7rem; }
 .workspace-body .settings-page { max-width: none; }
 .settings-page .profile-hero { grid-template-columns: auto minmax(0,1fr); column-gap: 1.25rem; padding: 1rem; justify-items: start; text-align: left; margin-top: 0; }
 .profile-hero .avatar-wrap { grid-row: span 3; }
@@ -87,12 +103,20 @@
   .workspace-body .quiz-save-bar { position: relative; }
 }
 @media (max-width:40rem) {
-  .studio-list li.panel { grid-template-columns: 4.2rem minmax(0,1fr); gap: .55rem; }
-  .studio-list li > div:last-child { grid-column: 2; display: flex; align-items: center; gap: .7rem; }
+  .studio-list li.panel { grid-template-columns: 2.1rem minmax(0,1fr) auto; gap: .1rem .45rem; padding: .4rem .55rem .4rem .5rem; }
+  .workspace-title:has(+ .course-filters) { flex-flow: row wrap; align-items: center; }
+  .workspace-title:has(+ .course-filters) > div { flex: 1; min-width: 0; }
+  .workspace-title:has(+ .course-filters) .button { width: auto; padding-inline: .9rem; }
+  .studio-list li.panel > div:nth-child(2) { display: contents; }
+  .studio-list a { grid-column: 2; line-height: 1.3; font-size: .95rem; }
+  .studio-list .studio-art { grid-row: 1 / span 2; }
+  .workspace-body .studio-list .hint { grid-column: 2 / -1; grid-row: 2; font-size: .78rem; letter-spacing: -.01em; }
+  .studio-art .course-monogram { font-size: .72rem; }
+  .studio-list li.panel > .course-state { grid-column: 3; grid-row: 1; padding: .14rem .5rem; font-size: .7rem; }
+  .course-filters { display: block; }
   .filter-buttons .button { padding-inline: .75rem; font-size: .84rem; }
   .workspace-body .editor-title { gap: .3rem; }
   .editor-title .button { padding: .5rem; font-size: .78rem; }
-  .account-panels { display: flex; flex-direction: column-reverse; align-items: stretch; }
 }
 
 .workspace-body .studio-list, .workspace-body .people-list, .panel .account-list, .panel .audit-list { grid-template-columns: minmax(0,1fr); }
@@ -170,5 +194,39 @@ ul.waiting-list > li:last-child { border: 0; }
 .waiting-count { min-width: 1.5rem; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .waiting-name { flex: 1 1 6rem; font-weight: 600; overflow-wrap: normal; }
 .search-group { margin-block-start: 1rem; }
+/* Rows inside a card have no box of their own: in dark mode it showed, with the text against its edge. */
+.panel .dashboard-list li { background: none; }
 .waiting-list .button { flex: none; min-height: 44px; margin: 0; white-space: nowrap; }
 @media (max-width: 30rem) { .waiting-list .button { padding-inline: .85rem; } }
+
+/* One learner: a short summary, then rows whose actions open under "More". */
+.learner-email { margin: .1rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.learner-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .5rem 1.2rem; margin: .8rem 0; }
+.learner-summary dt { color: var(--muted); font-size: .8rem; }
+.learner-summary dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.learner-summary small { display: block; font-weight: 400; color: var(--muted); }
+.learner-page .panel { margin-block: .7rem; }
+.learner-page .workspace-columns .panel { margin: 0; }
+.workspace-page .panel .learner-rows { display: block; list-style: none; padding: 0; margin: 0; }
+.learner-rows > li { display: block; padding: .65rem 1rem; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.learner-rows > li:first-child { border-top: 0; }
+.learner-rows > li::before { content: none; }
+.learner-rows p { margin: .15rem 0 0; }
+.row-more { margin: 0; }
+.row-more > summary { display: inline-flex; align-items: center; min-height: 2.75rem; cursor: pointer; color: var(--accent); font-weight: 650; }
+.row-more > section { margin: 0 0 1rem; }
+.row-more h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.row-more form { display: grid; gap: .6rem; justify-items: start; max-width: 30rem; margin: 0; }
+.row-more form > label, .row-more .form-error { width: 100%; margin: 0; }
+.row-more .button, .learner-issue .button { margin: 0; }
+.learner-issue { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: 0; }
+.learner-issue > label { flex: 1 1 14rem; margin: 0; }
+.learner-issue > .form-error { flex-basis: 100%; }
+[aria-invalid=true] { border-color: var(--danger); }
+.field-reason { display: block; margin-top: .3rem; color: var(--danger); font-size: .86rem; font-weight: 600; }
+/* On a phone: space beside the audit log rows, and the quiz title on its own line above its labels. */
+@media (max-width: 40rem) {
+  .panel ul.audit-list > li { padding-inline: .8rem; }
+  .quiz-editor .editor-title { flex-wrap: wrap; }
+  .quiz-editor .editor-title h1 { flex: 1 0 100%; white-space: normal; }
+}

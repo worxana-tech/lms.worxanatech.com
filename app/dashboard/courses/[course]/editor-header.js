@@ -1,28 +1,32 @@
-import { SetupChecklist, loadChecklist } from './setup-checklist'
-import { EditorTabs } from './editor-tabs'
 import Link from 'next/link'
 import { courseEditorUrl } from '../editor-links'
+import { SetupChecklist } from './setup-checklist'
+import { missingPlaces, setupState } from './setup-state'
 
-export async function CourseEditorHeader({ course, title, role, active, status, client, checklist, wizard }) {
-  const setup = checklist === undefined ? await loadChecklist(client, course) : checklist
+// `focused` screens (setup steps, one settings topic) hide the setup list so only the form is on screen.
+export function CourseEditorHeader({ record, role, active, checklist, focused }) {
+  const course = record.id
+  const state = setupState(record, checklist, role)
+  const missing = record.status === 'published' ? missingPlaces(course, state.pending, role, state) : []
+  const setup = courseEditorUrl(course, { view: 'setup' })
   return <>
     <header className="editor-title">
-      <h1 title={title}>{title}</h1>
-      {status && <span className="editor-course-status">{status}</span>}
+      <h1 title={record.title}>{record.title}</h1>
+      {record.status && <span className="editor-course-status">{record.status}</span>}
+      {active !== 'setup' && (state.unfinished || state.ready) && <Link className="button secondary editor-setup-link" prefetch={false} href={setup}>
+        {state.unfinished ? 'Continue setup' : 'Review and publish'}</Link>}
     </header>
-    <EditorTabs active={active}>
+    <nav className="staff-section-nav course-editor-tabs" aria-label="Course editor sections">
       {[
-        ['lessons', 'Lessons and materials', courseEditorUrl(course)],
-        ['settings', 'Course settings', courseEditorUrl(course, { view: 'settings' })],
-        ['schedule', 'Schedule', courseEditorUrl(course, { view: 'schedule' })],
-        ['batches', 'Batches', courseEditorUrl(course, { view: 'batches' })],
-        ['certificate', 'Certificate', courseEditorUrl(course, { view: 'certificate' })],
-        ['notifications', 'Notifications', courseEditorUrl(course, { view: 'notifications' })],
-        ['assessment', 'Assessment', courseEditorUrl(course) + '/quiz'],
-        ['attendance', 'Attendance', courseEditorUrl(course, { view: 'attendance' })],
-        ...(role === 'super_admin' ? [['access', 'Pricing and access', courseEditorUrl(course, { view: 'access' })]] : []),
+        ['lessons', 'Lessons', courseEditorUrl(course)],
+        ['quizzes', 'Quizzes', courseEditorUrl(course) + '/quiz'],
+        ['classes', 'Classes', courseEditorUrl(course, { view: 'classes' })],
+        ['settings', 'Settings', courseEditorUrl(course, { view: 'settings' })],
+        ...(role === 'super_admin' ? [['price', 'Price', courseEditorUrl(course, { view: 'price' })]] : []),
       ].map(([key, label, href]) => <Link key={key} prefetch={false} href={href} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}
-    </EditorTabs>
-    {!wizard && <SetupChecklist checklist={setup} course={course} />}
+    </nav>
+    {missing.length > 0 && !focused && <p className="notice" role="status">This course is missing: {missing.map(([title, href], i) =>
+      <span key={title}>{i > 0 && ', '}{href ? <Link href={href}>{title}</Link> : title}</span>)}.</p>}
+    {!focused && (state.unfinished || !checklist) && <SetupChecklist checklist={checklist} pending={state.pending} course={course} role={role} />}
   </>
 }

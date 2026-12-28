@@ -136,6 +136,10 @@ test('visitor and learner screens', { timeout: 240000, concurrency: 2 }, async t
           assert.equal(await cards().count(), 4)
           assert.ok(await fits(page))
           for (const button of await level.getByRole('button').all()) assert.ok((await button.boundingBox()).height >= 43.5)
+          await page.getByLabel('Search courses').fill('nothing like this')
+          await page.getByRole('button', { name: 'Clear filters' }).click()
+          assert.equal(await cards().count(), 4)
+          assert.equal(await page.getByLabel('Search courses').evaluate(el => el === document.activeElement), true, 'the focus goes to the search')
         }
       })
 
@@ -165,6 +169,12 @@ test('visitor and learner screens', { timeout: 240000, concurrency: 2 }, async t
         }
         assert.equal(new Set(titles).size, titles.length, titles.join(', '))
         for (const title of titles) assert.equal(title.split(' | ').length, 2, title)
+        const descriptions = []
+        for (const path of ['/', '/terms', '/privacy', '/contact']) {
+          await open(path)
+          descriptions.push(await page.locator('meta[name="description"]').getAttribute('content'))
+        }
+        assert.equal(new Set(descriptions).size, 4, descriptions.join(' | '))
         proxy.fake = null
         const draft = (await check(db.from('courses').select('id,title').eq('status', 'draft').limit(1)))[0]
         for (const path of ['/courses/' + randomUUID(), '/courses/' + draft.id, '/practice/nope', '/nothing-here']) {
@@ -176,6 +186,18 @@ test('visitor and learner screens', { timeout: 240000, concurrency: 2 }, async t
         }
         const [{ id, course_id }] = await check(db.from('lessons').select('id,course_id').eq('published', true).limit(1))
         assert.equal((await page.request.get(app + `/courses/${course_id}/lessons/${id}`, { maxRedirects: 0 })).status(), 307)
+      })
+
+      await t.test('on a phone the enrol button is above the bottom menu, and the way back says Courses', async () => {
+        const offered = await check(db.from('courses').select('id,title').eq('status', 'published').in('title', ['ServiceNow Platform Fundamentals', 'Flow Designer and Automation']))
+        assert.equal(offered.length, 2)
+        for (const { id, title } of offered) {
+          await open('/courses/' + id, phone)
+          const button = await page.getByRole('link', { name: 'Sign in to enrol' }).filter({ visible: true }).first().boundingBox()
+          const menu = await page.locator('nav.tab-bar').filter({ visible: true }).boundingBox()
+          assert.ok(button.y + button.height <= menu.y, `${title}: the button ends at ${button.y + button.height}, the menu starts at ${menu.y}`)
+          await page.locator('main').getByRole('link', { name: 'Courses', exact: true }).filter({ visible: true }).first().waitFor()
+        }
       })
 
       await t.test('anyone can check a certificate, and a wrong answer never says why', async t => {

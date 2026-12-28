@@ -7,56 +7,57 @@ import { dateTimeInIndia, indiaLocalInput } from '../../../lib/dates'
 import { formatInr } from '../../../lib/money'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
+import { FieldReason, StaffForm } from '../staff-form'
 import { saveCoupon, savePaymentWindow } from './actions'
 import { commerceUrl } from './links'
 
 const messages = {
   saved: 'Changes saved.',
-  invalid: 'Check the dates, limits, prices and reason.',
-  duplicate: 'This coupon code is already in use.',
-  learner: 'No active learner matched that email address.',
-  'coupon-error': 'The coupon could not be saved. Check that the limits cover orders already using the code.',
-  error: 'The payment window could not be saved.',
 }
 
-function CouponForm({ coupon, courses, lessons, email, learner }) {
-  return <form action={saveCoupon.bind(null, coupon?.id ?? null, learner)}>
-    <label>Code<input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} /></label>
+function CouponForm({ coupon, courses, lessons, email }) {
+  return <StaffForm reasons action={saveCoupon.bind(null, coupon?.id ?? null)}>
+    <label>Code<input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} /><FieldReason name="code" /></label>
     <div className="workspace-columns">
       <label>Discount type<select name="kind" defaultValue={coupon?.discount_kind ?? 'percent'}>
         <option value="percent">Percentage off</option><option value="fixed">Fixed amount in INR</option>
-      </select></label>
+      </select><FieldReason name="kind" /></label>
       <label>Discount value<input name="value" type="number" min="0.01" max={1000000} step="0.01" required
-        defaultValue={coupon ? coupon.discount_value / 100 : undefined} /></label>
+        defaultValue={coupon ? coupon.discount_value / 100 : undefined} /><FieldReason name="value" /></label>
     </div>
     <label>Applies to<select name="scope" defaultValue={coupon?.scope ?? 'all'}>
       <option value="all">All purchases</option><option value="courses">Selected courses</option><option value="lessons">Selected special lessons</option>
-    </select></label>
+    </select><FieldReason name="scope" /></label>
     <details open={coupon?.scope && coupon.scope !== 'all'}>
       <summary>Select eligible courses or special lessons</summary>
       <label>Courses<select name="courses" multiple size={4} defaultValue={coupon?.course_ids ?? []}>
         {courses.map(course => <option key={course.id} value={course.id}>{course.title}</option>)}
-      </select></label>
+      </select><FieldReason name="courses" /></label>
       <label>Special lessons<select name="lessons" multiple size={4} defaultValue={coupon?.lesson_ids ?? []}>
         {lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.courses?.title} · {lesson.title}</option>)}
-      </select></label>
+      </select><FieldReason name="lessons" /></label>
     </details>
     <div className="workspace-columns">
-      <DateField label="Valid from (IST)" name="from" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_from ?? new Date())} />
-      <DateField label="Valid until (IST)" name="until" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_to)} />
-      <label>Total uses<input name="total" type="number" min={1} max={100000} required defaultValue={coupon?.total_limit ?? 1} /></label>
-      <label>Uses per learner<input name="perLearner" type="number" min={1} max={100000} required defaultValue={coupon?.learner_limit ?? 1} /></label>
+      <div><DateField label="Valid from (IST)" name="from" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_from ?? new Date())} /><FieldReason name="from" /></div>
+      <div><DateField label="Valid until (IST)" name="until" type="datetime-local" required defaultValue={indiaLocalInput(coupon?.valid_to)} /><FieldReason name="until" /></div>
+      <label>Total uses<input name="total" type="number" min={1} max={100000} required defaultValue={coupon?.total_limit ?? 1} /><FieldReason name="total" /></label>
+      <label>Uses per learner<input name="perLearner" type="number" min={1} max={100000} required defaultValue={coupon?.learner_limit ?? 1} /><FieldReason name="perLearner" /></label>
     </div>
-    <label>Restrict to this learner’s email (optional)<input name="email" type="email" maxLength={254} defaultValue={email ?? ''} /></label>
+    <label>Restrict to this learner’s email (optional)<input name="email" type="email" maxLength={254} defaultValue={email ?? ''} /><FieldReason name="email" /></label>
     <label className="inline-check"><input type="checkbox" name="enabled" defaultChecked={coupon?.enabled ?? true} /> Allow learners to use this coupon</label>
-    <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
+    <label>Reason<textarea name="reason" rows={2} maxLength={500} required /><FieldReason name="reason" /></label>
     <button className="button">{coupon ? 'Save coupon' : 'Create coupon'}</button>
-  </form>
+  </StaffForm>
 }
 
 function CouponNotice({ status }) {
   if (typeof status !== 'string' || !Object.hasOwn(messages, status)) return null
   return <p className="notice" role="status">{messages[status]}</p>
+}
+
+export async function generateMetadata({ searchParams }) {
+  const query = await searchParams
+  return { title: query.view === 'settings' ? 'Payment window' : query.coupon ? 'Edit coupon' : query.view === 'create' || query.learner ? 'Create coupon' : 'Coupons' }
 }
 
 export default async function CommercePage({ searchParams }) {
@@ -120,7 +121,7 @@ async function EditCoupon({ client, couponId, learner, status }) {
     <section className="panel editor-panel" id="create-coupon" aria-label="Coupon details">
       {accountId && !email ? <p className="notice">The learner record could not be loaded.</p>
         : courses.error || lessons.error ? <p className="notice">The eligible products could not be loaded.</p>
-          : <CouponForm coupon={coupon} courses={courses.data} lessons={lessons.data} email={email} learner={learner} />}
+          : <CouponForm coupon={coupon} courses={courses.data} lessons={lessons.data} email={email} />}
     </section>
   </main>
 }
@@ -132,12 +133,12 @@ async function PaymentWindow({ client, status }) {
     <h1>Payment window settings</h1>
     <CouponNotice status={status} />
     <section className="panel editor-panel" aria-label="Payment window">
-      {error || !data ? <p className="notice">The payment window could not be loaded.</p> : <form action={savePaymentWindow}>
-        <label>Hours to pay<input name="hours" type="number" min={1} max={720} required defaultValue={data.payment_window_hours} /></label>
+      {error || !data ? <p className="notice">The payment window could not be loaded.</p> : <StaffForm reasons action={savePaymentWindow}>
+        <label>Hours to pay<input name="hours" type="number" min={1} max={720} required defaultValue={data.payment_window_hours} /><FieldReason name="hours" /></label>
         <p className="hint">This applies when an order opens or a learner reopens an expired window.</p>
-        <label>Reason<textarea name="reason" rows={2} maxLength={500} required /></label>
+        <label>Reason<textarea name="reason" rows={2} maxLength={500} required /><FieldReason name="reason" /></label>
         <button className="button">Save payment window</button>
-      </form>}
+      </StaffForm>}
     </section>
   </main>
 }

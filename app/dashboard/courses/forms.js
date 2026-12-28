@@ -1,5 +1,5 @@
 import { DateField } from '../../date-field'
-import { grantAccess, recordAttendance, saveCourse, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
+import { grantAccess, recordAttendance, saveLesson, saveLessonCommerce, uploadHandout } from './actions'
 import { indiaLocalInput } from '../../../lib/dates'
 
 export const messages = {
@@ -19,8 +19,15 @@ export const messages = {
   'drive-confirmation-error': 'The lesson was saved. Review and confirm Drive sharing for the recording again.',
   'special-sold': 'Archive this special lesson if it has already been ordered.',
   'special-used': 'Learners have progress or attendance on this lesson. Create a new special lesson instead.',
-  blocked: 'Finish the required items in Setup before publishing.',
-  copied: 'Settings copied. Review the setup checklist before publishing.',
+  'saved-about-course': 'About saved.',
+  'saved-lesson-rules': 'Lesson rules saved.',
+  'saved-enrolment': 'Enrolment saved.',
+  'saved-certificate': 'Certificate rules saved.',
+  'saved-notifications': 'Notifications saved.',
+  'saved-price': 'Price saved.',
+  'saved-status': 'Course status changed.',
+  'invalid-status': 'Choose a course status.',
+  copied: 'Settings copied. Check each topic below.',
   'copied-cleanup': 'Settings copied. Ask a Super Admin to check the previous signature file before removing it.',
   'copy-blocked': 'Copying would leave required settings missing on a published course. Finish the source settings or copy fewer groups.',
   'copy-changed': 'The settings changed after your preview. Review them again before copying.',
@@ -37,44 +44,6 @@ export const messages = {
 export function StudioNotice({ status }) {
   if (typeof status !== 'string' || !Object.hasOwn(messages, status)) return null
   return <p className="notice" role="status">{messages[status]}</p>
-}
-
-export function CourseForm({ course }) {
-  return <form action={saveCourse.bind(null, course?.id ?? null)}>
-    <fieldset>
-      <legend>Course basics</legend>
-      <label>Course title<input name="title" required maxLength={150} defaultValue={course?.title} /></label>
-      <label>Summary<textarea name="summary" rows={4} maxLength={2000} defaultValue={course?.summary} /></label>
-      <div className="workspace-columns">
-        <label>Category<input name="category" maxLength={100} defaultValue={course?.category} /></label>
-        <label>Level<select name="level" defaultValue={course?.level ?? ''}>
-          <option value="">Unspecified</option><option value="beginner">Beginner</option>
-          <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
-        </select></label>
-        <label>Instructor<input name="instructor" maxLength={150} defaultValue={course?.instructor} /></label>
-      </div>
-    </fieldset>
-    <fieldset>
-      <legend>Course content</legend>
-      <label>Full description<textarea name="description" rows={5} maxLength={12000} defaultValue={course?.description} /></label>
-      <label>Prerequisites<textarea name="prerequisites" rows={3} maxLength={4000} defaultValue={course?.prerequisites} /></label>
-      <label>Learning outcomes<textarea name="outcomes" rows={3} maxLength={4000} defaultValue={course?.outcomes} /></label>
-      <label>Course picture<input type="file" name="picture" accept="image/png,image/jpeg,image/webp" />
-        <small className="hint">PNG, JPEG or WebP, up to 2 MB. Leave empty to keep the current picture.</small></label>
-      {course?.thumbnail_url && <img className="picture-preview" src={course.thumbnail_url} alt="Current course picture" />}
-    </fieldset>
-    <fieldset>
-      <legend>Publishing</legend>
-      <label>Status<select name="status" defaultValue={course?.status ?? 'draft'}>
-        <option value="draft">Draft</option>
-        <option value="published" disabled={course?.status !== 'published'}>Published{course?.status !== 'published' ? ' · Use the review step' : ''}</option>
-        <option value="unpublished">Unpublished</option>
-        <option value="archived">Archived</option>
-      </select></label>
-      {course?.status !== 'published' && <p className="hint">Open Review and publish in course setup to publish this course.</p>}
-    </fieldset>
-    <button className="button">{course ? 'Save course' : 'Create course'}</button>
-  </form>
 }
 
 export function SpecialLessonCommerceForm({ course, lesson }) {
@@ -124,7 +93,7 @@ export function LessonForm({ course, lesson, position, release, batches }) {
         defaultValue={lesson?.release_after_days ?? ''} /></label>
       <p className="hint">Leave empty or 0 to open it as soon as learners enrol. Special lessons ignore this.</p>
     </>}
-    {(release === 'all' || !release) && <p className="hint">To release lessons over time, choose it on the Schedule tab.</p>}
+    {(release === 'all' || !release) && <p className="hint">To release lessons over time, choose it in Settings, Lesson rules.</p>}
     <label className="inline-check"><input name="published" type="checkbox" defaultChecked={lesson?.published} /> Publish this lesson</label>
     <button className="button">{lesson ? 'Save lesson' : 'Add lesson'}</button>
   </form>
