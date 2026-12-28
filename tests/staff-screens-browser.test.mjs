@@ -682,11 +682,35 @@ test('platform settings open one topic at a time', { timeout: 100000 }, async t 
   await t.test('each topic has its address, one form and its own Save', async () => {
     for (const size of sizes) for (const [index, id] of ['brand', 'support', 'invoices', 'payments', 'home'].entries()) {
       await open(page, '/dashboard/settings?topic=' + id, size)
+      await shown(page, '.quiz-tabs a').first().waitFor()
       assert.deepEqual(await shown(page, '.quiz-tabs a').allInnerTexts(), topics)
       assert.equal(await current(), topics[index])
       assert.equal(await shown(page, 'main form').count(), 1)
       await shown(page, 'main').getByRole('button', { name: 'Save ' + topics[index].toLowerCase(), exact: true }).waitFor()
       await noSideways(page, 'settings ' + id)
+    }
+  })
+
+  await t.test('on a phone, moving through the fields with Tab never puts one behind the bottom menu', async () => {
+    for (const id of ['brand', 'support', 'invoices', 'payments', 'home']) {
+      await open(page, '/dashboard/settings?topic=' + id, phone)
+      const form = shown(page, 'main form')
+      await form.locator(':is(input:not([type=hidden]), textarea)').first().focus()
+      let steps = 0
+      for (; steps < 40; steps++) {
+        const field = await page.evaluate(() => {
+          const el = document.activeElement
+          if (!el.closest('main form')) return null
+          const box = el.getBoundingClientRect(), style = getComputedStyle(el)
+          // In a tall text box the line being typed counts: the browser keeps that line in view.
+          const end = el.tagName === 'TEXTAREA' ? box.top + parseFloat(style.paddingTop) + parseFloat(style.fontSize) * 1.5 : box.bottom
+          return { name: el.name || el.textContent.trim(), end, menu: document.querySelector('nav.tab-bar').getBoundingClientRect().top }
+        })
+        if (!field) break
+        assert.ok(field.end <= field.menu + 1, `${id}: ${field.name} ends at ${field.end}, the menu starts at ${field.menu}`)
+        await page.keyboard.press('Tab')
+      }
+      assert.ok(steps > 1 && steps < 40, id)
     }
   })
 

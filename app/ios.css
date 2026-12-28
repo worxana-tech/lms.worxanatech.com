@@ -87,6 +87,8 @@ svg.brand-mark { display: block; inline-size: 2.4rem; block-size: 2.4rem; flex: 
   .identity-button { padding: .25rem; }
   .header-controls { margin-inline-start: auto; }
   body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.25rem); }
+  /* Staff forms: moving to a field with the keyboard stops above the bottom menu, not behind it. */
+  html:has(.centre-workspace:not(.one-column)) { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.25rem); }
   .tab-bar {
     position: fixed; z-index: 50; inset-inline: .75rem; bottom: calc(env(safe-area-inset-bottom) + .6rem);
     display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .15rem;
