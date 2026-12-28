@@ -5,7 +5,7 @@ import { dayLabel } from '../../../lib/analytics'
 import { Icon } from '../../icons'
 import { BarChart, LineChart } from '../analytics/charts'
 import { PageHeading } from '../heading'
-import { activityDays, currentStreak } from '../learner-widgets'
+import { StreakCard, activityDays, currentStreak } from '../learner-widgets'
 import '../../analytics.css'
 
 export const metadata = { title: 'My progress' }
@@ -18,9 +18,10 @@ export default async function ProgressPage() {
   const { client, user, role } = await requireLearnerSession()
   if (role !== 'learner') notFound()
   const since = new Date(Date.now() - 148 * 86400000).toISOString()
-  const [report, activity] = await Promise.all([
+  const [report, activity, overview] = await Promise.all([
     client.rpc('learner_progress_report'),
     client.from('lesson_progress').select('viewed_at,completed_at').eq('learner_id', user.id).gte('viewed_at', since).limit(2000),
+    client.rpc('learner_course_overview'),
   ])
   if (report.error || !report.data) {
     return <main id="main" className="shell workspace-page progress-page">
@@ -29,13 +30,19 @@ export default async function ProgressPage() {
     </main>
   }
   const { weeks = [], quizzes = [], topics = [], attendance, certificates } = report.data
-  const streak = currentStreak(activityDays(activity.data ?? []))
+  const days = activityDays(activity.data ?? [])
+  const streak = currentStreak(days)
+  const courses = overview.error ? null : overview.data ?? []
+  const lessonsDone = courses?.reduce((sum, course) => sum + Number(course.completed_lessons ?? 0), 0)
   const lessons = weeks.reduce((sum, week) => sum + Number(week.value), 0)
   const marks = [...new Set(quizzes.map(quiz => quiz.pass_mark).filter(mark => mark != null).map(Number))]
   const sharedMark = marks.length === 1 ? marks[0] : null
   return <main id="main" className="shell workspace-page progress-page">
     <PageHeading section="Learning" title="My progress" description="Your lessons, quiz scores, practice and attendance. Only you and your course staff can see this." />
-    <dl className="analytics-metrics">
+    <dl className="analytics-metrics progress-metrics">
+      <div><dt>Courses</dt><dd>{courses ? count(courses.length) : '—'}</dd>
+        <dd className="metric-foot"><Link href="/dashboard/learning">See my courses</Link></dd></div>
+      <div><dt>Lessons done</dt><dd>{courses ? count(lessonsDone) : '—'}</dd><dd className="metric-foot">All time</dd></div>
       <div><dt>Day streak</dt><dd>{count(streak)}</dd><dd className="metric-foot">{streak ? 'Keep it going today' : 'Open a lesson to start one'}</dd></div>
       <div><dt>Lessons in 12 weeks</dt><dd>{count(lessons)}</dd><dd className="metric-foot">Completed lessons</dd></div>
       <div><dt>Attendance</dt><dd>{percent(attendance)}</dd><dd className="metric-foot">{attendance == null ? 'No live classes marked yet' : 'Live classes attended'}</dd></div>
@@ -57,6 +64,7 @@ export default async function ProgressPage() {
             note: [quiz.title, quiz.course_title, quiz.pass_mark != null && `pass mark ${percent(quiz.pass_mark)}`].filter(Boolean).join(', ') }))} />
       </section>
     </div>
+    <StreakCard counts={days} streak={streak} />
     <section className="panel analytics-panel" aria-labelledby="topics-title">
       <header><div><h2 id="topics-title">Practice by topic</h2><p className="hint">Weakest first. Practice never changes your grades.</p></div></header>
       {topics.length ? <ul className="topic-list">{topics.map(topic => <li key={topic.topic}>

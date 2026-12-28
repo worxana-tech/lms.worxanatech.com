@@ -1,8 +1,6 @@
 import { CoursePicture } from '../course-picture'
-import { platformSettings } from '../../lib/platform-settings'
 import Link from 'next/link'
 import { Icon } from '../icons'
-import { CountUp } from '../motion'
 import { LinkPending } from '../navigation-feedback'
 
 const IST = 'Asia/Kolkata'
@@ -58,22 +56,11 @@ export function ProgressRing({ value = 0, max = 1, size = 64, stroke = 7, label,
   </span>
 }
 
-export function StatTiles({ stats }) {
-  return <dl className="stat-tiles">{stats.map((stat, index) => <div className="stat-tile" key={stat.label} style={{ '--i': index }}>
-    <span className={`stat-icon tone-${stat.tone ?? 'violet'}`} aria-hidden="true"><Icon name={stat.icon} /></span>
-    <dt>{stat.label}</dt>
-    <dd>{typeof stat.value === 'number' ? <CountUp value={stat.value} /> : stat.value}{stat.unit && <small> {stat.unit}</small>}</dd>
-  </div>)}</dl>
-}
-
 export function SessionCard({ session, meetUrl, joinOpensAt, error }) {
   return <section className="panel dash-card session-card" aria-labelledby="session-title">
-    <h2 id="session-title">Next live session</h2>
-    {error ? <p className="hint" role="status">Sessions could not be loaded.</p>
-      : !session ? <div className="session-empty">
-        <span className="session-empty-icon" aria-hidden="true"><Icon name="calendar" /></span>
-        <p>No live sessions scheduled. New sessions appear here as soon as your trainer adds them.</p>
-      </div>
+    <h2 id="session-title">Next live class</h2>
+    {error ? <p className="hint" role="status">Live classes could not be loaded. <a className="text-action" href="/dashboard">Try again</a></p>
+      : !session ? <p className="hint">No live class scheduled yet.</p>
       : <>
         <div className="session-when">
           <span className="calendar-chip" aria-hidden="true">
@@ -89,7 +76,7 @@ export function SessionCard({ session, meetUrl, joinOpensAt, error }) {
         <div className="session-actions">
           {meetUrl && <a className="button" href={meetUrl} target="_blank" rel="noopener noreferrer"><Icon name="video" />Join on Meet</a>}
           {joinOpensAt && <p className="hint session-join-note"><Icon name="clock" />Join opens at {timeOnly.format(new Date(joinOpensAt))} IST</p>}
-          <Link className={meetUrl ? 'button secondary' : 'button'} href={`/courses/${session.course_id}/lessons/${session.id}`}>Open session</Link>
+          <Link className="button secondary" href={`/courses/${session.course_id}/lessons/${session.id}`}>Open session</Link>
         </div>
       </>}
   </section>
@@ -123,22 +110,6 @@ export function StreakCard({ counts, streak, weeks = 20, now = new Date() }) {
   </section>
 }
 
-export async function UpdatesCard({ items, error }) {
-  const { brand } = await platformSettings()
-  return <section className="panel dash-card updates-card" aria-labelledby="updates-title">
-    <h2 id="updates-title">Updates from {brand.short}</h2>
-    {error ? <p className="hint" role="status">Updates could not be loaded.</p>
-      : !items?.length ? <p className="hint">You’re all caught up. Announcements, payment updates and results appear here.</p>
-      : <ul className="update-list">{items.map((item, index) => <li key={item.id} style={{ '--i': index }}>
-        <span className="update-dot" aria-hidden="true" />
-        <div>
-          {item.href ? <Link href={item.href} prefetch={false}>{item.message}</Link> : <p>{item.message}</p>}
-          <time dateTime={item.created_at}>{shortDate.format(new Date(item.created_at))}</time>
-        </div>
-      </li>)}</ul>}
-  </section>
-}
-
 export function CourseTiles({ courses, thumbnails }) {
   return <ul className="course-tiles">{courses.map((course, index) => {
     const art = thumbnails?.get(course.course_id)
@@ -159,12 +130,12 @@ export function CourseTiles({ courses, thumbnails }) {
   })}</ul>
 }
 
-export function CertificateGallery({ certificates, compact = false }) {
+export function CertificateGallery({ certificates }) {
   if (!certificates?.length) return <div className="cert-empty">
     <span className="cert-empty-badge" aria-hidden="true"><Icon name="award" /></span>
     <p>Finish a course to earn a certificate anyone can verify online. It will appear here.</p>
   </div>
-  return <ul className={compact ? 'cert-gallery compact' : 'cert-gallery'}>{certificates.map((certificate, index) => <li className="cert-card" key={certificate.id} style={{ '--i': index }}>
+  return <ul className="cert-gallery">{certificates.map((certificate, index) => <li className="cert-card" key={certificate.id} style={{ '--i': index }}>
     <span className="cert-seal" aria-hidden="true"><Icon name="award" /></span>
     <p className="cert-kicker">Certificate of completion</p>
     <h3><Link className="stretched-link" href={'/dashboard/certificates/' + certificate.id}>{certificate.course_title}</Link></h3>
@@ -175,7 +146,8 @@ export function CertificateGallery({ certificates, compact = false }) {
   </li>)}</ul>
 }
 
-export function EmptyLearning({ suggestions }) {
+// Another card on the page may already hold the main button (an order that waits, say).
+export function EmptyLearning({ suggestions, secondary = false }) {
   return <section className="panel dash-card empty-learning" aria-labelledby="empty-title">
     <div className="empty-art" aria-hidden="true">
       <span className="ea-card ea-back" />
@@ -184,9 +156,12 @@ export function EmptyLearning({ suggestions }) {
       <span className="ea-spark"><Icon name="sparkles" /></span>
     </div>
     <div className="empty-copy">
-      <h2 id="empty-title">Start your first course</h2>
-      <p>Pick a course to see your lessons, live sessions and progress here.</p>
-      <Link className="button" href="/catalogue">Browse courses <Icon name="arrow" /></Link>
+      <h2 id="empty-title">Find your first course</h2>
+      <p>Pick a course to see your lessons, live classes and progress here.</p>
+      <div className="actions">
+        <Link className={secondary ? 'button secondary' : 'button'} href="/catalogue">Browse courses <Icon name="arrow" /></Link>
+        <Link className="text-action" href="/practice/incident-triage">Try a free case</Link>
+      </div>
     </div>
     {suggestions?.length > 0 && <div className="suggestions">
       <h3>Suggested for you</h3>

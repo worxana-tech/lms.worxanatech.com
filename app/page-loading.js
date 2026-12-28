@@ -6,11 +6,7 @@ export function PageLoading({ label, shape = 'article', workspace = false }) {
     <p className="visually-hidden" role="status">{label}</p>
     <div aria-hidden="true" className="route-placeholder">
       {dashboard ? <>
-        <div className="dash-hero">
-          <div className="loading-line loading-kicker" />
-          <div className="loading-line loading-title" />
-          <div className="stat-tiles">{[0, 1, 2, 3].map(index => <div key={index} className="stat-tile loading-tile" />)}</div>
-        </div>
+        <div className="dash-hello"><div className="loading-line loading-title" /></div>
         <div className="dash-grid dash-top">
           <div className="panel dash-card loading-card"><Lines /></div>
           <div className="panel dash-card loading-card"><Lines /></div>

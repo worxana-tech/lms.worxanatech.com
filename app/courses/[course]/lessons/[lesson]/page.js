@@ -9,6 +9,7 @@ import { dateTimeInIndia } from '../../../../../lib/dates'
 import { Icon } from '../../../../icons'
 import { ProgressRing } from '../../../../dashboard/learner-widgets'
 import { LessonBar } from './lesson-bar'
+import { LessonListButton } from './lesson-list'
 import { joinState, recordingUntil } from '../../../../../lib/live-session'
 import { RefreshAt } from '../../../../refresh-at'
 import { dateInIndia, whenInIndia } from '../../../../../lib/dates'
@@ -109,9 +110,15 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
     if (!modules.length || modules.at(-1).title !== key) modules.push({ title: key, items: [] })
     modules.at(-1).items.push(item)
   }
+  const lessonList = modules.map((group, groupIndex) => <div key={groupIndex} className="outline-group">
+    {group.title && <p className="outline-module">{group.title}</p>}
+    <ol>{group.items.map(item => <OutlineRow key={item.id} course={course} item={item} current={lesson}
+      done={item.id === lesson ? Boolean(completed) : isDone(item)} />)}</ol>
+  </div>)
   return <main id="main" className="shell lesson-layout">
     <nav className="lesson-trail" aria-label="Breadcrumb"><Link href="/dashboard/learning">My courses</Link> › <Link href={`/courses/${course}`}>{courseTitle}</Link> › Lesson</nav>
     <article className="lesson-main">
+      {index >= 0 && <LessonListButton key={lesson} label={`Lesson ${index + 1} of ${items.length}`}>{lessonList}</LessonListButton>}
       {preview && <div className="lesson-player"><iframe className="lesson-video" src={preview} title={`Recording for ${record.title}`}
         referrerPolicy="no-referrer" allowFullScreen /></div>}
       <header className="lesson-head">
@@ -155,11 +162,7 @@ async function LessonContent({ course, lesson, record, searchParams, lessonDetai
           <ProgressRing value={doneCount} max={regular.length || 1} size={48} stroke={5} label={`${doneCount} of ${regular.length} lessons complete`} />
           <div><p className="buy-label">Course</p><p className="lesson-outline-title">{courseTitle}</p></div>
         </div>
-        <div className="lesson-outline-list">{modules.map((group, groupIndex) => <div key={groupIndex} className="outline-group">
-          {group.title && <p className="outline-module">{group.title}</p>}
-          <ol>{group.items.map(item => <OutlineRow key={item.id} course={course} item={item} current={lesson}
-            done={item.id === lesson ? Boolean(completed) : isDone(item)} />)}</ol>
-        </div>)}</div>
+        <div className="lesson-outline-list">{lessonList}</div>
       </div>
     </aside>}
   </main>
