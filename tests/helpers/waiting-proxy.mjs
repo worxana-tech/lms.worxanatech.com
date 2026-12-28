@@ -4,10 +4,10 @@ import { once } from 'node:events'
 // Sits between the app and the local Supabase stack. It passes everything through and
 // replaces only the staff waiting counts, so every state can be shown without changing data.
 // fake(url, request) may answer any other call with { status, body }; returning nothing passes the call through.
-// counts: { payments, cancellations, answers, certificates, drive }, a number or 'fail'. null = real counts.
+// counts: { payments, cancellations, answers, results, certificates, drive }, a number or 'fail'. null = real counts.
 const queueOf = url => {
   if (url.pathname === '/rest/v1/course_orders') return url.searchParams.has('cancellation_requested_at') ? 'cancellations' : 'payments'
-  return { '/rest/v1/rpc/staff_grading_queue': 'answers', '/rest/v1/certificate_requests': 'certificates',
+  return { '/rest/v1/rpc/staff_grading_queue': 'answers', '/rest/v1/certificate_requests': 'certificates', '/rest/v1/course_quizzes': 'results',
     '/rest/v1/rpc/drive_sharing_to_remove': 'drive' }[url.pathname]
 }
 

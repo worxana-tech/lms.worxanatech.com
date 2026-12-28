@@ -594,3 +594,80 @@ test('payments: one search box, stage buttons and cancellation requests', { time
     assert.equal((await learner.request.get(app + '/dashboard/orders/export')).status(), 404)
   })
 })
+
+test('marking: quiz results to release', { timeout: 120000 }, async t => {
+  const { app, browser, owner, admin, open, undo } = await start(t)
+  const stamp = String(Date.now())
+  const people = await check(db.auth.admin.listUsers({ perPage: 1000 })).then(({ users }) => users)
+  const learner = people.find(user => user.email === 'learner@worxana.test').id
+  const course = await makeCourse(undo, { title: 'Release course ' + stamp, status: 'draft', notify_results: false })
+  const [{ id: _id, first_published_at: _first, ...seed }] = await check(db.from('course_quizzes').select('*').eq('kind', 'graded').eq('published', true).not('course_id', 'is', null).limit(1))
+  const made = []
+  undo.push(async () => {
+    for (const table of ['quiz_attempts', 'timed_quiz_sittings', 'quiz_questions']) await check(db.from(table).delete().in('quiz_id', made))
+    await check(db.from('course_quizzes').delete().in('id', made))
+  })
+  const quiz = async (name, changes = {}, { attempt = true, pending = 0 } = {}) => {
+    const title = name + ' ' + stamp
+    const { id } = await check(db.from('course_quizzes').insert({ ...seed, course_id: course, lesson_id: null, published: false, is_final: false,
+      result_timing: 'release', results_release_at: null, title, ...changes }).select('id').single())
+    made.push(id)
+    if (!attempt) return { id, title }
+    const course_id = changes.practice_course_id ? null : course
+    const results = Object.fromEntries(Array.from({ length: pending }, (_, index) => [crypto.randomUUID(),
+      { kind: 'text', index, marks: 2, answer: 'Written answer', prompt: 'Explain ' + index, pending: true, model_answer: '' }]))
+    const sitting = await check(db.from('timed_quiz_sittings').insert({ quiz_id: id, course_id, learner_id: learner, publication_version: 1,
+      submitted_at: new Date().toISOString(), results }).select('id').single())
+    await check(db.from('quiz_attempts').insert({ id: sitting.id, quiz_id: id, course_id, learner_id: learner, correct_count: 0, question_count: 1,
+      status: pending ? 'pending_review' : 'graded' }))
+    return { id, title }
+  }
+  const waiting = async page => (await (await page.request.get(app + '/api/staff-waiting')).json()).rows.find(row => row.key === 'results')?.count ?? 0
+  const before = await waiting(admin)
+  const held = await quiz('Held', {}, { pending: 2 })
+  const dated = await quiz('Dated', { results_release_at: '2099-01-02T04:30:00Z' })
+  const untaken = await quiz('Untaken', {}, { attempt: false })
+  const instant = await quiz('Instant', { result_timing: 'submit' })
+  const row = (page, { title }) => shown(page, '#results-to-release li').filter({ hasText: title })
+
+  await t.test('lists held quizzes with attempts, counts only those nobody has dated', async () => {
+    for (const [page, size] of [[owner, desktop], [admin, phone]]) {
+      await open(page, '/dashboard/marking', size)
+      await row(page, held).getByText('Release course ' + stamp + ' · 1 attempt · 2 answers still to mark').waitFor()
+      await row(page, dated).getByText(/Releases by itself on 2 Jan 2099/).waitFor()
+      for (const other of [untaken, instant]) assert.equal(await row(page, other).count(), 0, other.title)
+      assert.equal(await waiting(page), before + 1)
+      await noSideways(page, 'marking')
+    }
+  })
+
+  await t.test('a practice set is never listed', async () => {
+    const source = await check(db.from('course_quizzes').insert({ title: 'Practice held ' + stamp, kind: 'practice', is_final: false, practice_audience: 'course',
+      practice_course_id: course, practice_topic: 'Topic', result_timing: 'release' }).select('id').single())
+    made.push(source.id)
+    await check(db.from('quiz_attempts').insert({ quiz_id: source.id, learner_id: learner, course_id: null, id: crypto.randomUUID(), correct_count: 0, question_count: 1 }))
+    await open(admin, '/dashboard/marking', desktop)
+    assert.equal(await row(admin, { title: 'Practice held ' + stamp }).count(), 0)
+    assert.equal(await waiting(admin), before + 1)
+  })
+
+  await t.test('release asks once, says answers are unmarked, then the quiz leaves the list', async () => {
+    await open(admin, '/dashboard/marking', phone)
+    await row(admin, held).locator('summary').click()
+    await row(admin, held).getByText('2 answers are not marked yet.').waitFor()
+    await row(admin, held).getByText('This cannot be undone.').waitFor()
+    assert.equal((await check(db.from('course_quizzes').select('results_release_at').eq('id', held.id).single())).results_release_at, null)
+    await row(admin, held).getByRole('button', { name: 'Yes, release now' }).click()
+    await admin.waitForURL(at => at.searchParams.get('status') === 'released')
+    await says(admin, 'Results released. Learners who took the quiz can see them now.')
+    assert.equal(await row(admin, held).count(), 0)
+    assert.equal(await waiting(admin), before)
+    assert.ok(Date.parse((await check(db.from('course_quizzes').select('results_release_at').eq('id', held.id).single())).results_release_at) <= Date.now() + 5000)
+  })
+
+  await t.test('a learner has no access', async () => {
+    const page = await signedInPage(browser, app, 'learner@worxana.test')
+    assert.equal((await open(page, '/dashboard/marking', desktop)).status(), 404)
+    assert.notEqual((await page.request.get(app + '/api/staff-waiting')).status(), 200)
+  })
+})

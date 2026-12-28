@@ -121,40 +121,41 @@ function client(answers) {
       const query = {
         select: (_, value) => { options = value; return query },
         eq: () => query, limit: () => query,
-        not: () => { key = 'cancellations'; return query },
+        not: () => { if (table === 'course_orders') key = 'cancellations'; return query },
+        is: () => query,
         then: (resolve, reject) => { try { resolve(reply(key, options)) } catch (error) { reject(error) } },
       }
       return query
     } }
 }
-const five = { course_orders: 3, cancellations: 2, staff_grading_queue: 4, certificate_requests: 1, drive_sharing_to_remove: 5 }
+const six = { course_orders: 3, cancellations: 2, staff_grading_queue: 4, course_quizzes: 6, certificate_requests: 1, drive_sharing_to_remove: 5 }
 
-test('waiting work: the Super Admin sees five queues, an Admin is never asked about money or Drive', async () => {
-  const owner = client(five)
+test('waiting work: the Super Admin sees six queues, an Admin is never asked about money or Drive', async () => {
+  const owner = client(six)
   const all = await staffWaiting(owner, 'super_admin')
   assert.deepEqual(all.rows.map(row => [row.label, row.count]), [['Payments to approve', 3], ['Cancellation requests', 2],
-    ['Written answers to mark', 4], ['Certificate requests', 1], ['Drive access to remove', 5]])
-  assert.equal(all.total, 15)
+    ['Written answers to mark', 4], ['Quiz results to release', 6], ['Certificate requests', 1], ['Drive access to remove', 5]])
+  assert.equal(all.total, 21)
   assert.equal(all.rows[1].href, '/dashboard/orders?status=cancellation')
 
-  const admin = client(five)
+  const admin = client(six)
   const teaching = await staffWaiting(admin, 'admin')
-  assert.deepEqual(admin.asked.sort(), ['certificate_requests', 'staff_grading_queue'])
-  assert.deepEqual(teaching.rows.map(row => row.key), ['answers', 'certificates'])
-  assert.equal(teaching.total, 5)
+  assert.deepEqual(admin.asked.sort(), ['certificate_requests', 'course_quizzes', 'staff_grading_queue'])
+  assert.deepEqual(teaching.rows.map(row => row.key), ['answers', 'results', 'certificates'])
+  assert.equal(teaching.total, 11)
 })
 
 test('waiting work: zero is hidden, and an unknown count is reported as a failure, never as zero', async () => {
-  const none = await staffWaiting(client({ course_orders: 0, cancellations: 0, staff_grading_queue: 0, certificate_requests: 0, drive_sharing_to_remove: 0 }), 'super_admin')
+  const none = await staffWaiting(client({ course_orders: 0, cancellations: 0, staff_grading_queue: 0, course_quizzes: 0, certificate_requests: 0, drive_sharing_to_remove: 0 }), 'super_admin')
   assert.deepEqual([none.rows, none.failed, none.total, none.unavailable], [[], [], 0, false])
-  const partly = await staffWaiting(client({ ...five, course_orders: null, staff_grading_queue: 'error', drive_sharing_to_remove: Error('offline') }), 'super_admin')
+  const partly = await staffWaiting(client({ ...six, course_orders: null, staff_grading_queue: 'error', drive_sharing_to_remove: Error('offline') }), 'super_admin')
   assert.deepEqual(partly.failed, ['Payments to approve', 'Written answers to mark', 'Drive access to remove'])
-  assert.deepEqual([partly.total, partly.unavailable], [3, false])
-  assert.equal((await staffWaiting(client({ staff_grading_queue: null, certificate_requests: 'error' }), 'admin')).unavailable, true)
+  assert.deepEqual([partly.total, partly.unavailable], [9, false])
+  assert.equal((await staffWaiting(client({ staff_grading_queue: null, course_quizzes: null, certificate_requests: 'error' }), 'admin')).unavailable, true)
 })
 
 test('waiting work: a single cancellation request opens the same filter', async () => {
-  const one = await staffWaiting(client({ ...five, cancellations: 1 }), 'super_admin')
+  const one = await staffWaiting(client({ ...six, cancellations: 1 }), 'super_admin')
   assert.equal(one.rows.find(row => row.key === 'cancellations').href, '/dashboard/orders?status=cancellation')
 })
 

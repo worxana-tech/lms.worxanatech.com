@@ -28,8 +28,8 @@ async function session(context, app, email, db) {
 
 const desktop = { width: 1280, height: 609 }
 const phone = { width: 375, height: 812 }
-const all = { payments: 3, cancellations: 2, answers: 4, certificates: 1, drive: 5 }
-const none = { payments: 0, cancellations: 0, answers: 0, certificates: 0, drive: 0 }
+const all = { payments: 3, cancellations: 2, answers: 4, results: 6, certificates: 1, drive: 5 }
+const none = { payments: 0, cancellations: 0, answers: 0, results: 0, certificates: 0, drive: 0 }
 const moneyWords = /payment|cancellation|drive|coupon|order|revenue/i
 
 test('menus, tab rows, waiting work and search for every role', { timeout: 240000 }, async t => {
@@ -113,7 +113,7 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
     await open('/dashboard')
     assert.deepEqual(await names(nav('Staff navigation')), ['Overview', 'Courses', 'Learners', 'Analytics'])
     assert.equal(await nav('Main navigation').count(), 0, 'staff have one menu inside the workspace')
-    assert.deepEqual((await page.locator('main .waiting-list .waiting-name').filter({ visible: true }).allTextContents()), ['Written answers to mark', 'Certificate requests'])
+    assert.deepEqual((await page.locator('main .waiting-list .waiting-name').filter({ visible: true }).allTextContents()), ['Written answers to mark', 'Quiz results to release', 'Certificate requests'])
     assert.doesNotMatch(await page.locator('main').innerText(), /payment|cancellation|drive access/i)
     assert.deepEqual(await menuItems(), ['Profile', 'Dark mode', 'View public site', 'Sign out'])
     const waiting = await page.request.get(app + '/api/staff-waiting')
@@ -171,14 +171,14 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
     }
   })
 
-  await t.test('waiting work: five, none and one failed', async () => {
+  await t.test('waiting work: six, none and one failed', async () => {
     await open('/dashboard')
     const list = page.locator('main .waiting-list').filter({ visible: true })
     assert.deepEqual(await list.locator('li').evaluateAll(rows => rows.map(row => [row.children[1].textContent, row.children[0].textContent])),
-      [['Payments to approve', '3'], ['Cancellation requests', '2'], ['Written answers to mark', '4'], ['Certificate requests', '1'], ['Drive access to remove', '5']])
-    await page.getByRole('button', { name: 'Waiting work, 15 items', exact: true }).click()
+      [['Payments to approve', '3'], ['Cancellation requests', '2'], ['Written answers to mark', '4'], ['Quiz results to release', '6'], ['Certificate requests', '1'], ['Drive access to remove', '5']])
+    await page.getByRole('button', { name: 'Waiting work, 21 items', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: 'Waiting for you' })
-    assert.equal(await sheet.locator('li').count(), 5)
+    assert.equal(await sheet.locator('li').count(), 6)
     await page.keyboard.press('Escape')
     await sheet.waitFor({ state: 'hidden' })
 
@@ -194,7 +194,7 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
     assert.equal(await list.locator('li').count(), 1)
     assert.equal(await page.locator('main').getByText('Nothing is waiting for you.').count(), 0)
 
-    proxy.counts = { payments: 'fail', cancellations: 'fail', answers: 'fail', certificates: 'fail', drive: 'fail' }
+    proxy.counts = { payments: 'fail', cancellations: 'fail', answers: 'fail', results: 'fail', certificates: 'fail', drive: 'fail' }
     const loaded = page.waitForResponse('**/api/staff-waiting')
     await open('/dashboard/courses')
     await loaded
@@ -204,7 +204,7 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
     await sheet.getByText('Waiting work could not be loaded.').waitFor()
     proxy.counts = all
     await sheet.getByRole('button', { name: 'Try again' }).click()
-    await sheet.locator('li').nth(4).waitFor()
+    await sheet.locator('li').nth(5).waitFor()
     await page.keyboard.press('Escape')
   })
 

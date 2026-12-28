@@ -483,3 +483,10 @@ label.batch-pick { cursor: pointer; }
   .checklist-areas a { min-height: 2.75rem; align-items: center; }
   .settings-copy select { width: 100%; max-width: 100%; }
 }
+
+.results-to-release { scroll-margin-top: 6rem; }
+.results-to-release h2 { margin-top: 0; }
+.release-once > summary { list-style: none; cursor: pointer; }
+.release-once[open] { flex-basis: 100%; }
+.release-once form { display: grid; gap: .6rem; justify-items: start; margin-top: .7rem; }
+.release-once p { margin: 0; }
