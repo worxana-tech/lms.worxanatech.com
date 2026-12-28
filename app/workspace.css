@@ -208,7 +208,7 @@ ul.waiting-list > li:last-child { border: 0; }
 .learner-page .panel { margin-block: .7rem; }
 .learner-page .workspace-columns .panel { margin: 0; }
 .workspace-page .panel .learner-rows { display: block; list-style: none; padding: 0; margin: 0; }
-.learner-rows > li { display: block; padding: .65rem 0; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.learner-rows > li { display: block; padding: .65rem 1rem; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .learner-rows > li:first-child { border-top: 0; }
 .learner-rows > li::before { content: none; }
 .learner-rows p { margin: .15rem 0 0; }
@@ -224,3 +224,9 @@ ul.waiting-list > li:last-child { border: 0; }
 .learner-issue > .form-error { flex-basis: 100%; }
 [aria-invalid=true] { border-color: var(--danger); }
 .field-reason { display: block; margin-top: .3rem; color: var(--danger); font-size: .86rem; font-weight: 600; }
+/* On a phone: space beside the audit log rows, and the quiz title on its own line above its labels. */
+@media (max-width: 40rem) {
+  .panel ul.audit-list > li { padding-inline: .8rem; }
+  .quiz-editor .editor-title { flex-wrap: wrap; }
+  .quiz-editor .editor-title h1 { flex: 1 0 100%; white-space: normal; }
+}

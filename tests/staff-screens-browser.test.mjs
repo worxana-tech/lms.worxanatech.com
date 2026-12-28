@@ -286,7 +286,7 @@ test('quiz builder: four steps, a half-finished quiz, More and results on a phon
   const [{ id: source, first_published_at: _first, ...seed }] = await check(db.from('course_quizzes').select('*').eq('kind', 'graded').eq('published', true).not('course_id', 'is', null).limit(1))
   const addQuiz = async changes => (await check(db.from('course_quizzes').insert({ ...seed, course_id: course, lesson_id: null, published: false, is_final: false, ...changes }).select('id').single())).id
   undo.push(async () => {
-    const quizzes = await check(db.from('course_quizzes').select('id').eq('course_id', course))
+    const quizzes = await check(db.from('course_quizzes').update({ published: false }).eq('course_id', course).select('id'))
     await check(db.from('quiz_questions').delete().in('quiz_id', quizzes.map(quiz => quiz.id)))
     await check(db.from('course_quizzes').delete().eq('course_id', course))
   })
@@ -361,6 +361,19 @@ test('quiz builder: four steps, a half-finished quiz, More and results on a phon
     await open(owner, base + published)
     await more.locator('summary').click()
     assert.equal(await more.getByRole('button', { name: 'Delete quiz' }).count(), 0)
+  })
+
+  await t.test('on a phone, the title of a published final assessment is not cut', async () => {
+    const id = await addQuiz({ title: 'Platform fundamentals final assessment', is_final: true })
+    const [{ id: _question, ...question }] = await check(db.from('quiz_questions').select('*').eq('quiz_id', source).eq('active', true).limit(1))
+    await check(db.from('quiz_questions').insert({ ...question, quiz_id: id }))
+    await check(db.from('course_quizzes').update({ published: true }).eq('id', id))
+    await open(owner, base + id, phone)
+    const header = shown(owner, '.editor-title')
+    for (const label of ['Published', 'Final assessment']) await header.getByText(label, { exact: true }).waitFor()
+    const [needs, has] = await header.locator('h1').evaluate(el => [el.scrollWidth, el.clientWidth])
+    assert.ok(needs <= has, `the title needs ${needs}px and has ${has}px`)
+    await noSideways(owner, 'published final assessment')
   })
 
   await t.test('results are a table on a desktop and labelled rows on a phone', async () => {
@@ -1075,6 +1088,32 @@ test('small fixes: search rows, coupon reasons, dark rows, header name', { timeo
       await row.waitFor()
       assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', path)
     }
+    // How far inside its row the first visible text starts, for every row on the page.
+    const insets = rows => rows.evaluateAll(all => all.map(row => {
+      const lefts = []
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (!node.data.trim() || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const box of range.getClientRects()) if (box.width > 1) lefts.push(box.left)
+      }
+      return Math.min(...lefts) - row.getBoundingClientRect().left
+    }))
+    const inside = async (selector, where) => {
+      const rows = shown(owner, selector)
+      await rows.first().waitFor()
+      const found = await insets(rows)
+      assert.ok(found.every(space => Number.isFinite(space) && space >= 8), where + ': ' + found.join(', '))
+    }
+    const learner = (await check(db.auth.admin.listUsers({ perPage: 1000 }))).users.find(one => one.email === 'learner@worxana.test').id
+    for (const size of sizes) for (const tab of ['courses', 'activity', 'account']) {
+      await open(owner, '/dashboard/learners/' + learner + '?tab=' + tab, size)
+      await inside('.learner-rows > li', `learner ${tab} at ${size.width}`)
+    }
+    await open(owner, '/dashboard/access?view=log', phone)
+    await inside('ul.audit-list > li', 'audit log on a phone')
     await owner.emulateMedia({ colorScheme: 'light' })
   })
 
