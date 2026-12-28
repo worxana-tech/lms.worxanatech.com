@@ -184,18 +184,20 @@ test('menus, tab rows, waiting work and search for every role', { timeout: 24000
 
     proxy.counts = none
     await open('/dashboard')
-    await page.locator('main').getByText('Nothing is waiting for you.').waitFor()
+    await page.locator('main').getByText('Nothing is waiting for you.').filter({ visible: true }).waitFor()
     await page.getByRole('button', { name: 'Waiting work', exact: true }).waitFor()
     assert.equal(await page.locator('.bell-count').count(), 0)
 
     proxy.counts = { ...none, payments: 2, answers: 'fail' }
     await open('/dashboard')
-    await page.locator('main').getByText('Could not load: Written answers to mark.').waitFor()
+    await page.locator('main').getByText('Could not load: Written answers to mark.').filter({ visible: true }).waitFor()
     assert.equal(await list.locator('li').count(), 1)
     assert.equal(await page.locator('main').getByText('Nothing is waiting for you.').count(), 0)
 
     proxy.counts = { payments: 'fail', cancellations: 'fail', answers: 'fail', certificates: 'fail', drive: 'fail' }
+    const loaded = page.waitForResponse('**/api/staff-waiting')
     await open('/dashboard/courses')
+    await loaded
     const answered = page.waitForResponse('**/api/staff-waiting')
     await page.getByRole('button', { name: 'Waiting work', exact: true }).click()
     await answered
