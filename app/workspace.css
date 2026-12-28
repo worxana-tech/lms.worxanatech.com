@@ -174,3 +174,28 @@ ul.waiting-list > li:last-child { border: 0; }
 .search-group { margin-block-start: 1rem; }
 .waiting-list .button { flex: none; min-height: 44px; margin: 0; white-space: nowrap; }
 @media (max-width: 30rem) { .waiting-list .button { padding-inline: .85rem; } }
+
+/* One learner: a short summary, then rows whose actions open under "More". */
+.learner-email { margin: .1rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.learner-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .5rem 1.2rem; margin: .8rem 0; }
+.learner-summary dt { color: var(--muted); font-size: .8rem; }
+.learner-summary dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.learner-summary small { display: block; font-weight: 400; color: var(--muted); }
+.learner-page .panel { margin-block: .7rem; }
+.learner-page .workspace-columns .panel { margin: 0; }
+.workspace-page .panel .learner-rows { display: block; list-style: none; padding: 0; margin: 0; }
+.learner-rows > li { display: block; padding: .65rem 0; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.learner-rows > li:first-child { border-top: 0; }
+.learner-rows > li::before { content: none; }
+.learner-rows p { margin: .15rem 0 0; }
+.row-more { margin: 0; }
+.row-more > summary { display: inline-flex; align-items: center; min-height: 2.75rem; cursor: pointer; color: var(--accent); font-weight: 650; }
+.row-more > section { margin: 0 0 1rem; }
+.row-more h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.row-more form { display: grid; gap: .6rem; justify-items: start; max-width: 30rem; margin: 0; }
+.row-more form > label, .row-more .form-error { width: 100%; margin: 0; }
+.row-more .button, .learner-issue .button { margin: 0; }
+.learner-issue { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: 0; }
+.learner-issue > label { flex: 1 1 14rem; margin: 0; }
+.learner-issue > .form-error { flex-basis: 100%; }
+[aria-invalid=true] { border-color: var(--danger); }

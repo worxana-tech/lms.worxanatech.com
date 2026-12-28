@@ -8,6 +8,8 @@ import { isRecordId, requireCourseStaff } from '../../../lib/course-access'
 import { pageNumber } from '../../../lib/paging'
 import { Paging } from '../paging'
 
+export const metadata = { title: 'Learners' }
+
 export default async function LearnersPage({ searchParams }) {
   const { client } = await requireCourseStaff()
   const query = await searchParams

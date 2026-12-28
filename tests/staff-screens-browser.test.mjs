@@ -379,3 +379,98 @@ test('quiz builder: four steps, a half-finished quiz, More and results on a phon
     }
   })
 })
+
+test('one learner: tabs, actions under More, and finance only for the Super Admin', { timeout: 120000 }, async t => {
+  const { app, owner, admin, open, undo } = await start(t)
+  const email = 'staff-screens-' + Date.now() + '@seed.test'
+  const { user } = await check(db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: 'Staff Screens Learner' } }))
+  const course = await makeCourse(undo, { title: 'Learner tabs course', status: 'published' })
+  undo.push(async () => {
+    for (const table of ['course_access_history', 'course_enrolments']) await check(db.from(table).delete().eq('learner_id', user.id))
+  })
+  const base = '/dashboard/learners/' + user.id
+  const enrolment = () => check(db.from('course_enrolments').select('*').eq('learner_id', user.id).eq('course_id', course).maybeSingle())
+  const tab = (page, name) => shown(page, '.quiz-tabs').getByRole('link', { name, exact: true })
+  const saved = async (page, wanted) => {
+    await page.waitForURL(at => at.searchParams.get('result') === 'saved' && at.searchParams.get('tab') === wanted)
+    await says(page, 'Change saved.')
+  }
+
+  await t.test('four tabs for both roles, nothing sideways, the name in the title', async () => {
+    for (const page of [owner, admin]) for (const size of sizes) {
+      await open(page, base, size)
+      await tab(page, 'Courses').waitFor()
+      for (const [name, key] of [['Courses', 'courses'], ['Lessons and quizzes', 'activity'], ['Attendance', 'attendance'], ['Certificates and account', 'account']]) {
+        await open(page, base + (key === 'courses' ? '' : '?tab=' + key), size)
+        await tab(page, name).and(page.locator('[aria-current=page]')).waitFor()
+        await noSideways(page, name)
+        await page.waitForFunction(() => /^Staff Screens Learner|^staff-screens-/.test(document.title))
+        const finance = shown(page, 'main').getByRole('button', { name: /access|account|certificate if/i }).or(shown(page, 'main').locator('.row-more, .quiz-more')).or(shown(page, 'main').getByRole('link', { name: 'Issue a reward coupon' }))
+        if (page === admin) assert.equal(await finance.count(), 0, name + ' shows a finance action to an admin')
+      }
+    }
+  })
+
+  let grantPost
+  await t.test('grant, expiry and revoke work from the Courses tab, and a refusal keeps the text', async () => {
+    await open(owner, base, desktop)
+    const grant = shown(owner, 'details').filter({ hasText: 'Grant course access' })
+    assert.notEqual(await grant.getAttribute('open'), null, 'open when there is no course yet')
+    await grant.getByLabel('Course').selectOption(course)
+    await grant.getByLabel('Reason').fill('   ')
+    await grant.getByRole('button', { name: 'Grant access' }).click()
+    await grant.getByRole('alert').getByText('Enter a reason, up to 500 characters.').waitFor()
+    assert.equal(await owner.evaluate(() => document.activeElement.name), 'reason')
+    assert.equal(await grant.getByLabel('Course').inputValue(), course)
+    assert.equal(await enrolment(), null)
+    await grant.getByLabel('Reason').fill('Staff screens test')
+    owner.on('request', request => { if (request.method() === 'POST' && request.headers()['next-action']) grantPost ??= request })
+    await grant.getByRole('button', { name: 'Grant access' }).click()
+    await saved(owner, 'courses')
+    assert.ok(await enrolment())
+
+    const row = shown(owner, '.learner-rows > li').filter({ hasText: 'Learner tabs course' }).first()
+    assert.equal(await row.getByRole('button', { name: 'Revoke access' }).isVisible(), false)
+    await row.getByText('More', { exact: true }).click()
+    await row.locator('[name=expiry]').fill('2027-06-30')
+    await row.getByLabel('Reason').first().fill('Longer access')
+    await row.getByRole('button', { name: 'Save access expiry' }).click()
+    await owner.waitForFunction(() => document.querySelector('main')?.innerText.includes('Access ends 30 Jun 2027'))
+    await saved(owner, 'courses')
+    assert.match((await enrolment()).expires_at, /^2027-06-30T18:29:59/)
+    if (!await row.getByRole('button', { name: 'Revoke access' }).isVisible()) await row.getByText('More', { exact: true }).click()
+    await row.getByLabel('Reason').last().fill('Test over')
+    await row.getByRole('button', { name: 'Revoke access' }).click()
+    await shown(owner, '.learner-rows').getByText(/^Revoked/).waitFor()
+    assert.ok((await enrolment()).revoked_at)
+  })
+
+  await t.test('certificate and account actions work from their tab', async () => {
+    await check(db.from('course_enrolments').update({ revoked_at: null, revoked_by: null }).eq('learner_id', user.id).eq('course_id', course))
+    await open(owner, base + '?tab=account', phone)
+    await shown(owner, 'main').getByLabel('Course').selectOption(course)
+    await owner.getByRole('button', { name: 'Issue certificate if eligible' }).click()
+    await owner.getByRole('alert').getByText('The learner does not yet meet the certificate requirements.').waitFor()
+    assert.equal(await shown(owner, 'main').getByLabel('Course').inputValue(), course)
+    assert.ok(await shown(owner, 'main').getByRole('link', { name: 'Issue a reward coupon' }).isVisible())
+    for (const [word, off] of [['Deactivate', true], ['Reactivate', false]]) {
+      await shown(owner, '.quiz-more summary').getByText(word + ' account').click()
+      await shown(owner, '.quiz-more').getByLabel('Reason').fill('Staff screens test')
+      await shown(owner, '.quiz-more').getByRole('button', { name: word + ' account' }).click()
+      await shown(owner, '.quiz-chip').getByText(off ? 'Account deactivated' : 'Account active').waitFor()
+      await saved(owner, 'account')
+    }
+    const me = (await check(db.auth.admin.listUsers({ perPage: 1000 }))).users.find(one => one.email === 'super@worxana.test').id
+    await open(owner, '/dashboard/learners/' + me + '?tab=account')
+    await shown(owner, 'main').getByRole('heading', { name: 'Certificates', exact: true }).waitFor()
+    assert.equal(await shown(owner, 'main').getByText('Deactivate account').count(), 0, 'nobody deactivates themself')
+  })
+
+  await t.test('an admin who sends the same grant is refused', async () => {
+    await check(db.from('course_enrolments').delete().eq('learner_id', user.id))
+    const headers = Object.fromEntries(Object.entries(await grantPost.allHeaders()).filter(([key]) => !key.startsWith(':') && !['cookie', 'content-length', 'host'].includes(key)))
+    const response = await admin.context().request.post(app + base, { headers, data: grantPost.postDataBuffer() })
+    assert.equal(response.status(), 404)
+    assert.equal(await enrolment(), null)
+  })
+})
