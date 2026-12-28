@@ -196,7 +196,7 @@ async function uploadDrive(file) {
   const folder = required('BACKUP_DRIVE_FOLDER')
   const owner = required('BACKUP_DRIVE_OWNER')
   const name = basename(file)
-  if (!/^[A-Za-z0-9_-]+$/.test(folder) || !/^worxana-\d{4}-\d{2}-\d{2}\.tar\.gz\.age$/.test(name)) {
+  if (!/^[A-Za-z0-9_-]+$/.test(folder) || !/^worxana-\d{4}-\d{2}-\d{2}(-\d{4})?\.tar\.gz\.age$/.test(name)) {
     throw new Error('Invalid backup folder or archive name')
   }
   const token = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({
@@ -222,7 +222,7 @@ async function uploadDrive(file) {
   const { files } = await (await google(`${drive}files?${params}`)).json()
   if (files?.length === 1 && files[0].md5Checksum) {
     await assertPrivate(files[0].id)
-    console.log('An encrypted backup for today already exists in the owner-only folder.')
+    console.log(`An encrypted backup named ${name} already exists in the owner-only folder.`)
     return
   }
   if (files?.length) throw new Error('Check the existing Drive backup before continuing')
