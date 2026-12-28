@@ -12,7 +12,8 @@ import { analyticsTabs } from '../../navigation'
 import { SectionTabs } from '../../section-tabs'
 import { PageHeading } from '../heading'
 import { Paging } from '../paging'
-import { BarChart, LineChart, StepBars } from './charts'
+import { BarChart, ChartNumbers, LineChart, StepBars } from './charts'
+import { FilterBox } from './filter-box'
 import '../../analytics.css'
 
 // Same rule as the page: anyone it shows "This page isn’t here." to gets the not-found title too.
@@ -30,6 +31,8 @@ const duration = seconds => {
   return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`
 }
 
+const VIEWS = { overview: Overview, courses: Courses, quizzes: Quizzes, revenue: Revenue }
+
 export default async function AnalyticsPage({ searchParams }) {
   const { client, role } = await requireCourseStaff()
   const query = await searchParams
@@ -42,19 +45,22 @@ export default async function AnalyticsPage({ searchParams }) {
   ])
   if (filters.batch && !(batches?.data ?? []).some(batch => batch.id === filters.batch)) filters.batch = null
   const page = pageNumber(query.page)
+  const View = VIEWS[filters.tab]
   return <>
-    {owner && <SectionTabs label="Analytics views" tabs={analyticsTabs.map(({ label, tab }) =>
-      ({ label, href: analyticsHref(filters, { tab }), current: filters.tab === tab }))} />}
+    <SectionTabs label="Analytics views" tabs={analyticsTabs.filter(({ tab }) => owner || tab !== 'revenue').map(({ label, tab }) =>
+      ({ label, href: analyticsHref(filters, { tab }), current: filters.tab === tab }))} />
     <main id="main" className="shell workspace-page analytics-page">
-    <PageHeading section="Analytics" title="Analytics"
-      description={`${periodLabel(filters)} · India time. Practice never counts toward grades, so it is shown on its own.`} />
-    <Filters filters={filters} courses={courses.data ?? []} batches={batches?.data ?? []} />
+    <PageHeading title="Analytics"
+      description={`${periodLabel(filters)} · India time${filters.tab === 'quizzes' ? '. Practice never counts toward grades, so it is shown on its own.' : ''}`} />
+    <FilterBox key={analyticsHref(filters)} on={[filters.range !== '30', filters.course, filters.batch].filter(Boolean).length}>
+      <Filters filters={filters} courses={courses.data ?? []} batches={batches?.data ?? []} />
+    </FilterBox>
     {filters.invalid && <p className="notice" role="status">Choose a start and end date up to 400 days apart. Showing the last 30 days.</p>}
     {filters.tab === 'overview' && <Suspense fallback={<p className="hint analytics-now">Right now, whatever the filters: counting…</p>}>
       <RightNow client={client} />
     </Suspense>}
     <Suspense key={JSON.stringify([filters, page])} fallback={<p className="notice" role="status" data-route-loading>Counting…</p>}>
-      {filters.tab === 'revenue' ? <Revenue client={client} filters={filters} /> : <Learning client={client} filters={filters} page={page} />}
+      <View client={client} filters={filters} page={page} />
     </Suspense>
     </main>
   </>
@@ -62,7 +68,7 @@ export default async function AnalyticsPage({ searchParams }) {
 
 function Filters({ filters, courses, batches }) {
   return <Form prefetch={false} className="panel analytics-filters" action="/dashboard/analytics">
-    {filters.tab === 'revenue' && <input type="hidden" name="tab" value="revenue" />}
+    {filters.tab !== 'overview' && <input type="hidden" name="tab" value={filters.tab} />}
     {filters.grain !== 'day' && <input type="hidden" name="grain" value={filters.grain} />}
     <label>Period<select name="range" defaultValue={filters.range}>
       {RANGES.map(range => <option key={range.value} value={range.value}>{range.label}</option>)}
@@ -114,7 +120,7 @@ function Panel({ title, id, csv, children, hint, wide }) {
 
 // A table that becomes labelled cards on phones. Each cell carries its column name for the card view.
 // Long tables show their first rows and keep the rest one tap away; the CSV always has every row.
-function Table({ caption, columns, rows, empty = 'No data for this period', preview = 8 }) {
+function Table({ caption, columns, rows, empty = 'No data for this period', preview = 5 }) {
   if (!rows.length) return <p className="chart-empty"><span>{empty}</span></p>
   if (rows.length > preview + 2) return <>
     <Rows caption={caption} columns={columns} rows={rows.slice(0, preview)} />
@@ -134,7 +140,7 @@ function Rows({ caption, columns, rows }) {
       <tbody>{rows.map((row, index) => <tr key={row.key ?? index} data-flag={row.flag ? 'attention' : undefined}>
         {columns.map((column, cell) => cell === 0
           ? <th key={column.label} scope="row" data-label={column.label}>{column.render(row)}</th>
-          : <td key={column.label} data-label={column.label} data-align={column.align}>{column.render(row)}</td>)}
+          : <td key={column.label} data-label={column.label} data-align={column.align} data-wide={column.wide}>{column.render(row)}</td>)}
       </tr>)}</tbody>
     </table>
   </div>
@@ -155,22 +161,42 @@ async function RightNow({ client }) {
   </section>
 }
 
-async function Learning({ client, filters, page }) {
+// The first failed call, as one plain message for the whole tab.
+function failure(...results) {
+  const failed = results.find(result => result.error)
+  return failed && <p className="notice">Analytics could not be loaded. {failed.error.code === '22023' ? 'Check the filters and try again.' : 'Try again in a moment.'}</p>
+}
+const csvLink = filters => table => analyticsHref(filters, { table }, '/dashboard/analytics/export')
+
+const learnerColumns = [
+  { label: 'Learner', render: row => <Link className="row-link" href={`/dashboard/learners/${row.learner_id}`}>{row.learner_name}</Link> },
+  { label: 'Course', wide: true, render: row => row.course_title },
+  { label: 'Progress', align: 'end', render: row => <span className="analytics-progress"><meter min={0} max={100} value={Number(row.progress)} />{percent(row.progress)}</span> },
+  { label: 'Last active', render: row => row.last_active ? dateInIndia(row.last_active) : 'Never' },
+  { label: 'Quiz average', align: 'end', render: row => percent(row.quiz_average) },
+  { label: 'Attendance', align: 'end', render: row => percent(row.attendance) },
+  { label: 'Status', render: row => row.needs_attention
+    ? <span className="status-chip" data-tone="warning">{row.failed_quiz ? 'Failed quiz' : 'Needs attention'}</span>
+    : <span className="status-chip" data-tone="success">On track</span> },
+]
+
+async function Overview({ client, filters }) {
   const args = rpcFilters(filters)
-  const [summary, trends, assessments, attendance, learners] = await Promise.all([
+  const [summary, trends, learners] = await Promise.all([
     client.rpc('analytics_summary', args),
     client.rpc('analytics_trends', args),
-    client.rpc('analytics_assessments', args),
-    client.rpc('analytics_attendance', args),
-    client.rpc('analytics_learners', { ...args, row_limit: 25, row_offset: (page - 1) * 25 }),
+    client.rpc('analytics_learners', { ...args, row_limit: 5, row_offset: 0 }),
   ])
-  const failed = [summary, trends, assessments, attendance, learners].find(result => result.error)
-  if (failed) return <p className="notice">Analytics could not be loaded. {failed.error.code === '22023' ? 'Check the filters and try again.' : 'Try again in a moment.'}</p>
+  const failed = failure(summary, trends, learners)
+  if (failed) return failed
   const now = summary.data.current
   const before = summary.data.previous
   const previousLabel = `the previous ${filters.days} days`
-  const csv = table => analyticsHref(filters, { table }, '/dashboard/analytics/export')
-  const weeks = trends.data.active_weeks ?? []
+  const enrolments = (trends.data.enrolments ?? []).map(day => ({ key: day.day, label: dayLabel(day.day), value: day.value }))
+  const weeks = (trends.data.active_weeks ?? []).map(week =>
+    ({ key: week.week, label: dayLabel(week.week), short: `Week of ${dayLabel(week.week)}`, value: week.value }))
+  // The database lists learners who need attention first.
+  const attention = (learners.data.rows ?? []).filter(row => row.needs_attention)
   return <>
     <Metrics previousLabel={previousLabel} items={[
       { label: 'Active learners', value: count(now.active_learners), change: change(now.active_learners, before.active_learners) },
@@ -188,12 +214,37 @@ async function Learning({ client, filters, page }) {
     <div className="analytics-grid">
       <Panel title="Enrolments over time" id="enrolments-title">
         <LineChart title="New enrolments per day" yLabel="Enrolments per day"
-          points={(trends.data.enrolments ?? []).map(day => ({ key: day.day, label: dayLabel(day.day), value: day.value }))} />
+          fit points={enrolments} />
+        <ChartNumbers rows={enrolments.filter(day => day.value > 0)} empty="Days without a new enrolment are left out." />
       </Panel>
       <Panel title="Active learners per week" id="active-title" hint="Weeks start on Monday.">
         <BarChart title="Active learners per week" yLabel="Learners"
-          bars={weeks.map(week => ({ key: week.week, label: dayLabel(week.week), short: `Week of ${dayLabel(week.week)}`, value: week.value }))} />
+          fit bars={weeks} />
+        <ChartNumbers rows={weeks.map(week => ({ ...week, label: week.short }))} />
       </Panel>
+    </div>
+    <Panel wide title="Learners who need attention" id="attention-title"
+      hint={`${count(learners.data.attention)} of ${count(learners.data.total)}: nothing done for 14 days, or a failed quiz with no attempts left.`}>
+      <Table caption="Learners who need attention" empty="Nobody needs attention right now."
+        rows={attention.map(row => ({ ...row, key: `${row.learner_id}:${row.course_id}`, flag: true }))}
+        columns={learnerColumns.filter(column => ['Learner', 'Course', 'Progress', 'Last active', 'Status'].includes(column.label))} />
+      {learners.data.total > 0 && <p><Link href={analyticsHref(filters, { tab: 'courses' }) + '#learners-title'}>See all learners</Link></p>}
+    </Panel>
+  </>
+}
+
+async function Courses({ client, filters, page }) {
+  const args = rpcFilters(filters)
+  const [trends, attendance, learners] = await Promise.all([
+    client.rpc('analytics_trends', args),
+    client.rpc('analytics_attendance', args),
+    client.rpc('analytics_learners', { ...args, row_limit: 25, row_offset: (page - 1) * 25 }),
+  ])
+  const failed = failure(trends, attendance, learners)
+  if (failed) return failed
+  const csv = csvLink(filters)
+  return <>
+    <div className="analytics-grid">
       <Panel title="Course progress" id="funnel-title" hint="Learners with access, by how much of the course they have finished.">
         <StepBars title="Course progress funnel" steps={[
           { label: 'Enrolled', value: trends.data.funnel?.enrolled ?? 0 },
@@ -209,10 +260,36 @@ async function Learning({ client, filters, page }) {
           : <p className="chart-empty"><span>Choose a course to see how far its learners get.</span></p>}
       </Panel>
     </div>
+    <Panel wide title="Attendance" id="attendance-title" csv={csv('attendance')} hint="Live sessions that started in this period.">
+      <Table caption="Attendance by live session" rows={(attendance.data ?? []).map(row => ({ ...row, key: row.lesson }))} columns={[
+        { label: 'Session', render: row => <Link href={`/dashboard/courses/${row.course}/attendance/${row.lesson}`}>{row.title}</Link> },
+        { label: 'Course', wide: true, render: row => row.course_title },
+        { label: 'Started', render: row => whenInIndia(row.starts_at) },
+        { label: 'Marked', align: 'end', render: row => count(row.marked) },
+        { label: 'Present', align: 'end', render: row => count(row.present) },
+        { label: 'Rate', align: 'end', render: row => percent(row.rate) },
+      ]} />
+    </Panel>
+    <Panel wide title="Learners" id="learners-title" csv={csv('learners')}
+      hint={`${count(learners.data.attention)} of ${count(learners.data.total)} need attention: nothing done for 14 days, or a failed quiz with no attempts left.`}>
+      <Table caption="Learners" empty="No learners match these filters."
+        rows={(learners.data.rows ?? []).map(row => ({ ...row, key: `${row.learner_id}:${row.course_id}`, flag: row.needs_attention }))} columns={learnerColumns} />
+      <Paging path="/dashboard/analytics" filters={Object.fromEntries(new URLSearchParams(analyticsHref(filters).split('?')[1] ?? ''))}
+        page={page} hasMore={page * 25 < Number(learners.data.total)} />
+    </Panel>
+  </>
+}
+
+async function Quizzes({ client, filters }) {
+  const assessments = await client.rpc('analytics_assessments', rpcFilters(filters))
+  const failed = failure(assessments)
+  if (failed) return failed
+  const csv = csvLink(filters)
+  return <>
     <Panel wide title="Quizzes" id="quizzes-title" csv={csv('quizzes')} hint="Graded quizzes and surveys sent in this period.">
       <Table caption="Quizzes" rows={(assessments.data.quizzes ?? []).map(row => ({ ...row, key: row.quiz_id }))} columns={[
         { label: 'Quiz', render: row => <Link href={`/dashboard/courses/${row.course_id}/quiz/${row.quiz_id}?view=results`}>{row.quiz_title}</Link> },
-        { label: 'Course', render: row => row.course_title },
+        { label: 'Course', wide: true, render: row => row.course_title },
         { label: 'Attempts', align: 'end', render: row => count(row.attempts) },
         { label: 'Pass rate', align: 'end', render: row => percent(row.pass_rate) },
         { label: 'Average score', align: 'end', render: row => percent(row.average_score) },
@@ -223,22 +300,12 @@ async function Learning({ client, filters, page }) {
       <Table caption="Hardest questions" empty="No question has 10 answers in this period yet."
         rows={(assessments.data.hardest ?? []).map(row => ({ ...row, key: row.question }))} columns={[
           { label: 'Question', render: row => <span className="analytics-prompt">{row.prompt}</span> },
-          { label: 'Quiz', render: row => row.quiz_title },
+          { label: 'Quiz', wide: true, render: row => row.quiz_title },
           { label: 'Answers', align: 'end', render: row => count(row.answered) },
           { label: 'Correct', align: 'end', render: row => percent(row.percent_correct) },
           { label: 'Edit', render: row => <Link href={row.course ? `/dashboard/courses/${row.course}/quiz/${row.quiz}?view=questions&question=${row.question}`
             : `/dashboard/practice/${row.quiz}?view=questions&question=${row.question}`}>Edit question</Link> },
         ]} />
-    </Panel>
-    <Panel wide title="Attendance" id="attendance-title" csv={csv('attendance')} hint="Live sessions that started in this period.">
-      <Table caption="Attendance by live session" rows={(attendance.data ?? []).map(row => ({ ...row, key: row.lesson }))} columns={[
-        { label: 'Session', render: row => <Link href={`/dashboard/courses/${row.course}/attendance/${row.lesson}`}>{row.title}</Link> },
-        { label: 'Course', render: row => row.course_title },
-        { label: 'Started', render: row => whenInIndia(row.starts_at) },
-        { label: 'Marked', align: 'end', render: row => count(row.marked) },
-        { label: 'Present', align: 'end', render: row => count(row.present) },
-        { label: 'Rate', align: 'end', render: row => percent(row.rate) },
-      ]} />
     </Panel>
     <div className="analytics-grid">
       <Panel title="Practice by set" id="practice-sets-title" csv={csv('practice-sets')}>
@@ -256,30 +323,13 @@ async function Learning({ client, filters, page }) {
         ]} />
       </Panel>
     </div>
-    <Panel wide title="Learners" id="learners-title" csv={csv('learners')}
-      hint={`${count(learners.data.attention)} of ${count(learners.data.total)} need attention: nothing done for 14 days, or a failed quiz with no attempts left.`}>
-      <Table caption="Learners" empty="No learners match these filters." preview={25}
-        rows={(learners.data.rows ?? []).map(row => ({ ...row, key: `${row.learner_id}:${row.course_id}`, flag: row.needs_attention }))} columns={[
-          { label: 'Learner', render: row => <Link className="row-link" href={`/dashboard/learners/${row.learner_id}`}>{row.learner_name}</Link> },
-          { label: 'Course', render: row => row.course_title },
-          { label: 'Progress', align: 'end', render: row => <span className="analytics-progress"><meter min={0} max={100} value={Number(row.progress)} />{percent(row.progress)}</span> },
-          { label: 'Last active', render: row => row.last_active ? dateInIndia(row.last_active) : 'Never' },
-          { label: 'Quiz average', align: 'end', render: row => percent(row.quiz_average) },
-          { label: 'Attendance', align: 'end', render: row => percent(row.attendance) },
-          { label: 'Status', render: row => row.needs_attention
-            ? <span className="status-chip" data-tone="warning">{row.failed_quiz ? 'Failed quiz' : 'Needs attention'}</span>
-            : <span className="status-chip" data-tone="success">On track</span> },
-        ]} />
-      <Paging path="/dashboard/analytics" filters={Object.fromEntries(new URLSearchParams(analyticsHref(filters).split('?')[1] ?? ''))}
-        page={page} hasMore={page * 25 < Number(learners.data.total)} />
-    </Panel>
   </>
 }
 
 async function Revenue({ client, filters }) {
   const { data, error } = await client.rpc('analytics_revenue', { ...rpcFilters(filters), grain: filters.grain })
   if (error) return <p className="notice">Revenue could not be loaded. Try again in a moment.</p>
-  const csv = table => analyticsHref(filters, { table }, '/dashboard/analytics/export')
+  const csv = csvLink(filters)
   const label = bucket => (filters.grain === 'month' ? monthLabel(bucket) : dayLabel(bucket))
   const payments = new URLSearchParams({ from: filters.from, to: filters.to, ...(filters.course ? { course: filters.course } : {}) })
   return <>
@@ -299,7 +349,9 @@ async function Revenue({ client, filters }) {
           aria-current={filters.grain === grain.value ? 'true' : undefined}>{grain.label}</Link>)}
       </nav>
       <BarChart title={`Money collected per ${filters.grain}`} yLabel="Collected (₹)" format={paise => formatInr(paise).replace(/\.00$/, '')}
-        bars={(data.series ?? []).map(row => ({ key: row.bucket, label: label(row.bucket), value: row.gross }))} />
+        fit bars={(data.series ?? []).map(row => ({ key: row.bucket, label: label(row.bucket), value: row.gross }))} />
+      <ChartNumbers rows={(data.series ?? []).filter(row => Number(row.gross) > 0)
+        .map(row => ({ key: row.bucket, label: label(row.bucket), value: formatInr(row.gross) }))} />
     </Panel>
     <div className="analytics-grid">
       <Panel title="By course" id="revenue-course-title" csv={csv('revenue-courses')}>

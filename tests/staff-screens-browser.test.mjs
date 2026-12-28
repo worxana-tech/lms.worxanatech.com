@@ -869,3 +869,84 @@ test('accounts open in place and the audit log is short', { timeout: 110000 }, a
     for (const path of ['/dashboard/access', '/dashboard/access?view=log']) assert.equal((await open(admin, path, desktop)).status(), 404)
   })
 })
+
+test('analytics opens one short tab at a time', { timeout: 240000 }, async t => {
+  const { owner, admin, open } = await start(t)
+  const at = '/dashboard/analytics'
+  const tabs = {
+    overview: ['Enrolments over time', 'Active learners per week', 'Learners who need attention'],
+    courses: ['Course progress', 'Lesson drop-off', 'Attendance', 'Learners'],
+    quizzes: ['Quizzes', 'Hardest questions', 'Practice by set', 'Practice by topic'],
+    revenue: ['Money collected', 'By course', 'By coupon'],
+  }
+  const headings = page => page.locator('main h2').filter({ visible: true }).allTextContents()
+
+  await t.test('each tab shows its own parts, fits, and stays under four screens', async () => {
+    for (const size of sizes) for (const [tab, wanted] of Object.entries(tabs)) {
+      await open(owner, `${at}?tab=${tab}`, size)
+      await shown(owner, `h2:text-is("${wanted[0]}")`).first().waitFor()
+      assert.deepEqual(await headings(owner), wanted, tab)
+      await noSideways(owner, `analytics ${tab} at ${size.width}px`)
+      const fit = await owner.evaluate(() => ({
+        boxes: [...document.querySelectorAll('.chart-box')].every(box => box.scrollWidth <= box.clientWidth + 1),
+        screens: document.documentElement.scrollHeight / innerHeight,
+        small: [...document.querySelectorAll('.chart text')].filter(text => text.getClientRects().length)
+          .filter(text => parseFloat(getComputedStyle(text).fontSize) * text.closest('svg').getScreenCTM().a < 10).length,
+      }))
+      assert.ok(fit.boxes, `${tab}: charts fit at ${size.width}px`)
+      assert.equal(fit.small, 0, `${tab}: chart text is at least 10px at ${size.width}px`)
+      assert.ok(fit.screens < 4, `${tab} is ${fit.screens.toFixed(1)} screens at ${size.width}px`)
+    }
+  })
+
+  await t.test('"Analytics" is written once above the tabs\' content', async () => {
+    await open(owner, at, desktop)
+    await shown(owner, '.analytics-metrics').first().waitFor()
+    assert.equal(await owner.locator('main').getByText('Analytics', { exact: true }).filter({ visible: true }).count(), 1)
+  })
+
+  await t.test('filters are one row on a laptop and one button on a phone', async () => {
+    await open(owner, at + '?range=90', desktop)
+    await shown(owner, '.analytics-metrics').first().waitFor()
+    const toggle = owner.getByRole('button', { name: /^Filters/ }).filter({ visible: true })
+    assert.equal(await toggle.count(), 0)
+    await owner.setViewportSize(phone)
+    assert.equal(await toggle.textContent(), 'Filters · 1 on')
+    const period = owner.locator('.analytics-filters select[name="range"]').filter({ visible: true })
+    assert.equal(await period.count(), 0, 'closed to start with')
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    await period.selectOption('7')
+    await owner.getByRole('button', { name: 'Show', exact: true }).filter({ visible: true }).click()
+    await owner.waitForURL(/range=7/)
+  })
+
+  await t.test('filters stay when the tab changes, and each table keeps its CSV', async () => {
+    await open(owner, at + '?range=90', desktop)
+    const views = owner.getByRole('navigation', { name: 'Analytics views' }).filter({ visible: true })
+    const csv = { Courses: ['attendance', 'learners'], Quizzes: ['quizzes', 'hardest', 'practice-sets', 'practice-topics'],
+      Revenue: ['revenue-series', 'revenue-courses', 'revenue-coupons'] }
+    for (const [name, tables] of Object.entries(csv)) {
+      await views.getByRole('link', { name, exact: true }).click()
+      await owner.waitForURL(new RegExp('tab=' + name.toLowerCase()))
+      await shown(owner, `h2:text-is("${tabs[name.toLowerCase()][0]}")`).first().waitFor()
+      assert.match(owner.url(), /range=90/)
+      const links = await owner.locator('a[href*="/analytics/export"]').filter({ visible: true })
+        .evaluateAll(all => all.map(link => link.href))
+      assert.deepEqual(links.map(link => new URL(link).searchParams.get('table')), tables)
+      for (const link of links) {
+        assert.equal(new URL(link).searchParams.get('range'), '90', link)
+        assert.equal((await owner.request.get(link)).status(), 200, link)
+      }
+    }
+  })
+
+  await t.test('an Admin gets three tabs, and Revenue is not there', async () => {
+    await open(admin, at, desktop)
+    await shown(admin, '.analytics-metrics').first().waitFor()
+    const views = admin.getByRole('navigation', { name: 'Analytics views' }).filter({ visible: true })
+    assert.deepEqual(await views.getByRole('link').allTextContents(), ['Overview', 'Courses', 'Quizzes'])
+    const reply = await admin.request.get(new URL(at + '?tab=revenue', admin.url()).href)
+    assert.equal(reply.status(), 404)
+  })
+})

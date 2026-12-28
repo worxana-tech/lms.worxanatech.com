@@ -71,9 +71,14 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   assert.ok(await page.getByRole('link', { name: 'Analytics' }).first().isVisible(), 'staff sidebar links to Analytics')
   assert.equal(await page.locator('.analytics-metrics:visible > div').count(), 7)
   assert.equal(await page.getByRole('link', { name: 'Revenue' }).count(), 0, 'Admins never see the Revenue tab')
-  for (const heading of ['Enrolments over time', 'Active learners per week', 'Course progress', 'Lesson drop-off', 'Quizzes',
-    'Hardest questions', 'Attendance', 'Practice by set', 'Practice by topic', 'Learners']) {
-    assert.ok(await visible(page, `h2:text-is("${heading}")`).isVisible(), heading + ' is shown')
+  for (const [tab, headings] of [
+    ['quizzes', ['Quizzes', 'Hardest questions', 'Practice by set', 'Practice by topic']],
+    ['courses', ['Course progress', 'Lesson drop-off', 'Attendance', 'Learners']],
+    ['overview', ['Enrolments over time', 'Active learners per week', 'Learners who need attention']],
+  ]) {
+    await page.goto(app + '/dashboard/analytics?range=90&tab=' + tab)
+    await visible(page, `h2:text-is("${headings[0]}")`).waitFor()
+    for (const heading of headings) assert.ok(await visible(page, `h2:text-is("${heading}")`).isVisible(), heading + ' is shown')
   }
   await snap(page, 'staff-overview')
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('.chart-box')].every(box => box.scrollWidth <= box.clientWidth + 1)),
@@ -101,7 +106,9 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   await page.getByRole('button', { name: 'Show' }).click()
   await page.waitForURL(/course=/)
   assert.match(page.url(), new RegExp('course=' + course))
+  await page.getByRole('navigation', { name: 'Analytics views' }).getByRole('link', { name: 'Courses' }).click()
   await visible(page, '#dropoff-title').waitFor()
+  assert.match(page.url(), new RegExp('course=' + course), 'the filters stay when the tab changes')
 
   // Every table exports CSV; revenue exports are Super Admin only.
   const csv = await page.request.get(app + '/dashboard/analytics/export?table=learners&range=90&course=' + course)
@@ -116,12 +123,14 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   await page.waitForTimeout(500)
   assert.match(await page.title(), /^Page not found/, 'the not-found page keeps the not-found tab title after loading')
 
-  // Phone: tables become cards and charts scroll inside their own box.
-  await page.goto(app + '/dashboard/analytics?range=90&course=' + course)
-  await visible(page, '.analytics-metrics').waitFor()
+  // Phone: tables become cards and charts fit without scrolling sideways.
+  await page.goto(app + '/dashboard/analytics?range=90&tab=courses&course=' + course)
+  await visible(page, '#learners-title').waitFor()
   await page.setViewportSize({ width: 375, height: 812 })
   const row = visible(page, '.analytics-table tbody tr')
-  if (await row.count()) assert.equal(await row.evaluate(element => getComputedStyle(element).display), 'block')
+  if (await row.count()) assert.equal(await row.evaluate(element => getComputedStyle(element).display), 'grid')
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.chart-box')].every(box => box.scrollWidth <= box.clientWidth + 1)),
+    'charts fit their panels on a phone')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no page overflow at 375px')
   await page.setViewportSize({ width: 1280, height: 609 })
   await snap(page, 'staff-course')
@@ -181,6 +190,8 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
     for (const [email, path] of [
       ['admin@worxana.test', '/dashboard/analytics?range=90'],
       ['admin@worxana.test', '/dashboard/analytics?range=90&course=' + seeded.id],
+      ['admin@worxana.test', '/dashboard/analytics?range=90&tab=courses'],
+      ['admin@worxana.test', '/dashboard/analytics?range=90&tab=quizzes'],
       ['super@worxana.test', '/dashboard/analytics?tab=revenue&range=90'],
       ['seed-7@seed.test', '/dashboard/progress'],
     ]) {

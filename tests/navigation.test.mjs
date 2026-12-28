@@ -45,7 +45,7 @@ test('each role has exactly these menu links', () => {
   }
   assert.deepEqual(tabNames('super_admin', 'Payments'), ['Payments', 'Coupons'])
   assert.deepEqual(tabNames('super_admin', 'Settings'), ['Platform', 'Accounts', 'Audit log', 'Drive access'])
-  assert.deepEqual(labels(analyticsTabs), ['Learning', 'Revenue'])
+  assert.deepEqual(labels(analyticsTabs), ['Overview', 'Courses', 'Quizzes', 'Revenue'])
 })
 
 test('an account that has not accepted the terms only gets the public menu', () => {

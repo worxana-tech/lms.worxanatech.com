@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 
 export function PageHeading({ section, title, description, children }) {
   return <header className="workspace-title">
-    <div><p className="dash-date">{section}</p><h1>{title}</h1><p className="hint">{description}</p></div>
+    <div>{section && <p className="dash-date">{section}</p>}<h1>{title}</h1><p className="hint">{description}</p></div>
     {children}
   </header>
 }
