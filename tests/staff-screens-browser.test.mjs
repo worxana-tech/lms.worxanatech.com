@@ -950,3 +950,62 @@ test('analytics opens one short tab at a time', { timeout: 240000 }, async t => 
     assert.equal(reply.status(), 404)
   })
 })
+
+test('courses list: 20 at a time, state and search in the address', { timeout: 120000 }, async t => {
+  const { owner, admin, open, undo } = await start(t)
+  const at = '/dashboard/courses'
+  const word = 'Listing ' + Date.now()
+  const ids = await check(db.from('courses').insert(Array.from({ length: 23 }, (_, i) => ({
+    title: word + ' ' + String(i + 1).padStart(2, '0'), status: i < 21 ? 'draft' : i === 21 ? 'archived' : 'unpublished',
+  }))).select('id'))
+  undo.push(() => check(db.from('courses').delete().in('id', ids.map(row => row.id))))
+  const names = async page => {
+    await shown(page, '.studio-list li').first().waitFor()
+    return shown(page, '.studio-list a').allTextContents()
+  }
+  const find = '?search=' + encodeURIComponent(word)
+
+  await t.test('the search reads every course, and the pages are 20 long', async () => {
+    for (const page of [owner, admin]) for (const size of sizes) {
+      await open(page, at + find, size)
+      assert.equal((await names(page)).length, 20)
+      await says(page, '23 courses · showing 1 to 20')
+      await noSideways(page, 'courses list')
+    }
+    await open(owner, at + find + '&page=2', desktop)
+    assert.deepEqual(await names(owner), [21, 22, 23].map(n => word + ' ' + n))
+    await says(owner, '23 courses · showing 21 to 23')
+    await open(owner, at + find + '&page=9', desktop)
+    await says(owner, 'There are no courses on this page.')
+  })
+
+  await t.test('a state filter keeps the search, and the rare states are under More', async () => {
+    await open(owner, at + find, phone)
+    const states = shown(owner, 'nav[aria-label="Course state"]')
+    assert.equal(await states.getByRole('link', { name: 'Archived' }).filter({ visible: true }).count(), 0)
+    await states.getByRole('link', { name: 'Draft', exact: true }).click()
+    await owner.waitForURL(url => url.searchParams.get('state') === 'draft' && url.searchParams.get('search') === word)
+    await says(owner, '21 courses · showing 1 to 20')
+    await states.getByText('More', { exact: true }).click()
+    await states.getByRole('link', { name: 'Archived', exact: true }).click()
+    await owner.waitForURL(url => url.searchParams.get('state') === 'archived')
+    await says(owner, '1 course')
+    assert.deepEqual(await names(owner), [word + ' 22'])
+    await states.locator('[aria-current=page]').and(owner.getByRole('link', { name: 'Archived' })).waitFor()
+  })
+
+  await t.test('a search that finds nothing says so, with one way back', async () => {
+    await open(admin, at + '?search=zzzz-nothing', phone)
+    await says(admin, 'No course has “zzzz-nothing” in its title.')
+    await shown(admin, '.workspace-empty').getByRole('link', { name: 'Clear search' }).click()
+    await admin.waitForURL(url => !url.search)
+    await names(admin)
+  })
+
+  await t.test('the price shows only to the Super Admin', async () => {
+    await open(owner, at + find, desktop)
+    assert.match(await shown(owner, '.studio-list .hint').first().textContent(), /^0 learners · 0 lessons · No price · Edited /)
+    await open(admin, at + find, desktop)
+    assert.match(await shown(admin, '.studio-list .hint').first().textContent(), /^0 learners · 0 lessons · Edited /)
+  })
+})
