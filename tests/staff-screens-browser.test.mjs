@@ -474,3 +474,123 @@ test('one learner: tabs, actions under More, and finance only for the Super Admi
     assert.equal(await enrolment(), null)
   })
 })
+
+test('payments: one search box, stage buttons and cancellation requests', { timeout: 120000 }, async t => {
+  const { app, browser, owner, admin, open, undo } = await start(t)
+  const stamp = String(Date.now())
+  const email = 'staff-pay-' + stamp + '@seed.test'
+  const { user } = await check(db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: 'Payer ' + stamp } }))
+  // One learner can have one open order per course, so 27 requests need 27 courses.
+  const [{ id: _id, ...seed }] = await check(db.from('courses').select('*').eq('title', 'ServiceNow Platform Fundamentals').limit(1))
+  const courses = await check(db.from('courses').insert(Array.from({ length: 28 }, (_, index) =>
+    ({ ...seed, certificate_signature_path: null, title: 'Payment course ' + index, status: 'draft' }))).select('id'))
+  undo.push(async () => {
+    await check(db.from('course_orders').delete().eq('learner_id', user.id))
+    await check(db.from('courses').delete().in('id', courses.map(course => course.id)))
+    await db.auth.admin.deleteUser(user.id)
+  })
+  const orders = await check(db.from('course_orders').insert(courses.map((course, index) => ({
+    course_id: course.id, learner_id: user.id, amount_paise: 100000 + index, item_title: 'Payment course ' + index,
+    cancellation_requested_at: index < 27 ? new Date().toISOString() : null, cancellation_request_reason: index < 27 ? 'Test request' : null,
+  }))).select('id,item_title'))
+  const plain = orders.find(order => order.item_title === 'Payment course 27')
+  const [event] = await check(db.from('bank_payment_events').select('reference,order_id').eq('kind', 'payment').limit(1))
+  const rows = page => shown(page, '.order-row')
+  const look = async (page, text) => {
+    await shown(page, 'main').getByRole('searchbox').fill(text)
+    await shown(page, 'main').getByRole('button', { name: 'Search', exact: true }).click()
+    await page.waitForURL(at => at.searchParams.get('search') === text)
+  }
+
+  await t.test('the first order is on the first view, with no Approve on the row', async () => {
+    for (const size of sizes) {
+      await open(owner, '/dashboard/orders', size)
+      const box = await rows(owner).first().boundingBox()
+      const bar = await owner.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll('nav')].filter(nav => getComputedStyle(nav).position === 'fixed' && nav.getClientRects().length).map(nav => nav.getBoundingClientRect().top).filter(top => top > innerHeight / 2)))
+      assert.ok(box.y + box.height <= bar, 'first order ends at ' + (box.y + box.height) + ' of ' + bar)
+      assert.equal(await rows(owner).getByRole('button').count(), 0)
+      await noSideways(owner, 'payments')
+    }
+  })
+
+  await t.test('finds an order by name, email, order number and bank reference, and says how', async () => {
+    await open(owner, '/dashboard/orders', desktop)
+    for (const [text, how, id] of [
+      ['Payer ' + stamp, 'name or email', null], [email, 'name or email', null],
+      [plain.id.slice(0, 8).toUpperCase(), 'order number or bank reference', plain.id], [event.reference, 'order number or bank reference', event.order_id],
+    ]) {
+      await look(owner, text)
+      await shown(owner, '.payment-active').filter({ hasText: text }).getByText(how).waitFor()
+      if (id) assert.deepEqual(await rows(owner).locator('h2 a').evaluateAll(links => links.map(link => link.getAttribute('href'))), ['/dashboard/orders/' + id])
+      else assert.equal(await rows(owner).count(), 25)
+      const csv = await owner.request.get(app + '/dashboard/orders/export?search=' + encodeURIComponent(text))
+      assert.equal(csv.status(), 200)
+      assert.equal((await csv.text()).includes(event.reference), id === event.order_id, 'the CSV uses the same choice for ' + text)
+      if (id === event.order_id) {
+        const paid = await check(db.from('bank_payment_events').select('amount_paise').eq('order_id', id).eq('kind', 'payment'))
+        const gross = '₹' + (paid.reduce((sum, row) => sum + row.amount_paise, 0) / 100).toLocaleString('en-IN')
+        await shown(owner, 'summary').getByText('Collection totals and export').click()
+        assert.ok((await shown(owner, '.workspace-metrics dd').first().innerText()).startsWith(gross), 'totals cover only the order found')
+        const others = await check(db.from('bank_payment_events').select('reference').neq('order_id', id))
+        const text = await csv.text()
+        for (const other of others) assert.equal(text.includes(other.reference), false, 'the CSV leaves out other orders')
+      }
+    }
+    await look(owner, 'nobody-' + stamp)
+    await shown(owner, '.payment-active').getByText(/^No name, email, order number or bank reference/).waitFor()
+    assert.equal(await rows(owner).count(), 0)
+    await shown(owner, '.payment-active').getByRole('link', { name: 'Clear' }).click()
+    await owner.waitForURL(app + '/dashboard/orders')
+  })
+
+  await t.test('cancellation requests only, on both pages, without totals or export', async () => {
+    await open(owner, '/dashboard/orders?search=' + encodeURIComponent(email), phone)
+    await shown(owner, '.quiz-tabs').getByRole('link', { name: 'Cancellation requests' }).click()
+    await owner.waitForURL(at => at.searchParams.get('status') === 'cancellation' && at.searchParams.get('search') === email)
+    await shown(owner, '.quiz-tabs a[aria-current]').getByText('Cancellation requests').waitFor()
+    await rows(owner).nth(24).waitFor()
+    assert.equal(await rows(owner).getByText('Cancellation requested').count(), 25)
+    assert.equal(await shown(owner, 'summary').getByText('Collection totals and export').count(), 0)
+    await shown(owner, 'main').getByRole('link', { name: 'Next page' }).click()
+    await owner.waitForURL(at => at.searchParams.get('page') === '2')
+    await owner.waitForFunction(() => [...document.querySelectorAll('.order-row')].filter(row => row.getClientRects().length).length === 2)
+    assert.equal(await rows(owner).getByText('Cancellation requested').count(), 2)
+    assert.equal((await owner.request.get(app + '/dashboard/orders/export?status=cancellation')).status(), 400)
+  })
+
+  await t.test('old addresses still work and More filters opens when in use', async () => {
+    await open(owner, '/dashboard/orders?candidate=' + encodeURIComponent(email) + '&status=pending&amount=1000.27', desktop)
+    assert.equal(await rows(owner).count(), 1)
+    assert.equal(await shown(owner, 'main').getByRole('searchbox').inputValue(), email)
+    assert.notEqual(await shown(owner, '.finance-advanced').getAttribute('open'), null)
+    await open(owner, '/dashboard/orders?reference=' + event.reference)
+    assert.equal(await rows(owner).count(), 1)
+    await open(owner, '/dashboard/orders?status=paid')
+    await shown(owner, '.quiz-tabs a[aria-current]').getByText('To approve').waitFor()
+  })
+
+  await t.test('an order to approve shows its bank details, then Approve, on the first view', async () => {
+    const [paid] = await check(db.from('course_orders').select('id').eq('status', 'paid').limit(1))
+    for (const size of sizes) {
+      await open(owner, '/dashboard/orders/' + paid.id, size)
+      const button = await shown(owner, 'main').getByRole('button', { name: /^Approve .* access$/ }).boundingBox()
+      const bank = await shown(owner, 'main').getByText(/Bank statement date/).first().boundingBox()
+      assert.ok(bank.y < button.y && button.y + button.height <= size.height, 'Approve ends at ' + (button.y + button.height))
+    }
+  })
+
+  await t.test('an admin gets 404 and a learner cannot use a staff filter', async () => {
+    assert.equal((await open(admin, '/dashboard/orders?status=cancellation')).status(), 404)
+    const learner = await signedInPage(browser, app, email)
+    const mine = async query => {
+      await open(learner, '/dashboard/orders' + query, desktop)
+      await rows(learner).first().waitFor()
+      return rows(learner).locator('h2').allInnerTexts()
+    }
+    const all = await mine('')
+    assert.equal(all.length, 25)
+    for (const query of ['?status=cancellation', '?search=nobody', '?candidate=nobody', '?reference=nobody', '?amount=1']) assert.deepEqual(await mine(query), all, query)
+    assert.equal(await shown(learner, 'main').getByRole('searchbox').count(), 0)
+    assert.equal((await learner.request.get(app + '/dashboard/orders/export')).status(), 404)
+  })
+})

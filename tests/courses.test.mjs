@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { applyLearningMigrations } from './helpers/learning-schema.mjs'
 import { PGlite } from '@electric-sql/pglite'
-import { csvCell, financeFilters } from '../lib/finance.js'
+import { csvCell, financeFilters, orderIdRange } from '../lib/finance.js'
 import { orderDisplayStatus } from '../lib/money.js'
 import { parseQuizText, readQuizDocument } from '../lib/word-quiz.js'
 import { orderNumber } from '../lib/order-number.js'
@@ -1461,4 +1461,15 @@ test('Audit C: staff can first mark special attendance after a post-session cour
     firstMark: { revokedAfter: 'saved', revokedBefore: 'refused', enrolledAfter: 'refused', noSpecialAccess: 'refused' },
     savedRoster: [{ learner_id: learner, present: true }],
   })
+})
+
+test('finance filters: one search box, cancellation requests and order numbers', () => {
+  const search = financeFilters({ search: ' asha ', candidate: 'old', reference: 'old' })
+  assert.deepEqual([search.values.search, search.args.candidate, search.args.reference], ['asha', null, null])
+  const cancelling = financeFilters({ status: 'cancellation' })
+  assert.deepEqual([cancelling.values.status, cancelling.args.stage, cancelling.cancelling], ['cancellation', 'pending', true])
+  assert.deepEqual([financeFilters({ status: 'paid' }).args.stage, financeFilters({ status: 'other' }).args.stage], ['paid', null])
+  assert.deepEqual(orderIdRange('16F6021A'), ['16f6021a-0000-0000-0000-000000000000', '16f6021a-ffff-ffff-ffff-ffffffffffff'])
+  assert.equal(orderIdRange('UTR4100938221'), null)
+  assert.equal(orderIdRange('16'), null)
 })

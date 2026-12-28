@@ -135,7 +135,7 @@ test('waiting work: the Super Admin sees five queues, an Admin is never asked ab
   assert.deepEqual(all.rows.map(row => [row.label, row.count]), [['Payments to approve', 3], ['Cancellation requests', 2],
     ['Written answers to mark', 4], ['Certificate requests', 1], ['Drive access to remove', 5]])
   assert.equal(all.total, 15)
-  assert.equal(all.rows[1].href, '/dashboard/orders?status=pending')
+  assert.equal(all.rows[1].href, '/dashboard/orders?status=cancellation')
 
   const admin = client(five)
   const teaching = await staffWaiting(admin, 'admin')
@@ -153,9 +153,9 @@ test('waiting work: zero is hidden, and an unknown count is reported as a failur
   assert.equal((await staffWaiting(client({ staff_grading_queue: null, certificate_requests: 'error' }), 'admin')).unavailable, true)
 })
 
-test('waiting work: a single cancellation request opens its order directly', async () => {
+test('waiting work: a single cancellation request opens the same filter', async () => {
   const one = await staffWaiting(client({ ...five, cancellations: 1 }), 'super_admin')
-  assert.equal(one.rows.find(row => row.key === 'cancellations').href, '/dashboard/orders/order-1')
+  assert.equal(one.rows.find(row => row.key === 'cancellations').href, '/dashboard/orders?status=cancellation')
 })
 
 test('a certificate ID is read on its own or from a pasted link, and nothing else', () => {
