@@ -37,7 +37,7 @@ export default async function LearningPathEditor({ searchParams }) {
   if (error) throw new Error('Learning paths could not be loaded')
 
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Teaching" title="Manage learning paths" description="Group courses in the order learners should take them.">
+    <PageHeading section="Courses" title="Manage learning paths" description="Group courses in the order learners should take them.">
       <Link className="button" href={learningPathUrl({ view: 'create' })}>Create learning path</Link>
     </PageHeading>
     <PathNotice status={status} />

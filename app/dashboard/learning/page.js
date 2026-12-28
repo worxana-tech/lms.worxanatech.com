@@ -27,7 +27,7 @@ export default async function MyCourses() {
   const catalogue = !courses.length && !overview.error ? await suggestions(client) : null
   return <main id="main" className="dashboard-overview my-courses">
     <PageHeading section="Learning" title="My courses" description="Continue a lesson or revisit a completed course.">
-      <Link className="button secondary" href="/catalogue"><Icon name="compass" />Browse catalogue</Link>
+      <Link className="button secondary" href="/catalogue"><Icon name="compass" />Find a course</Link>
     </PageHeading>
     {overview.error ? <p className="notice" role="status">Your courses could not be loaded. Refresh the page to try again.</p>
       : !courses.length ? <EmptyLearning suggestions={catalogue?.courses?.slice(0, 3)} />

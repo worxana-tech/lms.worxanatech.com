@@ -25,7 +25,7 @@ export default async function MarkingQueue({ searchParams }) {
     groups.set(key, group)
   }
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Teaching" title="Marking" description="Review written answers in the order they arrived." />
+    <PageHeading section="Learners" title="Marking" description="Review written answers in the order they arrived." />
     {NOTICES[status] && <p className="notice" role="status">{NOTICES[status]}</p>}
     {groups.size === 0 ? <EmptyState icon="pen" href="/dashboard/courses" action="Review courses">There are no answers waiting for a mark.</EmptyState>
       : <ul className="marking-list">{[...groups.values()].map(group => <li key={group.attempt_id} className="panel">

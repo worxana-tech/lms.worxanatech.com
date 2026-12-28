@@ -13,7 +13,7 @@ export default async function CourseStudio({ searchParams }) {
   const { client, role } = await requireCourseStaff()
   const { status, view, search: input } = await searchParams
   if (view === 'create') return <main id="main" className="shell">
-    <PageHeading section="Teaching" title="Create course" description="Add a course to your teaching workspace." />
+    <PageHeading section="Courses" title="Create course" description="Add a course to your teaching workspace." />
     <StudioNotice status={status} />
     <SetupWizard guided meta={{ kind: "course", finance: role === "super_admin", batchCount: 0 }} action={saveCourseStep} />
   </main>
@@ -26,7 +26,7 @@ export default async function CourseStudio({ searchParams }) {
   const create = '/dashboard/courses?view=create'
   const hasCourses = courses?.length > 0
   return <main id="main" className="shell">
-    <PageHeading section="Teaching" title="Manage courses" description="Edit lessons, assessments and course settings.">
+    <PageHeading section="Courses" title="Manage courses" description="Edit lessons, assessments and course settings.">
       {(hasCourses || search) && <Link className="button" href={create}>Create course</Link>}
     </PageHeading>
     {(hasCourses || search) && <Form prefetch={false} className="course-search" action="/dashboard/courses">

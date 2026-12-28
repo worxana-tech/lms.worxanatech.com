@@ -17,7 +17,7 @@ export default async function LearnersPage({ searchParams }) {
   const peopleRequest = client.rpc('workspace_people', { all_roles: false, search, page_offset: (page - 1) * 25, course }).then(result => result)
   const record = course ? await client.from('courses').select('title').eq('id', course).maybeSingle() : null
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="People" title={record?.data?.title ? `Learners in ${record.data.title}` : 'Manage learners'} description="Check enrolments and recent learning activity."><InviteLearner /></PageHeading>
+    <PageHeading section="Learners" title={record?.data?.title ? `Learners in ${record.data.title}` : 'Manage learners'} description="Check enrolments and recent learning activity."><InviteLearner /></PageHeading>
     <Form prefetch={false} className="panel staff-filter" action="/dashboard/learners">
       {course && <input type="hidden" name="course" value={course} />}
       <label>Search by name or email<input type="search" name="search" defaultValue={search} maxLength={254} /></label>

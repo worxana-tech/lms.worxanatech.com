@@ -143,7 +143,7 @@ test('analytics: staff views, revenue for the Super Admin only, CSV, keyboard va
   await page.goto(app + '/dashboard/progress')
   await visible(page, '.analytics-metrics').waitFor()
   assert.equal(await visible(page, 'h1').textContent(), 'My progress')
-  assert.ok(await page.getByRole('link', { name: 'My progress' }).first().isVisible(), 'learner sidebar links to My progress')
+  assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Progress', exact: true }).isVisible(), 'the learner menu links to Progress')
   for (const heading of ['Lessons completed per week', 'Quiz scores', 'Practice by topic'])
     assert.ok(await visible(page, `h2:text-is("${heading}")`).isVisible(), heading + ' is shown')
   await snap(page, 'my-progress')

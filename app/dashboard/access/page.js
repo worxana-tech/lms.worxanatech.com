@@ -44,28 +44,30 @@ export default async function AccessDesk({ searchParams }) {
   if (role !== 'super_admin') notFound()
   const query = await searchParams
   const { status } = query
-  const page = pageNumber(query.page)
-  const offset = (page - 1) * 25
+  const log = query.view === 'log'
   const notice = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : null
   const search = typeof query.search === 'string' ? query.search.trim().slice(0, 254) : ''
-  const accountPage = pageNumber(query.accounts)
-  const [{ data, error }, directory] = await Promise.all([
-    client.from('staff_audit_log')
+  if (!log) {
+    const accountPage = pageNumber(query.accounts)
+    const { data } = await client.rpc('workspace_people', { search, page_offset: (accountPage - 1) * 25, course: null, all_roles: true })
+    return <main id="main" className="shell workspace-page">
+      <PageHeading section="Settings" title="Accounts" description="Find an account and manage its access." />
+      {notice && <p className="notice" role="status">{notice}</p>}
+      <AccountControls people={data} search={search} page={accountPage} />
+    </main>
+  }
+  const page = pageNumber(query.page)
+  const offset = (page - 1) * 25
+  const { data, error } = await client.from('staff_audit_log')
     .select('id,actor_id,subject_id,resource,operation,recorded_at,changes')
-    .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25),
-    client.rpc('workspace_people', { search, page_offset: (accountPage - 1) * 25, course: null, all_roles: true }),
-  ])
+    .order('recorded_at', { ascending: false }).order('id').range(offset, offset + 25)
   const ids = [...new Set(data?.flatMap(event => [event.actor_id,
     event.changes.learner,
     ...(['profiles', 'account_status', 'course_enrolments', 'course_attendance', 'manual_recovery'].includes(event.resource) ? [event.subject_id] : [])]).filter(Boolean))]
-  const people = [...(directory.data ?? [])]
-  const missing = ids.filter(id => !people.some(row => row.id === id))
-  if (missing.length) people.push(...((await client.rpc('staff_people', { ids: missing })).data ?? []))
-  const names = new Map(people?.map(person => [person.id, person.full_name || person.email]))
+  const people = ids.length ? (await client.rpc('staff_people', { ids })).data ?? [] : []
+  const names = new Map(people.map(person => [person.id, person.full_name || person.email]))
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Account access" title="Accounts and audit log" description="Find an account, manage access or review staff changes." />
-    {notice && <p className="notice" role="status">{notice}</p>}
-    <AccountControls people={directory.data} search={search} page={accountPage} />
+    <PageHeading section="Settings" title="Audit log" description="Review changes made by staff." />
       <section className="panel">
         <h2>Recent activity</h2>
         {error ? <p className="notice">Audit records could not be loaded.</p> : data.length > 0
@@ -93,6 +95,6 @@ export default async function AccessDesk({ searchParams }) {
             </details>
           </li>)}</ul> : <p className="notice">Staff changes will appear here.</p>}
       </section>
-    <Paging filters={{ search, accounts: accountPage }} path="/dashboard/access" page={page} hasMore={(data?.length ?? 0) > 25} />
+    <Paging filters={{ view: 'log' }} path="/dashboard/access" page={page} hasMore={(data?.length ?? 0) > 25} />
   </main>
 }

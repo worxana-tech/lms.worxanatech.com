@@ -74,7 +74,7 @@ export default async function CommercePage({ searchParams }) {
     .select('id,code,discount_kind,discount_value,valid_from,valid_to,enabled').order('code').order('id').range(offset, offset + 25)
   const now = Date.now()
   return <main id="main" className="shell workspace-page">
-    <PageHeading section="Finance" title="Coupons" description="Manage discounts and the time allowed for payment.">
+    <PageHeading section="Payments" title="Coupons" description="Manage discounts and the time allowed for payment.">
       <div className="editor-related">
         <Link href={commerceUrl({ view: 'settings' })}>Payment window settings</Link>
         <Link className="button" href={commerceUrl({ view: 'create' })}>Create coupon</Link>
